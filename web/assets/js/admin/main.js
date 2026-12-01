@@ -1,0 +1,190 @@
+// Admin entry point: session handling, hash router and page chrome.
+//
+// Routes look like  #/people?view=guests&q=jensen . Each page gets an AbortSignal that is
+// cancelled when the user navigates away, so slow responses can never paint over a newer page.
+import { api, isAbort } from '../lib/api.js';
+import { $, $$ } from '../lib/dom.js';
+import { hydrateIcons, toast } from '../lib/ui.js';
+import log from './log.js';
+import overview from './overview.js';
+import people from './people.js';
+import { errorState, loadingState } from './shared.js';
+import system from './system.js';
+
+const ROUTES = { overview, people, log, system };
+const DEFAULT_ROUTE = 'overview';
+
+const els = {
+  login: $('#login'),
+  loginForm: $('#login-form'),
+  loginError: $('#login-error'),
+  loginNotice: $('#login-notice'),
+  app: $('#app'),
+  view: $('#view'),
+  kicker: $('#page-kicker'),
+  title: $('#page-title'),
+  lede: $('#page-lede'),
+  actions: $('#page-actions'),
+  sidebar: $('#sidebar'),
+  scrim: $('#scrim'),
+  menuToggle: $('#menu-toggle'),
+};
+
+const current = { controller: null, cleanup: null, name: null };
+
+/* ------------------------------------------------------------------ routing */
+
+function parseHash() {
+  const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  const name = path in ROUTES ? path : DEFAULT_ROUTE;
+  return { name, params: Object.fromEntries(new URLSearchParams(query)) };
+}
+
+/** Update the query part of the hash without re-rendering the page. */
+function setParams(params) {
+  const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+  const qs = new URLSearchParams(clean).toString();
+  history.replaceState(null, '', `#/${current.name}${qs ? `?${qs}` : ''}`);
+}
+
+function teardown() {
+  current.controller?.abort();
+  current.cleanup?.();
+  current.controller = null;
+  current.cleanup = null;
+}
+
+async function route() {
+  if (els.app.hidden) return;
+  const { name, params } = parseHash();
+  const page = ROUTES[name];
+  const index = Object.keys(ROUTES).indexOf(name) + 1;
+
+  teardown();
+  closeMenu();
+  current.name = name;
+  const controller = new AbortController();
+  current.controller = controller;
+
+  $$('.nav a').forEach((link) => {
+    if (link.dataset.route === name) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  els.kicker.textContent = `${String(index).padStart(2, '0')} / ${page.title}`;
+  els.title.textContent = page.heading ?? page.title;
+  els.lede.textContent = page.lede ?? '';
+  els.actions.replaceChildren();
+  els.view.replaceChildren(loadingState());
+  document.title = `${page.title} · Admin · FCguestsys`;
+
+  const ctx = {
+    signal: controller.signal,
+    params,
+    setParams,
+    setActions: (...nodes) => { if (!controller.signal.aborted) els.actions.replaceChildren(...nodes); },
+    setLede: (text) => { if (!controller.signal.aborted) els.lede.textContent = text; },
+  };
+  try {
+    const cleanup = await page.render(els.view, ctx);
+    if (controller.signal.aborted) cleanup?.();
+    else current.cleanup = cleanup ?? null;
+  } catch (err) {
+    if (isAbort(err) || controller.signal.aborted || err.status === 401) return;
+    els.view.replaceChildren(errorState(err, route));
+  }
+}
+
+/* ---------------------------------------------------------------- session */
+
+function showLogin(notice = '') {
+  teardown();
+  els.app.hidden = true;
+  els.login.hidden = false;
+  els.loginNotice.textContent = notice;
+  els.loginNotice.hidden = !notice;
+  els.loginForm.elements.username.focus();
+}
+
+function showApp(username) {
+  els.login.hidden = true;
+  els.app.hidden = false;
+  $('#account-name').textContent = username;
+  route();
+}
+
+async function submitLogin(event) {
+  event.preventDefault();
+  const { username, password } = Object.fromEntries(new FormData(els.loginForm));
+  const button = $('button[type="submit"]', els.loginForm);
+  els.loginError.hidden = true;
+  if (!username || !password) {
+    els.loginError.textContent = 'Enter both your username and password.';
+    els.loginError.hidden = false;
+    return;
+  }
+  button.disabled = true;
+  try {
+    const session = await api.post('/api/auth/login', { username, password });
+    els.loginForm.reset();
+    showApp(session.username);
+  } catch (err) {
+    els.loginError.textContent = err.status === 401 ? 'That username and password do not match.' : err.message;
+    els.loginError.hidden = false;
+    els.loginForm.elements.password.select();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function logout() {
+  await api.post('/api/auth/logout').catch(() => {});
+  showLogin('You have signed out.');
+}
+
+/* ----------------------------------------------------------------- chrome */
+
+function openMenu() {
+  els.sidebar.classList.add('open');
+  els.scrim.hidden = false;
+  els.menuToggle.setAttribute('aria-expanded', 'true');
+}
+
+function closeMenu() {
+  els.sidebar.classList.remove('open');
+  els.scrim.hidden = true;
+  els.menuToggle.setAttribute('aria-expanded', 'false');
+}
+
+async function loadSiteNames() {
+  try {
+    const config = await api.get('/api/kiosk/config');
+    $$('[data-config]').forEach((el) => { el.textContent = config[el.dataset.config] ?? el.textContent; });
+  } catch { /* cosmetic only */ }
+}
+
+/* ------------------------------------------------------------------- boot */
+
+async function init() {
+  hydrateIcons();
+  els.loginForm.addEventListener('submit', submitLogin);
+  $('#logout').addEventListener('click', logout);
+  els.menuToggle.addEventListener('click', openMenu);
+  els.scrim.addEventListener('click', closeMenu);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  window.addEventListener('hashchange', route);
+  window.addEventListener('fc:unauthorized', () => {
+    if (!els.app.hidden) showLogin('Your session ended. Sign in again to continue where you left off.');
+  });
+  loadSiteNames();
+
+  try {
+    const session = await api.get('/api/auth/session');
+    if (session.authenticated) showApp(session.username);
+    else showLogin();
+  } catch (err) {
+    showLogin();
+    toast(err.message, 'error');
+  }
+}
+
+init();

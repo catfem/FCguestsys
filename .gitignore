@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Runtime data
+data/
+models/*.onnx
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,160 @@
+"""Admin endpoints: manage people, face samples, access log and maintenance."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+
+from app import __version__
+from app.api.deps import AccessDep, FacesDep, PeopleDep, SettingsDep, read_uploads, require_admin
+from app.models import Direction, PersonStatus, PersonType
+from app.schemas import (
+    AccessEventOut,
+    AdminCreateForm,
+    FaceSampleOut,
+    Message,
+    Page,
+    PersonAdmin,
+    PersonDetail,
+    PersonUpdate,
+    Stats,
+    SystemInfo,
+)
+
+router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+
+
+# --------------------------------------------------------------------- overview
+@router.get("/stats")
+def stats(people: PeopleDep) -> Stats:
+    return people.stats()
+
+
+@router.get("/system")
+def system_info(settings: SettingsDep, faces: FacesDep) -> SystemInfo:
+    return SystemInfo(
+        app_name=settings.app_name,
+        version=__version__,
+        engine=faces.engine.name,
+        indexed_samples=len(faces.index),
+        indexed_people=faces.index.person_count,
+        match_threshold=settings.match_threshold,
+        detection_score_threshold=settings.detection_score_threshold,
+        min_face_size=settings.min_face_size,
+        scan_cooldown_seconds=settings.scan_cooldown_seconds,
+        guest_pass_hours=settings.guest_pass_hours,
+        require_user_approval=settings.require_user_approval,
+        default_admin_password=settings.admin_password == "admin",
+    )
+
+
+# ----------------------------------------------------------------------- people
+@router.get("/people")
+def list_people(
+    people: PeopleDep,
+    q: str | None = None,
+    person_type: Annotated[PersonType | None, Query(alias="type")] = None,
+    status: PersonStatus | None = None,
+    inside: bool | None = None,
+) -> list[PersonAdmin]:
+    return [PersonAdmin.model_validate(p) for p in people.list(q, person_type, status, inside)]
+
+
+@router.post("/people", status_code=201)
+def create_person(
+    people: PeopleDep,
+    settings: SettingsDep,
+    form: Annotated[AdminCreateForm, Form()],
+    images: Annotated[list[UploadFile], File()],
+) -> PersonDetail:
+    person, _ = people.enroll(
+        form,
+        person_type=form.person_type,
+        images=read_uploads(images, settings.max_upload_bytes),
+        status=form.status,
+        valid_until=form.valid_until,
+    )
+    return PersonDetail.model_validate(people.get(person.id))
+
+
+@router.get("/people/{person_id}")
+def get_person(person_id: int, people: PeopleDep) -> PersonDetail:
+    return PersonDetail.model_validate(people.get(person_id))
+
+
+@router.patch("/people/{person_id}")
+def update_person(person_id: int, changes: PersonUpdate, people: PeopleDep) -> PersonDetail:
+    return PersonDetail.model_validate(people.update(person_id, changes))
+
+
+@router.delete("/people/{person_id}", status_code=204)
+def delete_person(person_id: int, people: PeopleDep) -> Response:
+    people.delete(person_id)
+    return Response(status_code=204)
+
+
+# ----------------------------------------------------------------- face samples
+@router.post("/people/{person_id}/samples", status_code=201)
+def add_samples(
+    person_id: int,
+    people: PeopleDep,
+    settings: SettingsDep,
+    images: Annotated[list[UploadFile], File()],
+) -> list[FaceSampleOut]:
+    samples = people.add_samples(person_id, read_uploads(images, settings.max_upload_bytes))
+    return [FaceSampleOut.model_validate(s) for s in samples]
+
+
+@router.get("/samples/{sample_id}/image")
+def sample_image(sample_id: int, people: PeopleDep) -> Response:
+    sample = people.get_sample(sample_id)
+    return Response(
+        sample.thumbnail,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.delete("/samples/{sample_id}", status_code=204)
+def delete_sample(sample_id: int, people: PeopleDep) -> Response:
+    people.delete_sample(sample_id)
+    return Response(status_code=204)
+
+
+# ------------------------------------------------------------------- access log
+@router.get("/events")
+def list_events(
+    access: AccessDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    person_id: int | None = None,
+    direction: Direction | None = None,
+    granted: bool | None = None,
+    q: str | None = None,
+) -> Page[AccessEventOut]:
+    items, total = access.list_events(limit, offset, person_id, direction, granted, q)
+    return Page[AccessEventOut](
+        items=[AccessEventOut.model_validate(e) for e in items], total=total
+    )
+
+
+@router.delete("/events")
+def clear_events(access: AccessDep) -> Message:
+    count = access.clear_events()
+    return Message(message=f"Deleted {count} access events.", count=count)
+
+
+# ------------------------------------------------------------------ maintenance
+@router.post("/maintenance/purge-expired-guests")
+def purge_expired_guests(people: PeopleDep) -> Message:
+    count = people.purge_expired_guests()
+    return Message(message=f"Removed {count} expired guest(s).", count=count)
+
+
+@router.post("/maintenance/reload-index")
+def reload_index(people: PeopleDep, faces: FacesDep) -> Message:
+    people.reload_index()
+    return Message(
+        message=f"Index rebuilt with {len(faces.index)} face samples.", count=len(faces.index)
+    )

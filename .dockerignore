@@ -1,0 +1,10 @@
+.git
+.venv
+venv
+data
+models/*.onnx
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.env
+tests

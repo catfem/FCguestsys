@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF9F6">
+  <title>Admin · FCguestsys</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/admin.css">
+  <script type="module" src="/assets/js/admin/main.js"></script>
+</head>
+<body class="admin">
+  <!-- ================================ Sign in ================================ -->
+  <div class="login" id="login" hidden>
+    <section class="login-copy">
+      <p class="eyebrow"><span data-config="app_name">FCguestsys</span> · Administration</p>
+      <h1 class="display login-title">Front desk administration.</h1>
+      <p class="lede">Approve new profiles, change who can enter, and read every entry and exit recorded at <span data-config="location_name">the main entrance</span>.</p>
+      <dl class="login-facts">
+        <div><dt>Session</dt><dd>Signs out after 8 hours</dd></div>
+        <div><dt>Lockout</dt><dd>5 wrong passwords pause sign-in for 5 minutes</dd></div>
+        <div><dt>Kiosk</dt><dd><a href="/">Back to the sign-in screen</a></dd></div>
+      </dl>
+    </section>
+
+    <form class="login-form" id="login-form" novalidate>
+      <p class="eyebrow">Sign in</p>
+      <p class="login-notice" id="login-notice" hidden></p>
+      <label class="field">
+        <span class="field-label">Username</span>
+        <input class="input" name="username" autocomplete="username" required>
+      </label>
+      <label class="field">
+        <span class="field-label">Password</span>
+        <input class="input" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="login-error" id="login-error" role="alert" hidden></p>
+      <button class="btn btn-primary btn-lg" type="submit">Sign in</button>
+    </form>
+  </div>
+
+  <!-- ================================= Shell ================================= -->
+  <div class="shell" id="app" hidden>
+    <aside class="sidebar" id="sidebar" aria-label="Sections">
+      <div class="sidebar-id">
+        <a class="wordmark" href="#/overview" data-config="app_name">FCguestsys</a>
+        <p class="eyebrow" data-config="location_name">Main entrance</p>
+      </div>
+      <nav class="nav">
+        <a href="#/overview" data-route="overview"><span class="mono">01</span>Overview</a>
+        <a href="#/people" data-route="people"><span class="mono">02</span>People</a>
+        <a href="#/log" data-route="log"><span class="mono">03</span>Access log</a>
+        <a href="#/system" data-route="system"><span class="mono">04</span>System</a>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="sidebar-link" href="/" target="_blank" rel="noopener">Open the kiosk <i data-icon="external"></i></a>
+        <p class="small muted">Signed in as <strong id="account-name">admin</strong></p>
+        <button class="link-action" id="logout" type="button">Sign out</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="content">
+      <div class="mobile-bar">
+        <button class="btn btn-icon" id="menu-toggle" type="button" aria-label="Open sections" aria-expanded="false"><i data-icon="menu"></i></button>
+        <span class="wordmark" data-config="app_name">FCguestsys</span>
+      </div>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow" id="page-kicker"></p>
+          <h1 class="display page-title" id="page-title"></h1>
+          <p class="page-lede" id="page-lede"></p>
+        </div>
+        <div class="page-actions" id="page-actions"></div>
+      </header>
+      <main class="page" id="view" tabindex="-1"></main>
+    </div>
+  </div>
+</body>
+</html>

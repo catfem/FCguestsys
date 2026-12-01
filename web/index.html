@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF9F6">
+  <title>Sign in · FCguestsys</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/kiosk.css">
+  <script type="module" src="/assets/js/kiosk/main.js"></script>
+</head>
+<body class="kiosk">
+  <header class="masthead">
+    <div class="masthead-id">
+      <span class="wordmark" data-config="app_name">FCguestsys</span>
+      <span class="eyebrow" data-config="location_name">Main entrance</span>
+    </div>
+
+    <div class="tabs" id="mode" role="group" aria-label="What this kiosk records">
+      <button type="button" data-mode="auto" aria-pressed="true" title="Records an entry if you are outside, an exit if you are inside">Entry &amp; exit</button>
+      <button type="button" data-mode="in" aria-pressed="false">Entry only</button>
+      <button type="button" data-mode="out" aria-pressed="false">Exit only</button>
+    </div>
+
+    <div class="masthead-time">
+      <time class="clock" id="clock">--:--</time>
+      <span class="eyebrow" id="date"></span>
+    </div>
+    <a class="masthead-admin eyebrow" href="/admin">Admin</a>
+  </header>
+  <hr class="ruler" aria-hidden="true">
+
+  <main class="kiosk-grid">
+    <figure class="camera">
+      <div class="camera-head">
+        <span class="eyebrow"><span class="sq" id="camera-dot"></span> Camera 01 · <span id="camera-state">Starting</span></span>
+        <span class="eyebrow">4:3 · mirrored</span>
+      </div>
+
+      <div class="camera-frame" id="stage">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="overlay" aria-hidden="true"></canvas>
+        <span class="crop crop-tl" aria-hidden="true"></span>
+        <span class="crop crop-tr" aria-hidden="true"></span>
+        <span class="crop crop-bl" aria-hidden="true"></span>
+        <span class="crop crop-br" aria-hidden="true"></span>
+        <div class="guide" aria-hidden="true"></div>
+
+        <div class="stage-overlay capture" id="capture" hidden>
+          <p class="eyebrow">Taking photos</p>
+          <p class="capture-count"><span id="capture-done">0</span><span class="of"> / <span id="capture-total">5</span></span></p>
+          <ol class="capture-bar" id="capture-bar" aria-hidden="true"></ol>
+          <p>Turn your head slightly between photos.</p>
+        </div>
+
+        <div class="stage-overlay camera-error" id="camera-error" hidden>
+          <p class="eyebrow">Camera unavailable</p>
+          <p class="camera-error-text" id="camera-error-text"></p>
+          <button class="btn btn-sm camera-retry" id="camera-retry" type="button">Try the camera again</button>
+        </div>
+      </div>
+
+      <figcaption class="camera-caption">
+        <span class="mono">Fig. 1</span>
+        <span id="caption">Starting the camera.</span>
+      </figcaption>
+    </figure>
+
+    <section class="panel" id="panel" aria-live="polite" aria-atomic="false"></section>
+  </main>
+
+  <footer class="colophon">
+    <p>Your face is stored as a list of numbers on this building's server, not as a photo. Camera frames are discarded after each scan.</p>
+    <p class="mono connection" id="connection" data-state="unknown"><span class="sq"></span> <span id="connection-text">Connecting</span></p>
+  </footer>
+
+  <!-- ============================== Panel views ============================== -->
+
+  <template id="view-idle">
+    <article class="view view-idle">
+      <p class="eyebrow">Sign in · Sign out</p>
+      <h1 class="display headline">Look at the camera to sign in or out.</h1>
+      <ol class="steps">
+        <li><span class="mono step-no">01</span><p><strong>Stand about an arm's length away.</strong> Roughly 60&nbsp;cm from the screen.</p></li>
+        <li><span class="mono step-no">02</span><p><strong>Show your whole face.</strong> Take off sunglasses, caps and masks.</p></li>
+        <li><span class="mono step-no">03</span><p><strong>Wait for your name.</strong> It usually appears within a second.</p></li>
+      </ol>
+      <div class="view-foot">
+        <p class="eyebrow">First time here?</p>
+        <div class="foot-actions">
+          <button class="link-action" type="button" data-action="register-guest">Register as a guest</button>
+          <button class="link-action" type="button" data-action="register-user">Create a user profile</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <template id="view-result">
+    <article class="view view-result">
+      <p class="eyebrow kicker"><span class="sq" data-slot="kicker-mark"></span> <span data-field="kicker"></span></p>
+      <div class="result-head">
+        <div>
+          <p class="display salutation"><em data-field="greeting"></em></p>
+          <h1 class="display person-name" data-field="name"></h1>
+        </div>
+        <figure class="snapshot" data-slot="snapshot">
+          <canvas width="180" height="225" aria-label="Your face as captured just now"></canvas>
+          <figcaption class="mono">Now · not stored</figcaption>
+        </figure>
+      </div>
+
+      <dl class="facts">
+        <div data-row><dt>ID</dt><dd class="mono" data-field="member-id"></dd></div>
+        <div data-row><dt>Position</dt><dd data-field="position"></dd></div>
+        <div data-row><dt data-field="department-label">Department</dt><dd data-field="department"></dd></div>
+        <div data-row><dt>Visiting</dt><dd data-field="host"></dd></div>
+        <div data-row><dt>Pass valid until</dt><dd data-field="valid-until"></dd></div>
+        <div data-row><dt>Note</dt><dd data-field="note"></dd></div>
+      </dl>
+
+      <div class="verdict" data-slot="verdict">
+        <span class="verdict-mark" aria-hidden="true"></span>
+        <div>
+          <p class="verdict-title" data-field="verdict-title"></p>
+          <p class="verdict-text" data-field="verdict-text"></p>
+        </div>
+      </div>
+
+      <div class="view-foot result-foot">
+        <span class="mono small muted" data-field="meta"></span>
+        <button class="link-action" type="button" data-action="done">Done</button>
+      </div>
+      <div class="countdown" aria-hidden="true"><span data-slot="countdown"></span></div>
+    </article>
+  </template>
+
+  <template id="view-unknown">
+    <article class="view view-unknown">
+      <p class="eyebrow kicker"><span class="sq sq-hollow"></span> Not recognized</p>
+      <h1 class="display headline">We don't have your face on file yet.</h1>
+      <p class="lede">Register once and the camera will sign you in by name from then on.</p>
+
+      <ul class="options">
+        <li>
+          <button class="option" type="button" data-action="register-guest">
+            <span class="mono option-key">A</span>
+            <span class="option-body">
+              <strong>I'm visiting today</strong>
+              <span data-field="guest-option"></span>
+            </span>
+            <span class="option-arrow" aria-hidden="true">→</span>
+          </button>
+        </li>
+        <li>
+          <button class="option" type="button" data-action="register-user">
+            <span class="mono option-key">B</span>
+            <span class="option-body">
+              <strong>I work here</strong>
+              <span data-field="user-option"></span>
+            </span>
+            <span class="option-arrow" aria-hidden="true">→</span>
+          </button>
+        </li>
+      </ul>
+
+      <div class="view-foot result-foot">
+        <span class="mono small muted" data-field="timeout"></span>
+        <button class="link-action" type="button" data-action="retry">Scan again</button>
+      </div>
+    </article>
+  </template>
+
+  <template id="view-register">
+    <form class="view view-register" novalidate>
+      <div class="register-top">
+        <button class="link-back" type="button" data-action="cancel"><i data-icon="arrowLeft"></i> Back</button>
+        <div class="tabs type-tabs" role="group" aria-label="Registration type">
+          <button type="button" data-type="guest">Guest</button>
+          <button type="button" data-type="user">User</button>
+        </div>
+      </div>
+
+      <h1 class="display headline headline-sm" data-field="title"></h1>
+      <p class="muted" data-field="subtitle"></p>
+
+      <fieldset class="step">
+        <legend><span class="mono step-no">01</span> About you</legend>
+        <div class="grid-2">
+          <label class="field span-2">
+            <span class="field-label req">Full name</span>
+            <input class="input input-line" name="full_name" required maxlength="120" autocomplete="name" data-placeholder-guest="Clara Jensen" data-placeholder-user="Priya Raman">
+            <span class="field-hint" data-error-for="full_name" hidden>Enter your name as it should appear on the greeting.</span>
+          </label>
+
+          <label class="field" data-for="guest">
+            <span class="field-label">Company <span class="opt">optional</span></span>
+            <input class="input input-line" name="department" maxlength="120" placeholder="Northwind Logistics" autocomplete="organization">
+          </label>
+          <label class="field" data-for="guest">
+            <span class="field-label">Visiting <span class="opt">optional</span></span>
+            <input class="input input-line" name="host_name" maxlength="120" placeholder="Daniel Okafor">
+          </label>
+          <label class="field span-2" data-for="guest">
+            <span class="field-label">Reason for the visit <span class="opt">optional</span></span>
+            <input class="input input-line" name="visit_purpose" maxlength="255" placeholder="Quarterly supplier review">
+          </label>
+
+          <label class="field" data-for="user">
+            <span class="field-label">ID number <span class="opt">optional</span></span>
+            <input class="input input-line mono" name="member_id" maxlength="40" placeholder="EMP-2041">
+            <span class="field-hint">Leave empty to get one, e.g. <span class="mono nobr">U-00012</span>.</span>
+          </label>
+          <label class="field" data-for="user">
+            <span class="field-label">Job position</span>
+            <input class="input input-line" name="job_title" maxlength="120" placeholder="Facilities Manager" autocomplete="organization-title">
+          </label>
+          <label class="field" data-for="user">
+            <span class="field-label">Department</span>
+            <input class="input input-line" name="department" maxlength="120" placeholder="Operations">
+          </label>
+          <label class="field span-2" data-for="user">
+            <span class="field-label">Note shown when you sign in <span class="opt">optional</span></span>
+            <input class="input input-line" name="description" maxlength="1000" placeholder="First aider for Level 1.">
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="mono step-no">02</span> Photos</legend>
+        <p class="muted" data-field="photo-note"></p>
+      </fieldset>
+
+      <p class="form-error" role="alert" data-slot="error" hidden></p>
+
+      <div class="form-actions">
+        <button class="btn btn-primary btn-lg" type="submit">Take photos and register</button>
+        <button class="btn btn-quiet btn-lg" type="button" data-action="cancel">Cancel</button>
+      </div>
+    </form>
+  </template>
+
+  <template id="view-success">
+    <article class="view view-success">
+      <p class="eyebrow kicker"><span class="sq tone-accent"></span> Registered</p>
+      <h1 class="display headline">You're registered, <em data-field="first-name"></em>.</h1>
+      <p class="lede" data-field="message"></p>
+
+      <div class="pass">
+        <div class="pass-head">
+          <span class="eyebrow" data-field="pass-kind"></span>
+          <span class="eyebrow" data-field="pass-site"></span>
+        </div>
+        <div class="pass-body">
+          <figure class="pass-photo" data-slot="photo"></figure>
+          <div class="pass-who">
+            <p class="display pass-name" data-field="name"></p>
+            <p class="mono pass-id" data-field="member-id"></p>
+          </div>
+        </div>
+        <hr class="perforation" aria-hidden="true">
+        <dl class="pass-facts">
+          <div data-row><dt>Valid until</dt><dd data-field="valid-until"></dd></div>
+          <div data-row><dt>Visiting</dt><dd data-field="host"></dd></div>
+          <div data-row><dt>Position</dt><dd data-field="position"></dd></div>
+          <div data-row><dt>Status</dt><dd data-field="status"></dd></div>
+          <div data-row><dt>Photos saved</dt><dd class="mono" data-field="samples"></dd></div>
+        </dl>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-primary btn-lg" type="button" data-action="retry">Continue</button>
+        <span class="mono small muted" data-field="timeout"></span>
+      </div>
+    </article>
+  </template>
+</body>
+</html>
