@@ -1,0 +1,64 @@
+"""End-to-end checks of the real YuNet + SFace models.
+
+Skipped when the ONNX models are not downloaded or the sample photos cannot be fetched.
+"""
+
+import urllib.request
+
+import cv2
+import numpy as np
+import pytest
+
+from app.config import Settings
+from app.core import FaceService, OpenCVFaceEngine
+
+SAMPLES = "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/"
+
+settings = Settings()
+pytestmark = pytest.mark.skipif(
+    not (settings.detector_path.is_file() and settings.recognizer_path.is_file()),
+    reason="face models not downloaded (run scripts/download_models.py)",
+)
+
+
+@pytest.fixture(scope="module")
+def faces() -> FaceService:
+    engine = OpenCVFaceEngine(settings.detector_path, settings.recognizer_path)
+    return FaceService(engine, match_threshold=settings.match_threshold, min_face_size=20)
+
+
+@pytest.fixture(scope="module")
+def photos(tmp_path_factory) -> dict[str, bytes]:
+    out = {}
+    for name in ("lena.jpg", "messi5.jpg"):
+        try:
+            with urllib.request.urlopen(SAMPLES + name, timeout=10) as response:
+                out[name] = response.read()
+        except OSError as exc:  # pragma: no cover - depends on network
+            pytest.skip(f"sample photo unavailable: {exc}")
+    return out
+
+
+def _encode(image: np.ndarray) -> bytes:
+    return cv2.imencode(".jpg", image)[1].tobytes()
+
+
+def test_blank_image_has_no_face(faces):
+    blank = np.full((240, 320, 3), 127, dtype=np.uint8)
+    assert faces.primary_face(blank) is None
+
+
+def test_same_person_matches_and_different_person_does_not(faces, photos):
+    lena = faces.load_image(photos["lena.jpg"])
+    enrolled = faces.primary_face(lena)
+    assert enrolled is not None and enrolled.embedding.shape == (128,)
+    faces.index.add(1, person_id=1, embedding=enrolled.embedding)
+
+    # Same person, different scale and mirrored.
+    variant = cv2.flip(cv2.resize(lena, None, fx=0.7, fy=0.7), 1)
+    result = faces.identify(_encode(variant))
+    assert result.match is not None and result.match.person_id == 1
+
+    other = faces.identify(photos["messi5.jpg"])
+    assert other.face is not None
+    assert other.match is None

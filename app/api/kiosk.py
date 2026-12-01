@@ -1,0 +1,64 @@
+"""Public kiosk endpoints: scan a face, register as user or guest."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, UploadFile
+
+from app.api.deps import AccessDep, PeopleDep, SettingsDep, read_uploads
+from app.models import PersonStatus, PersonType
+from app.schemas import KioskConfig, PersonPublic, RegistrationForm, RegistrationResult, ScanResult
+from app.services.access import DirectionMode
+
+router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
+
+
+@router.get("/config")
+def kiosk_config(settings: SettingsDep) -> KioskConfig:
+    return KioskConfig(
+        app_name=settings.app_name,
+        registration_samples=settings.registration_samples,
+        guest_pass_hours=settings.guest_pass_hours,
+        require_user_approval=settings.require_user_approval,
+        scan_cooldown_seconds=settings.scan_cooldown_seconds,
+    )
+
+
+@router.post("/scan")
+def scan(
+    access: AccessDep,
+    settings: SettingsDep,
+    image: Annotated[UploadFile, File(description="Camera frame (JPEG/PNG)")],
+    mode: Annotated[DirectionMode, Form()] = "auto",
+) -> ScanResult:
+    [data] = read_uploads([image], settings.max_upload_bytes)
+    return access.scan(data, mode)
+
+
+@router.post("/register", status_code=201)
+def register(
+    people: PeopleDep,
+    settings: SettingsDep,
+    form: Annotated[RegistrationForm, Form()],
+    images: Annotated[list[UploadFile], File(description="Face captures of the same person")],
+) -> RegistrationResult:
+    needs_approval = form.person_type == PersonType.USER and settings.require_user_approval
+    status = PersonStatus.PENDING if needs_approval else PersonStatus.ACTIVE
+
+    person, saved = people.enroll(
+        form,
+        person_type=form.person_type,
+        images=read_uploads(images, settings.max_upload_bytes),
+        status=status,
+    )
+
+    if needs_approval:
+        message = "Registration received. An administrator will approve your access shortly."
+    elif person.person_type == PersonType.GUEST:
+        message = f"Welcome! Your guest pass is valid for {settings.guest_pass_hours} hours."
+    else:
+        message = "You're registered. Look at the camera to check in."
+    return RegistrationResult(
+        person=PersonPublic.model_validate(person), samples_saved=saved, message=message
+    )

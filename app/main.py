@@ -1,0 +1,144 @@
+"""Application factory and entry point."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from app import __version__
+from app.api import admin, auth, kiosk
+from app.config import PROJECT_ROOT, Settings, get_settings
+from app.core import FaceEngine, FaceService, OpenCVFaceEngine
+from app.core.imaging import InvalidImageError
+from app.database import Base, create_db_engine, create_session_factory
+from app.security import LoginThrottle
+from app.services.errors import ServiceError
+from app.services.people import PeopleService
+
+logger = logging.getLogger("fcguestsys")
+
+WEB_DIR = PROJECT_ROOT / "web"
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
+        "style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
+    ),
+}
+
+
+def create_app(settings: Settings | None = None, engine: FaceEngine | None = None) -> FastAPI:
+    """Build the FastAPI app. ``engine`` can be injected (e.g. a fake in tests)."""
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        db_engine = create_db_engine(settings.database_url)
+        Base.metadata.create_all(db_engine)
+        session_factory = create_session_factory(db_engine)
+
+        face_engine = engine or OpenCVFaceEngine(
+            settings.detector_path,
+            settings.recognizer_path,
+            score_threshold=settings.detection_score_threshold,
+        )
+        faces = FaceService(
+            face_engine,
+            match_threshold=settings.match_threshold,
+            min_face_size=settings.min_face_size,
+            max_image_side=settings.max_image_side,
+        )
+        with session_factory() as db:
+            PeopleService(db, faces, settings).reload_index()
+
+        app.state.settings = settings
+        app.state.session_factory = session_factory
+        app.state.faces = faces
+        app.state.login_throttle = LoginThrottle()
+
+        if settings.admin_password == "admin":
+            logger.warning("Using the default admin password. Set FC_ADMIN_PASSWORD!")
+        logger.info("Loaded %d face samples using %s", len(faces.index), face_engine.name)
+        yield
+        db_engine.dispose()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=__version__,
+        description="Face-recognition based access control for users and guests.",
+        lifespan=lifespan,
+    )
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.resolved_secret_key(),
+        session_cookie="fc_admin",
+        max_age=settings.session_max_age_seconds,
+        same_site="strict",
+    )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        # The interactive API docs load Swagger/ReDoc from a CDN, so they skip the CSP.
+        api_docs = request.url.path.startswith(("/docs", "/redoc"))
+        for header, value in SECURITY_HEADERS.items():
+            if not (api_docs and header == "Content-Security-Policy"):
+                response.headers.setdefault(header, value)
+        return response
+
+    @app.exception_handler(ServiceError)
+    async def service_error_handler(_request: Request, exc: ServiceError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+    @app.exception_handler(InvalidImageError)
+    async def invalid_image_handler(_request: Request, exc: InvalidImageError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    app.include_router(kiosk.router)
+    app.include_router(auth.router)
+    app.include_router(admin.router)
+
+    @app.get("/api/health", tags=["system"])
+    def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
+
+    _mount_frontend(app, WEB_DIR)
+    return app
+
+
+def _mount_frontend(app: FastAPI, web_dir: Path) -> None:
+    app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    def kiosk_page() -> FileResponse:
+        return FileResponse(web_dir / "index.html")
+
+    @app.get("/admin", include_in_schema=False)
+    def admin_page() -> FileResponse:
+        return FileResponse(web_dir / "admin.html")
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    def favicon() -> FileResponse:
+        return FileResponse(web_dir / "favicon.svg", media_type="image/svg+xml")
+
+
+def run() -> None:  # pragma: no cover - CLI entry
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    uvicorn.run("app.main:create_app", factory=True, host="0.0.0.0", port=8000)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    run()

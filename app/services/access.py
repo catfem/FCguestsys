@@ -1,0 +1,148 @@
+"""Recognition-driven access decisions and the access log."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Literal
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.core import FaceService
+from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
+from app.schemas import AccessResult, FaceBox, PersonPublic, ScanResult
+
+DirectionMode = Literal["auto", "in", "out"]
+
+
+def evaluate_access(person: Person) -> str | None:
+    """Return a denial reason, or ``None`` when the person may pass."""
+    if person.status == PersonStatus.DISABLED:
+        return "Access has been disabled. Please contact reception."
+    if person.status == PersonStatus.PENDING:
+        return "Your registration is awaiting administrator approval."
+    if person.person_type == PersonType.GUEST and person.is_expired():
+        return "Your guest pass has expired. Please register again or contact reception."
+    return None
+
+
+class AccessService:
+    def __init__(self, db: Session, faces: FaceService, settings: Settings) -> None:
+        self.db = db
+        self.faces = faces
+        self.settings = settings
+
+    def scan(self, image: bytes, mode: DirectionMode = "auto") -> ScanResult:
+        result = self.faces.identify(image)
+        if result.face is None:
+            return ScanResult(status="no_face")
+
+        face = FaceBox(box=result.face.box, score=result.face.score, image_size=result.image_size)
+        person = self.db.get(Person, result.match.person_id) if result.match else None
+        if person is None:
+            return ScanResult(status="unknown", face=face)
+
+        similarity = result.match.similarity
+        access = self._record_passage(person, mode, similarity)
+        return ScanResult(
+            status="recognized",
+            face=face,
+            person=PersonPublic.model_validate(person),
+            similarity=round(similarity, 4),
+            access=access,
+        )
+
+    def _record_passage(
+        self, person: Person, mode: DirectionMode, similarity: float
+    ) -> AccessResult:
+        now = utcnow()
+        direction = self._resolve_direction(person, mode)
+
+        # Someone standing in front of the camera is scanned repeatedly: within the cooldown
+        # window, repeat the last decision instead of toggling them in and out.
+        last = self._last_event(person.id)
+        cooldown = timedelta(seconds=self.settings.scan_cooldown_seconds)
+        if (
+            last
+            and now - last.created_at < cooldown
+            and (mode == "auto" or last.direction == direction)
+        ):
+            return AccessResult(
+                granted=last.granted,
+                direction=last.direction,
+                reason=last.reason,
+                at=last.created_at,
+                repeat=True,
+            )
+
+        reason = evaluate_access(person)
+        granted = reason is None
+        if granted:
+            person.is_inside = direction == Direction.IN
+            person.last_seen_at = now
+
+        event = AccessEvent(
+            person_id=person.id,
+            person_name=person.full_name,
+            person_type=person.person_type,
+            direction=direction,
+            granted=granted,
+            reason=reason,
+            similarity=round(similarity, 4),
+            created_at=now,
+        )
+        self.db.add(event)
+        self.db.commit()
+        return AccessResult(
+            granted=granted, direction=direction, reason=reason, at=now, repeat=False
+        )
+
+    @staticmethod
+    def _resolve_direction(person: Person, mode: DirectionMode) -> Direction:
+        if mode == "auto":
+            return Direction.OUT if person.is_inside else Direction.IN
+        return Direction(mode)
+
+    def _last_event(self, person_id: int) -> AccessEvent | None:
+        return self.db.scalar(
+            select(AccessEvent)
+            .where(AccessEvent.person_id == person_id)
+            .order_by(AccessEvent.created_at.desc(), AccessEvent.id.desc())
+            .limit(1)
+        )
+
+    # --------------------------------------------------------------- access log
+    def list_events(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        person_id: int | None = None,
+        direction: Direction | None = None,
+        granted: bool | None = None,
+        query: str | None = None,
+    ) -> tuple[list[AccessEvent], int]:
+        conditions = []
+        if person_id is not None:
+            conditions.append(AccessEvent.person_id == person_id)
+        if direction is not None:
+            conditions.append(AccessEvent.direction == direction)
+        if granted is not None:
+            conditions.append(AccessEvent.granted.is_(granted))
+        if query:
+            conditions.append(AccessEvent.person_name.ilike(f"%{query.strip()}%"))
+
+        total = self.db.scalar(select(func.count(AccessEvent.id)).where(*conditions)) or 0
+        items = self.db.scalars(
+            select(AccessEvent)
+            .where(*conditions)
+            .order_by(AccessEvent.created_at.desc(), AccessEvent.id.desc())
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        return list(items), total
+
+    def clear_events(self) -> int:
+        result = self.db.execute(delete(AccessEvent))
+        self.db.commit()
+        return result.rowcount or 0

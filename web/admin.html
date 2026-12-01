@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FCguestsys · Admin</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/admin.css">
+  <script type="module" src="/assets/js/admin/main.js"></script>
+</head>
+<body class="admin">
+  <!-- ============================== Login ============================== -->
+  <div class="login-screen" id="login" hidden>
+    <form class="login-card card" id="login-form">
+      <div class="brand">
+        <span class="brand-mark"><i data-icon="scan"></i></span>
+        <div>FCguestsys<small>Administration</small></div>
+      </div>
+      <div>
+        <h1>Sign in</h1>
+        <p class="muted">Manage users, guests and access records.</p>
+      </div>
+      <label class="field"><span>Username</span>
+        <input class="input" name="username" autocomplete="username" required>
+      </label>
+      <label class="field"><span>Password</span>
+        <input class="input" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="form-error" id="login-error" role="alert" hidden></p>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+      <a class="back-link" href="/"><i data-icon="chevronLeft" class="icon-sm"></i>Back to kiosk</a>
+    </form>
+  </div>
+
+  <!-- =============================== Shell ============================== -->
+  <div class="shell" id="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <span class="brand-mark"><i data-icon="scan"></i></span>
+        <div>FCguestsys<small>Administration</small></div>
+      </div>
+      <nav class="nav" aria-label="Main">
+        <a href="#/dashboard" data-route="dashboard"><i data-icon="dashboard"></i>Dashboard</a>
+        <a href="#/people" data-route="people"><i data-icon="users"></i>People</a>
+        <a href="#/events" data-route="events"><i data-icon="list"></i>Access log</a>
+        <a href="#/system" data-route="system"><i data-icon="cpu"></i>System</a>
+      </nav>
+      <div class="sidebar-footer">
+        <a class="nav-link" href="/" target="_blank" rel="noopener"><i data-icon="external"></i>Open kiosk</a>
+        <div class="account">
+          <div class="avatar" id="account-avatar">A</div>
+          <div><strong id="account-name">admin</strong><span class="faint">Administrator</span></div>
+          <button class="btn btn-ghost btn-icon" id="logout" type="button" title="Sign out" aria-label="Sign out"><i data-icon="logOut"></i></button>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="content">
+      <header class="topbar">
+        <button class="btn btn-ghost btn-icon menu-toggle" id="menu-toggle" type="button" aria-label="Open menu"><i data-icon="menu"></i></button>
+        <div class="topbar-title">
+          <h1 id="page-title"></h1>
+          <p class="muted" id="page-subtitle"></p>
+        </div>
+        <div class="topbar-actions" id="page-actions"></div>
+      </header>
+      <main class="view" id="view"></main>
+    </div>
+  </div>
+</body>
+</html>
