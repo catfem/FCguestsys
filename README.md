@@ -101,6 +101,39 @@ library, such as InsightFace or `face_recognition`, by implementing `analyze(ima
 
 ## Quick start
 
+### One script
+
+`install.sh` does everything below in one go: checks for Python 3.12+, creates `.venv`, installs the
+packages, downloads and checksums the models, writes `.env` with a random `FC_SECRET_KEY` and an admin
+password (asked for, or generated and shown once), then starts the real server on a spare port to prove it
+works. Running it again is safe: it keeps your `.env`, certificate and database.
+
+```bash
+./install.sh
+```
+
+Useful options (all of them: `./install.sh --help`):
+
+| Option | What it does |
+| --- | --- |
+| `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
+| `--location "Harbour Street office · Main entrance"` | Sets the name on the kiosk masthead |
+| `--demo` | Adds the demo people and scans (only into an empty database) |
+| `--service` | Installs a systemd service that starts on boot (Linux; asks for sudo only for this step) |
+| `--start` | Starts the server when the install finishes |
+| `--yes` | Never asks; generates the admin password and prints it once |
+
+On a machine without the code, the script clones it first:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh | bash -s -- --dir ~/fcguestsys --https
+```
+
+It clones the `main` branch; add `--branch NAME` to install another branch, or `--repo URL` for a fork.
+Windows: use WSL or the Dockerfile.
+
+### By hand
+
 Requires **Python 3.12+**.
 
 ```bash
