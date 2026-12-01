@@ -203,8 +203,12 @@ class FaceBox(BaseModel):
     image_size: tuple[int, int]
 
 
+AccessCode = Literal["ok", "disabled", "pending", "expired"]
+
+
 class AccessResult(BaseModel):
     granted: bool
+    code: AccessCode
     direction: Direction
     reason: str | None
     at: UTCDateTime
@@ -227,6 +231,7 @@ class RegistrationResult(BaseModel):
 
 class KioskConfig(BaseModel):
     app_name: str
+    location_name: str
     registration_samples: int
     guest_pass_hours: int
     require_user_approval: bool

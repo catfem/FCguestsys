@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FC_", env_file=".env", extra="ignore")
 
     app_name: str = "FCguestsys"
+    location_name: str = Field("Main entrance", description="Shown on the kiosk masthead")
 
     # Storage
     database_url: str = f"sqlite:///{PROJECT_ROOT / 'data' / 'fcguestsys.db'}"

@@ -1,36 +1,107 @@
-// Admin panel entry: authentication, hash router and page shell.
-import { api } from '../api.js';
-import { hydrateIcons } from '../icons.js';
-import { $, $$, initials, toast } from '../ui.js';
-import dashboard from './dashboard.js';
-import events from './events.js';
+// Admin entry point: session handling, hash router and page chrome.
+//
+// Routes look like  #/people?view=guests&q=jensen . Each page gets an AbortSignal that is
+// cancelled when the user navigates away, so slow responses can never paint over a newer page.
+import { api, isAbort } from '../lib/api.js';
+import { $, $$ } from '../lib/dom.js';
+import { hydrateIcons, toast } from '../lib/ui.js';
+import log from './log.js';
+import overview from './overview.js';
 import people from './people.js';
+import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { dashboard, people, events, system };
+const ROUTES = { overview, people, log, system };
+const DEFAULT_ROUTE = 'overview';
 
 const els = {
   login: $('#login'),
   loginForm: $('#login-form'),
   loginError: $('#login-error'),
+  loginNotice: $('#login-notice'),
   app: $('#app'),
   view: $('#view'),
+  kicker: $('#page-kicker'),
   title: $('#page-title'),
-  subtitle: $('#page-subtitle'),
+  lede: $('#page-lede'),
   actions: $('#page-actions'),
   sidebar: $('#sidebar'),
   scrim: $('#scrim'),
+  menuToggle: $('#menu-toggle'),
 };
 
-let cleanup = null;
+const current = { controller: null, cleanup: null, name: null };
 
-/* ------------------------------------------------------------------ auth */
+/* ------------------------------------------------------------------ routing */
 
-function showLogin() {
-  cleanup?.();
-  cleanup = null;
+function parseHash() {
+  const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  const name = path in ROUTES ? path : DEFAULT_ROUTE;
+  return { name, params: Object.fromEntries(new URLSearchParams(query)) };
+}
+
+/** Update the query part of the hash without re-rendering the page. */
+function setParams(params) {
+  const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+  const qs = new URLSearchParams(clean).toString();
+  history.replaceState(null, '', `#/${current.name}${qs ? `?${qs}` : ''}`);
+}
+
+function teardown() {
+  current.controller?.abort();
+  current.cleanup?.();
+  current.controller = null;
+  current.cleanup = null;
+}
+
+async function route() {
+  if (els.app.hidden) return;
+  const { name, params } = parseHash();
+  const page = ROUTES[name];
+  const index = Object.keys(ROUTES).indexOf(name) + 1;
+
+  teardown();
+  closeMenu();
+  current.name = name;
+  const controller = new AbortController();
+  current.controller = controller;
+
+  $$('.nav a').forEach((link) => {
+    if (link.dataset.route === name) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  els.kicker.textContent = `${String(index).padStart(2, '0')} / ${page.title}`;
+  els.title.textContent = page.heading ?? page.title;
+  els.lede.textContent = page.lede ?? '';
+  els.actions.replaceChildren();
+  els.view.replaceChildren(loadingState());
+  document.title = `${page.title} · Admin · FCguestsys`;
+
+  const ctx = {
+    signal: controller.signal,
+    params,
+    setParams,
+    setActions: (...nodes) => { if (!controller.signal.aborted) els.actions.replaceChildren(...nodes); },
+    setLede: (text) => { if (!controller.signal.aborted) els.lede.textContent = text; },
+  };
+  try {
+    const cleanup = await page.render(els.view, ctx);
+    if (controller.signal.aborted) cleanup?.();
+    else current.cleanup = cleanup ?? null;
+  } catch (err) {
+    if (isAbort(err) || controller.signal.aborted || err.status === 401) return;
+    els.view.replaceChildren(errorState(err, route));
+  }
+}
+
+/* ---------------------------------------------------------------- session */
+
+function showLogin(notice = '') {
+  teardown();
   els.app.hidden = true;
   els.login.hidden = false;
+  els.loginNotice.textContent = notice;
+  els.loginNotice.hidden = !notice;
   els.loginForm.elements.username.focus();
 }
 
@@ -38,23 +109,28 @@ function showApp(username) {
   els.login.hidden = true;
   els.app.hidden = false;
   $('#account-name').textContent = username;
-  $('#account-avatar').textContent = initials(username);
   route();
 }
 
-async function login(event) {
+async function submitLogin(event) {
   event.preventDefault();
   const { username, password } = Object.fromEntries(new FormData(els.loginForm));
   const button = $('button[type="submit"]', els.loginForm);
-  button.disabled = true;
   els.loginError.hidden = true;
+  if (!username || !password) {
+    els.loginError.textContent = 'Enter both your username and password.';
+    els.loginError.hidden = false;
+    return;
+  }
+  button.disabled = true;
   try {
     const session = await api.post('/api/auth/login', { username, password });
     els.loginForm.reset();
     showApp(session.username);
   } catch (err) {
-    els.loginError.textContent = err.message;
+    els.loginError.textContent = err.status === 401 ? 'That username and password do not match.' : err.message;
     els.loginError.hidden = false;
+    els.loginForm.elements.password.select();
   } finally {
     button.disabled = false;
   }
@@ -62,77 +138,52 @@ async function login(event) {
 
 async function logout() {
   await api.post('/api/auth/logout').catch(() => {});
-  showLogin();
+  showLogin('You have signed out.');
 }
 
-// A 401 escaping from any view means the session expired.
-window.addEventListener('unhandledrejection', (event) => {
-  if (event.reason?.status === 401) {
-    event.preventDefault();
-    toast('Your session has expired. Please sign in again.', 'info');
-    showLogin();
-  }
-});
-
-/* ---------------------------------------------------------------- router */
-
-async function route() {
-  if (els.app.hidden) return;
-  const requested = location.hash.replace(/^#\/?/, '') || 'dashboard';
-  const name = requested in ROUTES ? requested : 'dashboard';
-  const page = ROUTES[name];
-
-  cleanup?.();
-  cleanup = null;
-  closeMenu();
-  $$('.nav a').forEach((link) => {
-    if (link.dataset.route === name) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  });
-
-  els.title.textContent = page.title;
-  els.subtitle.textContent = page.subtitle ?? '';
-  els.actions.replaceChildren();
-  els.view.replaceChildren();
-  document.title = `${page.title} · FCguestsys Admin`;
-
-  try {
-    cleanup = await page.render(els.view, {
-      setActions: (...nodes) => els.actions.replaceChildren(...nodes),
-    });
-  } catch (err) {
-    if (err.status === 401) showLogin();
-    else toast(err.message, 'error');
-  }
-}
+/* ----------------------------------------------------------------- chrome */
 
 function openMenu() {
   els.sidebar.classList.add('open');
   els.scrim.hidden = false;
+  els.menuToggle.setAttribute('aria-expanded', 'true');
 }
 
 function closeMenu() {
   els.sidebar.classList.remove('open');
   els.scrim.hidden = true;
+  els.menuToggle.setAttribute('aria-expanded', 'false');
 }
 
-/* ------------------------------------------------------------------ init */
+async function loadSiteNames() {
+  try {
+    const config = await api.get('/api/kiosk/config');
+    $$('[data-config]').forEach((el) => { el.textContent = config[el.dataset.config] ?? el.textContent; });
+  } catch { /* cosmetic only */ }
+}
+
+/* ------------------------------------------------------------------- boot */
 
 async function init() {
   hydrateIcons();
-  els.loginForm.addEventListener('submit', login);
+  els.loginForm.addEventListener('submit', submitLogin);
   $('#logout').addEventListener('click', logout);
-  $('#menu-toggle').addEventListener('click', openMenu);
+  els.menuToggle.addEventListener('click', openMenu);
   els.scrim.addEventListener('click', closeMenu);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
   window.addEventListener('hashchange', route);
+  window.addEventListener('fc:unauthorized', () => {
+    if (!els.app.hidden) showLogin('Your session ended. Sign in again to continue where you left off.');
+  });
+  loadSiteNames();
 
   try {
     const session = await api.get('/api/auth/session');
     if (session.authenticated) showApp(session.username);
     else showLogin();
   } catch (err) {
-    toast(err.message, 'error');
     showLogin();
+    toast(err.message, 'error');
   }
 }
 

@@ -1,109 +1,157 @@
-// People: searchable directory of users and guests with edit/delete.
-import { api } from '../api.js';
-import { icon } from '../icons.js';
-import { $, confirmDialog, h, timeAgo, toast } from '../ui.js';
-import { openPersonDrawer } from './person-drawer.js';
-import { debounce, emptyState, loading, personAvatar, presence, statusBadge, typeBadge } from './widgets.js';
+// People: directory of users and guests, filterable by tab and search.
+import { api } from '../lib/api.js';
+import { h } from '../lib/dom.js';
+import { formatStamp, plural } from '../lib/format.js';
+import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
+import { openPersonEditor } from './person-editor.js';
+import {
+  debounce, emptyLine, filterTabs, isExpired, personPortrait, presence, statusTag, typeTag,
+} from './shared.js';
 
-function select(name, label, options) {
-  return h('select', { class: 'select', name, 'aria-label': label },
-    options.map(([value, text]) => h('option', { value }, text)));
-}
+const VIEWS = [
+  ['all', 'Everyone'],
+  ['users', 'Users'],
+  ['guests', 'Guests'],
+  ['inside', 'Inside'],
+  ['pending', 'Pending'],
+  ['attention', 'Needs attention'],
+];
+
+const MATCHERS = {
+  all: () => true,
+  users: (p) => p.person_type === 'user',
+  guests: (p) => p.person_type === 'guest',
+  inside: (p) => p.is_inside,
+  pending: (p) => p.status === 'pending',
+  // Things an administrator should look at: approvals, expired passes, nobody to recognize.
+  attention: (p) => p.status === 'pending' || isExpired(p) || p.sample_count === 0,
+};
 
 export default {
   title: 'People',
-  subtitle: 'Users and guests enrolled for face recognition',
+  heading: 'People on file',
+  lede: 'Everyone the camera can recognize. Open a row to edit details, approve, or manage face photos.',
 
-  async render(view, { setActions }) {
-    const filters = { q: '', type: '', status: '', inside: '' };
+  async render(view, { signal, params, setParams, setActions }) {
+    const state = { view: MATCHERS[params.view] ? params.view : 'all', q: params.q ?? '', people: [] };
 
-    const search = h('input', { class: 'input', type: 'search', placeholder: 'Search name, ID, position…', 'aria-label': 'Search' });
-    const toolbar = h('div', { class: 'toolbar' },
-      h('div', { class: 'input-icon' }, icon('search'), search),
-      select('type', 'Type', [['', 'All types'], ['user', 'Users'], ['guest', 'Guests']]),
-      select('status', 'Status', [['', 'Any status'], ['active', 'Active'], ['pending', 'Pending'], ['disabled', 'Disabled']]),
-      select('inside', 'Presence', [['', 'Inside or out'], ['true', 'Inside'], ['false', 'Outside']]),
-      h('span', { class: 'count' }),
+    const search = h('input', {
+      class: 'input', type: 'search', value: state.q, placeholder: 'Name, ID, position or company',
+      'aria-label': 'Search people', autocomplete: 'off',
+    });
+    const tabs = filterTabs('Show', VIEWS, state.view, (value) => {
+      state.view = value;
+      sync();
+      paint();
+    });
+    const body = h('div', {});
+    view.replaceChildren(
+      h('div', { class: 'toolbar' }, tabs.el, h('label', { class: 'search' }, icon('search'), search)),
+      body,
     );
-    const tableCard = h('section', { class: 'card' }, loading());
-    view.append(toolbar, tableCard);
 
-    const edit = async (id) => {
+    const sync = () => setParams({ view: state.view === 'all' ? '' : state.view, q: state.q });
+
+    const open = async (id) => {
       try {
-        openPersonDrawer({ person: await api.get(`/api/admin/people/${id}`), onChange: load });
+        const person = await api.get(`/api/admin/people/${id}`, null, { signal });
+        openPersonEditor({ person, onChange: reload });
+      } catch (err) {
+        if (!signal.aborted) toast(err.message, 'error');
+      }
+    };
+
+    const approve = async (person, button) => withBusy(button, async () => {
+      try {
+        await api.patch(`/api/admin/people/${person.id}`, { status: 'active' });
+        toast(`${person.full_name} can now sign in.`, 'success');
+        await reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    const remove = async (person) => {
+      const ok = await confirmDialog({
+        title: `Delete ${person.full_name}?`,
+        message: `Removes their profile and ${plural(person.sample_count, 'face photo')}. Their past entries stay in the access log.`,
+        confirmText: 'Delete',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await api.del(`/api/admin/people/${person.id}`);
+        toast(`${person.full_name} was deleted.`, 'success');
+        await reload();
       } catch (err) {
         toast(err.message, 'error');
       }
     };
 
-    const remove = async (person) => {
-      const ok = await confirmDialog({
-        title: `Delete ${person.full_name}?`,
-        message: 'Their profile and face samples will be permanently removed. Access history is kept.',
-        confirmText: 'Delete',
-        danger: true,
-      });
-      if (!ok) return;
-      await api.del(`/api/admin/people/${person.id}`);
-      toast(`${person.full_name} was deleted.`, 'success');
-      load();
-    };
-
-    const approve = async (person) => {
-      await api.patch(`/api/admin/people/${person.id}`, { status: 'active' });
-      toast(`${person.full_name} approved.`, 'success');
-      load();
-    };
-
     const row = (p) => {
-      const stop = (fn) => (event) => { event.stopPropagation(); fn(p).catch((err) => toast(err.message, 'error')); };
-      return h('tr', { class: 'clickable', onclick: () => edit(p.id) },
-        h('td', {}, h('div', { class: 'person-cell' }, personAvatar(p),
+      const guest = p.person_type === 'guest';
+      return h('tr', { dataset: { href: String(p.id) }, onclick: () => open(p.id) },
+        h('td', {}, h('div', { class: 'person-cell' }, personPortrait(p, 40),
           h('div', {}, h('strong', {}, p.full_name), h('span', { class: 'mono' }, p.member_id ?? '—')))),
-        h('td', {}, typeBadge(p.person_type)),
-        h('td', { class: 'hide-sm' }, h('div', { class: 'stack' }, p.job_title ?? '—', h('span', {}, p.department ?? ''))),
-        h('td', {}, statusBadge(p)),
+        h('td', {}, typeTag(p.person_type)),
+        h('td', { class: 'hide-md' }, h('div', { class: 'cell-stack' },
+          (guest ? p.department : p.job_title) ?? '—',
+          h('span', {}, guest ? (p.host_name ? `Visiting ${p.host_name}` : '') : p.department ?? ''))),
+        h('td', {}, statusTag(p)),
         h('td', {}, presence(p.is_inside)),
-        h('td', { class: 'num hide-sm' }, String(p.sample_count)),
-        h('td', { class: 'hide-sm faint' }, timeAgo(p.last_seen_at)),
-        h('td', { class: 'actions' },
-          p.status === 'pending' && h('button', { class: 'btn btn-sm', type: 'button', onclick: stop(approve) }, icon('check', 'icon-sm'), 'Approve'),
-          h('button', { class: 'btn btn-ghost btn-icon', type: 'button', title: 'Edit', 'aria-label': 'Edit', onclick: (e) => { e.stopPropagation(); edit(p.id); } }, icon('edit')),
-          h('button', { class: 'btn btn-ghost btn-icon btn-soft-danger', type: 'button', title: 'Delete', 'aria-label': 'Delete', onclick: stop(remove) }, icon('trash')),
-        ),
-      );
+        h('td', { class: 'r mono hide-md' }, p.sample_count === 0 ? h('span', { class: 'tone-danger' }, '0') : String(p.sample_count)),
+        h('td', { class: 'hide-md mono nowrap' }, p.last_seen_at ? formatStamp(p.last_seen_at) : '—'),
+        h('td', {}, h('div', { class: 'row-actions' },
+          p.status === 'pending' && h('button', {
+            class: 'btn btn-sm btn-primary', type: 'button',
+            onclick: (e) => { e.stopPropagation(); approve(p, e.currentTarget); },
+          }, 'Approve'),
+          h('button', {
+            class: 'btn btn-sm btn-quiet', type: 'button', 'aria-label': `Delete ${p.full_name}`,
+            onclick: (e) => { e.stopPropagation(); remove(p); },
+          }, 'Delete'))));
     };
 
-    async function load() {
-      const people = await api.get('/api/admin/people', filters);
-      $('.count', toolbar).textContent = `${people.length} ${people.length === 1 ? 'person' : 'people'}`;
-      if (!people.length) {
-        const filtered = Object.values(filters).some(Boolean);
-        tableCard.replaceChildren(filtered
-          ? emptyState('search', 'No matches', 'Try a different search or filter.')
-          : emptyState('users', 'No one enrolled yet', 'Add a person here, or register at the kiosk.'));
+    function paint() {
+      const counts = Object.fromEntries(VIEWS.map(([key]) => [key, state.people.filter(MATCHERS[key]).length]));
+      tabs.render(state.view, counts);
+      const rows = state.people.filter(MATCHERS[state.view]);
+      if (!rows.length) {
+        body.replaceChildren(emptyLine(state.q
+          ? `Nobody matches “${state.q}”${state.view === 'all' ? '' : ' in this view'}.`
+          : state.view === 'all' ? 'Nobody is on file yet. Add a person, or register at the kiosk.' : 'Nobody in this view.'));
         return;
       }
-      tableCard.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
-        h('thead', {}, h('tr', {},
-          h('th', {}, 'Person'), h('th', {}, 'Type'), h('th', { class: 'hide-sm' }, 'Position'),
-          h('th', {}, 'Status'), h('th', {}, 'Presence'), h('th', { class: 'num hide-sm' }, 'Faces'),
-          h('th', { class: 'hide-sm' }, 'Last seen'), h('th', { class: 'actions' }, h('span', { class: 'sr-only' }, 'Actions')))),
-        h('tbody', {}, people.map(row)),
-      )));
+      body.replaceChildren(
+        h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Name / ID'), h('th', {}, 'Type'), h('th', { class: 'hide-md' }, 'Position / company'),
+            h('th', {}, 'Status'), h('th', {}, 'Presence'), h('th', { class: 'r hide-md' }, 'Photos'),
+            h('th', { class: 'hide-md' }, 'Last seen'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
+          h('tbody', {}, rows.map(row)))),
+        h('div', { class: 'table-foot' }, h('span', {}, `Showing ${plural(rows.length, 'person', 'people')}`)),
+      );
     }
 
-    const reload = () => load().catch((err) => toast(err.message, 'error'));
-    search.addEventListener('input', debounce(() => { filters.q = search.value.trim(); reload(); }));
-    toolbar.addEventListener('change', (event) => {
-      if (event.target.name in filters) {
-        filters[event.target.name] = event.target.value;
-        reload();
-      }
-    });
+    async function reload() {
+      state.people = await api.get('/api/admin/people', { q: state.q }, { signal });
+      paint();
+    }
 
-    setActions(h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openPersonDrawer({ onChange: load }) },
-      icon('plus'), 'Add person'));
-    await load();
+    search.addEventListener('input', debounce(() => {
+      state.q = search.value.trim();
+      sync();
+      reload().catch((err) => { if (!signal.aborted) toast(err.message, 'error'); });
+    }, 250));
+
+    setActions(h('button', {
+      class: 'btn btn-primary', type: 'button', onclick: () => openPersonEditor({ onChange: reload }),
+    }, 'Add a person'));
+
+    await reload();
+    if (params.new) {
+      setParams({ view: params.view, q: params.q });
+      openPersonEditor({ onChange: reload });
+    }
   },
 };

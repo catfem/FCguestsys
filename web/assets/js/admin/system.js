@@ -1,66 +1,80 @@
-// System: recognition engine details, policy, and database maintenance.
-import { api } from '../api.js';
-import { icon } from '../icons.js';
-import { confirmDialog, h, toast, withBusy } from '../ui.js';
-import { card, loading } from './widgets.js';
+// System: how recognition is configured, and database maintenance.
+import { api } from '../lib/api.js';
+import { h } from '../lib/dom.js';
+import { confirmDialog, toast, withBusy } from '../lib/ui.js';
+import { sectionHead } from './shared.js';
 
-function kv(rows) {
-  return h('dl', { class: 'kv' }, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))]));
-}
+const facts = (rows) => h('dl', { class: 'facts-list' },
+  rows.map(([label, env, value]) => h('div', {},
+    h('dt', {}, label, env && h('code', {}, env)),
+    h('dd', {}, String(value)))));
 
-function action(title, text, buttonLabel, run, { danger = false, confirm } = {}) {
-  const button = h('button', { class: `btn btn-sm ${danger ? 'btn-soft-danger' : ''}`, type: 'button' }, buttonLabel);
-  button.addEventListener('click', async () => {
+function action({ title, text, button, run, confirm, danger = false, onDone }) {
+  const btn = h('button', { class: `btn btn-sm ${danger ? 'btn-danger' : ''}`, type: 'button' }, button);
+  btn.addEventListener('click', async () => {
     if (confirm && !(await confirmDialog({ ...confirm, danger }))) return;
-    await withBusy(button, async () => {
+    await withBusy(btn, async () => {
       try {
-        toast((await run()).message, 'success');
+        const result = await run();
+        toast(result.message, 'success');
+        await onDone?.();
       } catch (err) {
         toast(err.message, 'error');
       }
     });
   });
-  return h('div', { class: 'action-row' }, h('div', {}, h('strong', {}, title), h('span', {}, text)), button);
+  return h('li', {}, h('div', {}, h('strong', {}, title), h('span', {}, text)), btn);
 }
 
 export default {
   title: 'System',
-  subtitle: 'Recognition engine, policy and maintenance',
+  heading: 'System',
+  lede: 'Settings are read from FC_* environment variables when the server starts. Change them there and restart.',
 
-  async render(view) {
-    view.append(loading());
-    const info = await api.get('/api/admin/system');
-    const yesNo = (v) => (v ? 'Yes' : 'No');
-
-    view.replaceChildren(
-      h('div', { class: 'info-grid' },
-        card('Recognition engine', kv([
-          ['Engine', info.engine],
-          ['Indexed face samples', info.indexed_samples],
-          ['Indexed people', info.indexed_people],
-          ['Match threshold (cosine)', info.match_threshold.toFixed(2)],
-          ['Detection confidence', info.detection_score_threshold.toFixed(2)],
-          ['Minimum face size', `${info.min_face_size}px`],
-        ]), h('span', { class: 'badge badge-success badge-dot' }, 'Running')),
-        card('Access policy', kv([
-          ['Re-scan cooldown', `${info.scan_cooldown_seconds}s`],
-          ['Guest pass length', `${info.guest_pass_hours}h`],
-          ['Users need approval', yesNo(info.require_user_approval)],
-          ['Version', info.version],
-        ])),
-      ),
-      card('Maintenance', h('div', {},
-        action('Purge expired guests', 'Delete guests whose pass has expired, including their face samples.', 'Purge',
-          () => api.post('/api/admin/maintenance/purge-expired-guests'),
-          { danger: true, confirm: { title: 'Purge expired guests?', message: 'Expired guest profiles will be permanently deleted.', confirmText: 'Purge' } }),
-        action('Rebuild face index', 'Reload all face samples from the database into the in-memory matcher.', 'Rebuild',
-          () => api.post('/api/admin/maintenance/reload-index')),
-        action('Clear access log', 'Permanently delete every access event.', 'Clear',
-          () => api.del('/api/admin/events'),
-          { danger: true, confirm: { title: 'Clear the access log?', message: 'All access events will be permanently deleted.', confirmText: 'Clear log' } }),
-      )),
-      h('p', { class: 'note faint' }, icon('info', 'icon-sm'),
-        'Thresholds and policy are configured with FC_* environment variables (see README) and apply on restart.'),
-    );
+  async render(view, { signal }) {
+    const paint = async () => {
+      const info = await api.get('/api/admin/system', null, { signal });
+      view.replaceChildren(
+        h('div', { class: 'columns' },
+          h('section', {},
+            sectionHead('Recognition', h('span', { class: 'eyebrow' }, info.engine)),
+            facts([
+              ['Face photos in memory', null, info.indexed_samples],
+              ['People they belong to', null, info.indexed_people],
+              ['Match threshold (cosine)', 'FC_MATCH_THRESHOLD', info.match_threshold.toFixed(2)],
+              ['Detector confidence', 'FC_DETECTION_SCORE_THRESHOLD', info.detection_score_threshold.toFixed(2)],
+              ['Smallest face accepted', 'FC_MIN_FACE_SIZE', `${info.min_face_size} px wide`],
+            ])),
+          h('section', {},
+            sectionHead('Access rules', h('span', { class: 'eyebrow' }, `Version ${info.version}`)),
+            facts([
+              ['Repeat scans ignored for', 'FC_SCAN_COOLDOWN_SECONDS', `${info.scan_cooldown_seconds} s`],
+              ['Guest pass length', 'FC_GUEST_PASS_HOURS', `${info.guest_pass_hours} h`],
+              ['New users need approval', 'FC_REQUIRE_USER_APPROVAL', info.require_user_approval ? 'Yes' : 'No'],
+              ['Admin password', 'FC_ADMIN_PASSWORD', info.default_admin_password ? 'Default — change it' : 'Custom'],
+            ]))),
+        h('section', {},
+          sectionHead('Maintenance'),
+          h('ul', { class: 'actions-list' },
+            action({
+              title: 'Delete expired guests',
+              text: 'Removes guests whose pass has ended, with their face photos. Their scans stay in the log.',
+              button: 'Delete expired guests',
+              danger: true,
+              confirm: { title: 'Delete expired guests?', message: 'Guests whose pass has ended are removed permanently.', confirmText: 'Delete' },
+              run: () => api.post('/api/admin/maintenance/purge-expired-guests'),
+              onDone: paint,
+            }),
+            action({
+              title: 'Reload face photos',
+              text: 'Rebuilds the in-memory index from the database. Use it after restoring a backup.',
+              button: 'Reload',
+              run: () => api.post('/api/admin/maintenance/reload-index'),
+              onDone: paint,
+            }),
+          )),
+      );
+    };
+    await paint();
   },
 };

@@ -6,6 +6,7 @@ from tests.conftest import BLACK, BLUE, GREEN, RED, register, scan
 
 def test_config(client):
     body = client.get("/api/kiosk/config").json()
+    assert body["location_name"] == "Main entrance"
     assert body["registration_samples"] >= 1
     assert body["guest_pass_hours"] == 24
 
@@ -102,7 +103,11 @@ def test_expired_guest_is_denied(client):
         db.commit()
     access = scan(client, BLUE).json()["access"]
     assert access["granted"] is False
+    assert access["code"] == "expired"
     assert "expired" in access["reason"]
+
+    # Repeats within the cooldown keep the denial code.
+    assert scan(client, BLUE).json()["access"]["code"] == "expired"
 
 
 def test_pending_user_when_approval_required(client):
@@ -111,6 +116,7 @@ def test_pending_user_when_approval_required(client):
     assert body["person"]["status"] == "pending"
     access = scan(client, RED).json()["access"]
     assert access["granted"] is False
+    assert access["code"] == "pending"
     assert "approval" in access["reason"]
 
 
@@ -131,3 +137,16 @@ def _age_events(client, seconds: int) -> None:
         for event in db.query(AccessEvent):
             event.created_at -= timedelta(seconds=seconds)
         db.commit()
+
+
+def test_approval_takes_effect_within_the_cooldown(client):
+    client.app.state.settings.require_user_approval = True
+    person = register(client, RED, full_name="Hanna").json()["person"]
+    assert scan(client, RED).json()["access"]["code"] == "pending"
+
+    with client.app.state.session_factory() as db:
+        db.get(Person, person["id"]).status = "active"
+        db.commit()
+
+    access = scan(client, RED).json()["access"]
+    assert access == {**access, "granted": True, "code": "ok", "direction": "in", "repeat": False}

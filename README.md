@@ -9,14 +9,15 @@ The system has three parts:
 | Part | What it does | Where |
 | --- | --- | --- |
 | **User interface (kiosk)** | Live camera, automatic recognition, greeting, check-in/out, self-registration | `/` → `web/index.html` |
-| **Admin panel** | Dashboard, manage people & face samples, approve/disable, access log, maintenance | `/admin` → `web/admin.html` |
+| **Admin panel** | Overview, people & face photos, approvals, access log with CSV export, maintenance | `/admin` → `web/admin.html` |
 | **Core** | Open-source face detection + recognition, embedding index, access rules | `app/core`, `app/services` |
 
 ## Features
 
 - **Hands-free recognition** — the kiosk scans continuously and greets recognized people with their name, ID
   number, job position, department and description.
-- **Entry / Exit / Auto modes** — run one kiosk that toggles automatically, or two kiosks (one per door).
+- **Entry / Exit / Auto modes** — run one kiosk that toggles automatically, or one kiosk per door pinned
+  with `/?mode=in` and `/?mode=out`.
   A cooldown stops someone standing in front of the camera from being toggled in and out.
 - **Self-registration** — unknown faces are offered *"I'm a guest"* or *"New user"*. The kiosk takes 5 photos
   automatically. Guests get a temporary pass (24 h by default). New users can be made to need admin approval.
@@ -26,7 +27,43 @@ The system has three parts:
   paginated access log, purge expired guests, rebuild the index.
 - **Access rules** — disabled people, pending users and expired guest passes are recognized but **denied**, and
   the reason is shown and logged.
-- **Modern, clean UI** — responsive layout, automatic light/dark mode, no build step and no external CDNs.
+- **Editorial interface** — see [Interface](#interface) below. Responsive down to phone width, no build step,
+  no external CDNs (fonts are self-hosted).
+
+## Interface
+
+The web pages follow a Swiss/editorial print layout rather than an app dashboard:
+
+- **Palette:** warm paper `#FAF9F6`, charcoal ink `#18181B` and one accent, moss `#2F5D46`. The accent
+  means *live* or *admitted*. Brick `#9E3A24` appears only for refusals and destructive buttons.
+- **Type:** Instrument Serif for headlines, names and figures; IBM Plex Sans for text; IBM Plex Mono for IDs,
+  times and labels. All three are OFL-licensed and served from `web/assets/fonts/`.
+- **Structure:** square corners, 1px rules instead of cards and shadows, asymmetric 7/5 grids, a ruler
+  divider under the kiosk masthead, print crop marks around the 4:3 camera frame, and a perforated
+  guest pass after registration.
+
+What the kiosk does to stay up unattended:
+
+| Situation | Behaviour |
+| --- | --- |
+| Server unreachable | Scans back off 1 s → 2 s → … → 15 s; the footer shows the state and recovers on its own |
+| Slow response | Each scan times out after 10 s; a late answer is dropped if the screen has moved on |
+| Camera unplugged or busy | Shown on the camera frame; retried every 5 s and whenever a device is plugged in |
+| Camera permission denied / page not on HTTPS | Explained in plain words with a retry button |
+| Screen dimming | Requests a screen wake lock, again each time the tab becomes visible |
+| Someone walks away mid-form | Unknown screen resets after 30 s, registration after 2 min of no typing |
+| Reception approves or disables someone | Takes effect on the very next scan, even within the repeat-scan cooldown |
+
+And in the admin panel:
+
+- Every page gets an `AbortController`; leaving a page cancels its requests, so a slow answer never paints
+  over a newer page.
+- Filters and search live in the URL (`#/people?view=guests&q=jensen`), so reload and back keep them.
+- An expired session sends you to sign-in with a notice instead of failing silently.
+- The person editor asks before discarding unsaved edits or photos (Cancel, ×, Escape or backdrop), and
+  saves only the fields that changed.
+- Photos for an existing person upload one by one, so a single blurry photo doesn't fail the batch.
+- The CSV export of the access log neutralises spreadsheet formulas in names.
 
 ## How recognition works
 
@@ -86,6 +123,13 @@ python scripts/download_models.py
 cp .env.example .env   # then set FC_ADMIN_PASSWORD and FC_SECRET_KEY
 ```
 
+Optional, to see the admin panel with realistic data (nine people and a morning of scans, without face
+photos — the script refuses to run on a database that already has people):
+
+```bash
+python scripts/seed_demo.py
+```
+
 ```bash
 uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
 ```
@@ -118,6 +162,7 @@ All settings are environment variables with the `FC_` prefix (a `.env` file is r
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `FC_LOCATION_NAME` | `Main entrance` | Shown on the kiosk masthead and admin sidebar, e.g. `Harbour Street office · Main entrance` |
 | `FC_ADMIN_USERNAME` | `admin` | Admin login name |
 | `FC_ADMIN_PASSWORD` | `admin` | Admin password. **Change it**; the dashboard warns while it is the default |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
@@ -173,11 +218,16 @@ app/
   api/                 ── HTTP routers
     kiosk.py  auth.py  admin.py  deps.py
 web/
-  index.html           Kiosk
-  admin.html           Admin panel
-  assets/css/          base.css (design system), kiosk.css, admin.css
-  assets/js/           api, camera, ui, icons, kiosk; admin/* views
-scripts/download_models.py
+  index.html           Kiosk markup and view templates
+  admin.html           Admin shell
+  assets/css/          fonts.css, base.css (design system), kiosk.css, admin.css
+  assets/fonts/        Instrument Serif, IBM Plex Sans/Mono (woff2, OFL)
+  assets/img/          ruler and perforation SVG tiles
+  assets/js/lib/       api (timeouts, cancellation), camera, dom, format, ui, wakelock
+  assets/js/kiosk/     main (state machine), scanner, overlay, views
+  assets/js/admin/     main (router, session), overview, people, person-editor, log, system
+scripts/download_models.py   Fetch the ONNX models
+scripts/seed_demo.py         Demo people and access history
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
 

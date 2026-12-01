@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
 def kiosk_config(settings: SettingsDep) -> KioskConfig:
     return KioskConfig(
         app_name=settings.app_name,
+        location_name=settings.location_name,
         registration_samples=settings.registration_samples,
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,

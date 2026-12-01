@@ -11,20 +11,24 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core import FaceService
 from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
-from app.schemas import AccessResult, FaceBox, PersonPublic, ScanResult
+from app.schemas import AccessCode, AccessResult, FaceBox, PersonPublic, ScanResult
 
 DirectionMode = Literal["auto", "in", "out"]
 
 
-def evaluate_access(person: Person) -> str | None:
-    """Return a denial reason, or ``None`` when the person may pass."""
+def evaluate_access(person: Person) -> tuple[AccessCode, str | None]:
+    """Return a machine-readable code plus a log-friendly reason (``None`` when granted).
+
+    The kiosk shows its own localized copy per code; the reason is what the access log keeps.
+    """
     if person.status == PersonStatus.DISABLED:
-        return "Access has been disabled. Please contact reception."
+        return "disabled", "Access disabled by an administrator."
     if person.status == PersonStatus.PENDING:
-        return "Your registration is awaiting administrator approval."
+        return "pending", "Profile awaiting administrator approval."
     if person.person_type == PersonType.GUEST and person.is_expired():
-        return "Your guest pass has expired. Please register again or contact reception."
-    return None
+        expired_at = person.valid_until.strftime("%d %b %Y %H:%M")
+        return "expired", f"Guest pass expired {expired_at} UTC."
+    return "ok", None
 
 
 class AccessService:
@@ -59,25 +63,28 @@ class AccessService:
         now = utcnow()
         direction = self._resolve_direction(person, mode)
 
+        code, reason = evaluate_access(person)
+        granted = code == "ok"
+
         # Someone standing in front of the camera is scanned repeatedly: within the cooldown
-        # window, repeat the last decision instead of toggling them in and out.
+        # window, repeat the last decision instead of toggling them in and out. A changed
+        # outcome (e.g. reception just approved or disabled them) is always recorded at once.
         last = self._last_event(person.id)
         cooldown = timedelta(seconds=self.settings.scan_cooldown_seconds)
         if (
             last
             and now - last.created_at < cooldown
+            and last.granted == granted
             and (mode == "auto" or last.direction == direction)
         ):
             return AccessResult(
                 granted=last.granted,
+                code=code,
                 direction=last.direction,
                 reason=last.reason,
                 at=last.created_at,
                 repeat=True,
             )
-
-        reason = evaluate_access(person)
-        granted = reason is None
         if granted:
             person.is_inside = direction == Direction.IN
             person.last_seen_at = now
@@ -95,7 +102,7 @@ class AccessService:
         self.db.add(event)
         self.db.commit()
         return AccessResult(
-            granted=granted, direction=direction, reason=reason, at=now, repeat=False
+            granted=granted, code=code, direction=direction, reason=reason, at=now, repeat=False
         )
 
     @staticmethod
