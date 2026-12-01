@@ -1,96 +1,95 @@
-// Panel views. Each function clones a <template> from index.html and fills in the copy.
+// Panel views. Each function clones a <template> from index.html, translates its static text
+// and fills in the dynamic copy in the current language.
 import { $, $$, fill, fromTemplate, h } from '../lib/dom.js';
 import { firstName, formatTime, formatWhen, greeting, percent } from '../lib/format.js';
+import { t, tNodes, translateDom } from '../lib/i18n.js';
 import { hydrateIcons } from '../lib/ui.js';
 
-export const idleView = () => fromTemplate('view-idle');
+function view(templateId) {
+  const node = fromTemplate(templateId);
+  translateDom(node);
+  hydrateIcons(node);
+  return node;
+}
+
+export const idleView = () => view('view-idle');
 
 const REFUSALS = {
   expired: (person) => [
-    'Guest pass expired',
-    `Your pass ended ${person.valid_until ? `at ${formatWhen(person.valid_until)}` : 'earlier'}. Ask reception to extend it.`,
+    t('kiosk.result.expiredTitle'),
+    t('kiosk.result.expiredText', { when: person.valid_until ? formatWhen(person.valid_until) : '—' }),
   ],
-  pending: () => [
-    'Waiting for approval',
-    'An administrator has not approved your profile yet. Reception can approve it now.',
-  ],
-  disabled: () => [
-    'Access switched off',
-    'Your access to this building has been turned off. Please speak to reception.',
-  ],
+  pending: () => [t('kiosk.result.pendingTitle'), t('kiosk.result.pendingText')],
+  disabled: () => [t('kiosk.result.disabledTitle'), t('kiosk.result.disabledText')],
 };
 
 /** The greeting after a successful match (granted or refused). */
 export function resultView({ person, access, similarity }, { duration }) {
-  const view = fromTemplate('view-result');
+  const node = view('view-result');
   const time = formatTime(access.at);
   const guest = person.person_type === 'guest';
   let tone; let kicker; let salutation; let title; let text;
 
   if (!access.granted) {
     tone = 'refused';
-    kicker = `Not admitted · ${time}`;
-    salutation = 'Sorry,';
-    [title, text] = REFUSALS[access.code]?.(person) ?? ['Not admitted', access.reason ?? 'Please speak to reception.'];
+    kicker = t('kiosk.result.refused', { time });
+    salutation = t('kiosk.result.sorry');
+    [title, text] = REFUSALS[access.code]?.(person)
+      ?? [t('kiosk.result.refusedTitle'), t('kiosk.result.refusedText')];
   } else if (access.direction === 'in') {
     tone = 'in';
-    kicker = `Entry · ${time}`;
-    salutation = `${greeting()},`;
-    title = access.repeat ? `You checked in at ${time}.` : `Checked in at ${time}.`;
-    text = access.repeat ? 'No need to scan again.' : 'Have a good day.';
+    kicker = t('kiosk.result.entry', { time });
+    salutation = t('kiosk.result.salutation', { greeting: greeting() });
+    title = t(access.repeat ? 'kiosk.result.alreadyIn' : 'kiosk.result.checkedIn', { time });
+    text = t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.result.goodDay');
   } else {
     tone = 'out';
-    kicker = `Exit · ${time}`;
-    salutation = 'Goodbye,';
-    title = access.repeat ? `You checked out at ${time}.` : `Checked out at ${time}.`;
-    text = access.repeat ? 'No need to scan again.' : 'See you next time.';
+    kicker = t('kiosk.result.exit', { time });
+    salutation = t('kiosk.result.goodbye');
+    title = t(access.repeat ? 'kiosk.result.alreadyOut' : 'kiosk.result.checkedOut', { time });
+    text = t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.result.seeYou');
   }
 
-  fill(view, {
+  fill(node, {
     kicker,
     greeting: salutation,
     name: person.full_name,
     'member-id': person.member_id,
     position: person.job_title,
-    'department-label': guest ? 'Company' : 'Department',
+    'department-label': t(guest ? 'kiosk.result.company' : 'kiosk.result.department'),
     department: person.department,
     host: guest ? person.host_name : null,
     'valid-until': guest && person.valid_until ? formatWhen(person.valid_until) : null,
     note: person.description,
     'verdict-title': title,
     'verdict-text': text,
-    meta: `${guest ? 'Guest' : 'User'} · match ${percent(similarity)}`,
+    meta: t('kiosk.result.meta', { type: t(guest ? 'common.guest' : 'common.user'), percent: percent(similarity) }),
   });
-  $('[data-slot="kicker-mark"]', view).dataset.tone = tone;
-  $('[data-slot="verdict"]', view).dataset.tone = tone;
-  $('[data-slot="countdown"]', view).style.setProperty('--duration', `${duration}ms`);
-  return view;
+  $('[data-slot="kicker-mark"]', node).dataset.tone = tone;
+  $('[data-slot="verdict"]', node).dataset.tone = tone;
+  $('[data-slot="countdown"]', node).style.setProperty('--duration', `${duration}ms`);
+  return node;
 }
 
 export function unknownView(config) {
-  const view = fromTemplate('view-unknown');
-  fill(view, {
-    'guest-option': `Guest pass for ${config.guest_pass_hours} hours. Takes about 30 seconds.`,
-    'user-option': config.require_user_approval
-      ? 'Profile with your ID and position. An administrator approves it before you can sign in.'
-      : 'Profile with your ID and position. You can sign in straight away.',
+  const node = view('view-unknown');
+  fill(node, {
+    'guest-option': t('kiosk.unknown.guestText', { hours: config.guest_pass_hours }),
+    'user-option': t(config.require_user_approval ? 'kiosk.unknown.userTextApproval' : 'kiosk.unknown.userText'),
   });
-  return view;
+  return node;
 }
 
 export function registerView(config, type) {
-  const form = fromTemplate('view-register');
-  hydrateIcons(form);
-  const seconds = Math.max(2, Math.round((config.registration_samples * 450 + 600) / 1000));
-  fill(form, {
-    'photo-note': `We take ${config.registration_samples} photos over about ${seconds} seconds. `
-      + 'Keep your face inside the dashed frame and turn your head slightly between photos.',
-  });
+  const form = view('view-register');
   applyType(form, config, type);
   return form;
 }
 
-/** Switch the registration form between guest and user fields. */
+/**
+ * Switch the registration form between guest and user fields. Also re-fills the dynamic copy,
+ * so it doubles as "re-translate this form" after a language change (typed values are kept).
+ */
 export function applyType(form, config, type) {
   form.dataset.type = type;
   $$('.type-tabs button', form).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
@@ -99,21 +98,20 @@ export function applyType(form, config, type) {
     field.hidden = !active;
     $$('input, textarea', field).forEach((input) => { input.disabled = !active; });
   });
-  const name = form.elements.full_name;
-  name.placeholder = name.dataset[type === 'guest' ? 'placeholderGuest' : 'placeholderUser'];
+  form.elements.full_name.placeholder = t(type === 'guest' ? 'kiosk.register.phGuestName' : 'kiosk.register.phUserName');
 
+  const seconds = Math.max(2, Math.round((config.registration_samples * 450 + 600) / 1000));
   const passEnds = new Date(Date.now() + config.guest_pass_hours * 3600 * 1000);
-  fill(form, type === 'guest'
-    ? {
-      title: 'Guest registration',
-      subtitle: `Your pass will work until ${formatWhen(passEnds)}.`,
-    }
-    : {
-      title: 'New user profile',
-      subtitle: config.require_user_approval
-        ? 'An administrator approves new profiles before the door lets you in.'
-        : 'You can sign in as soon as you are registered.',
-    });
+  fill(form, {
+    title: t(type === 'guest' ? 'kiosk.register.guestTitle' : 'kiosk.register.userTitle'),
+    subtitle: type === 'guest'
+      ? t('kiosk.register.guestSubtitle', { when: formatWhen(passEnds) })
+      : t(config.require_user_approval ? 'kiosk.register.userSubtitleApproval' : 'kiosk.register.userSubtitle'),
+    'photo-note': t('kiosk.register.photoNote', { count: config.registration_samples, seconds }),
+  });
+  $('[data-field="id-hint"]', form).replaceChildren(
+    ...tNodes('kiosk.register.idHint', { example: h('span', { class: 'mono nobr' }, 'U-00012') }),
+  );
 }
 
 /** Mark a field invalid with its inline message, or clear it. */
@@ -131,28 +129,30 @@ export function showFormError(form, message) {
 }
 
 export function successView({ person, samples, photoUrl, config }) {
-  const view = fromTemplate('view-success');
+  const node = view('view-success');
   const guest = person.person_type === 'guest';
   const pending = person.status === 'pending';
 
   let message;
-  if (guest) message = `Your pass works until ${formatWhen(person.valid_until)}. Look at the camera to sign in.`;
-  else if (pending) message = 'An administrator needs to approve your profile before you can sign in. Ask reception if you need access today.';
-  else message = 'Look at the camera to sign in.';
+  if (guest) message = t('kiosk.success.guestMessage', { when: formatWhen(person.valid_until) });
+  else if (pending) message = t('kiosk.success.pendingMessage');
+  else message = t('kiosk.success.activeMessage');
 
-  fill(view, {
-    'first-name': firstName(person.full_name),
+  $('[data-slot="headline"]', node).replaceChildren(
+    ...tNodes('kiosk.success.headline', { name: h('em', {}, firstName(person.full_name)) }),
+  );
+  fill(node, {
     message,
-    'pass-kind': guest ? 'Guest pass' : 'User profile',
+    'pass-kind': t(guest ? 'kiosk.success.guestPass' : 'kiosk.success.userProfile'),
     'pass-site': config.location_name,
     name: person.full_name,
     'member-id': person.member_id,
     'valid-until': guest ? formatWhen(person.valid_until) : null,
     host: guest ? person.host_name : null,
     position: guest ? null : person.job_title,
-    status: guest ? null : pending ? 'Awaiting approval' : 'Active',
-    samples: `${samples} of ${config.registration_samples}`,
+    status: guest ? null : t(pending ? 'kiosk.success.awaitingApproval' : 'kiosk.success.active'),
+    samples: t('kiosk.success.samples', { saved: samples, total: config.registration_samples }),
   });
-  if (photoUrl) $('[data-slot="photo"]', view).append(h('img', { src: photoUrl, alt: '' }));
-  return view;
+  if (photoUrl) $('[data-slot="photo"]', node).append(h('img', { src: photoUrl, alt: '' }));
+  return node;
 }

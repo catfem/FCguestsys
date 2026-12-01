@@ -18,3 +18,5 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["B008"]
+# Full-width punctuation is correct in the Traditional Chinese demo data and messages.
+allowed-confusables = ["，", "：", "（", "）"]

@@ -13,34 +13,39 @@
   <script type="module" src="/assets/js/kiosk/main.js"></script>
 </head>
 <body class="kiosk">
+  <!-- Text below is the English fallback; every data-i18n element is replaced from the
+       catalogs in assets/js/i18n/ (en.js, zh-Hant.js) when the page loads. -->
   <header class="masthead">
     <div class="masthead-id">
       <span class="wordmark" data-config="app_name">FCguestsys</span>
       <span class="eyebrow" data-config="location_name">Main entrance</span>
     </div>
 
-    <div class="tabs" id="mode" role="group" aria-label="What this kiosk records">
-      <button type="button" data-mode="auto" aria-pressed="true" title="Records an entry if you are outside, an exit if you are inside">Entry &amp; exit</button>
-      <button type="button" data-mode="in" aria-pressed="false">Entry only</button>
-      <button type="button" data-mode="out" aria-pressed="false">Exit only</button>
+    <div class="tabs" id="mode" role="group" aria-label="What this kiosk records" data-i18n-aria-label="kiosk.modeGroup">
+      <button type="button" data-mode="auto" aria-pressed="true" data-i18n="kiosk.modeAuto" data-i18n-title="kiosk.modeAutoHint">Entry &amp; exit</button>
+      <button type="button" data-mode="in" aria-pressed="false" data-i18n="kiosk.modeIn">Entry only</button>
+      <button type="button" data-mode="out" aria-pressed="false" data-i18n="kiosk.modeOut">Exit only</button>
     </div>
 
     <div class="masthead-time">
       <time class="clock" id="clock">--:--</time>
       <span class="eyebrow" id="date"></span>
     </div>
-    <a class="masthead-admin eyebrow" href="/admin">Admin</a>
+    <div class="masthead-tools">
+      <span id="lang-slot"></span>
+      <a class="masthead-admin eyebrow" href="/admin" data-i18n="kiosk.admin">Admin</a>
+    </div>
   </header>
   <hr class="ruler" aria-hidden="true">
 
   <main class="kiosk-grid">
     <figure class="camera">
       <div class="camera-head">
-        <span class="eyebrow"><span class="sq" id="camera-dot"></span> Camera 01 · <span id="camera-state">Starting</span></span>
-        <span class="eyebrow">4:3 · mirrored</span>
+        <span class="eyebrow"><span class="sq" id="camera-dot"></span> <span data-i18n="kiosk.cameraName">Camera 01</span> · <span id="camera-state">Starting</span></span>
+        <span class="eyebrow" data-i18n="kiosk.cameraFormat">4:3 · mirrored</span>
       </div>
 
-      <div class="camera-frame" id="stage">
+      <div class="camera-frame" id="stage" role="img" aria-label="Camera preview" data-i18n-aria-label="kiosk.cameraPreview">
         <video id="video" autoplay muted playsinline></video>
         <canvas id="overlay" aria-hidden="true"></canvas>
         <span class="crop crop-tl" aria-hidden="true"></span>
@@ -50,21 +55,21 @@
         <div class="guide" aria-hidden="true"></div>
 
         <div class="stage-overlay capture" id="capture" hidden>
-          <p class="eyebrow">Taking photos</p>
+          <p class="eyebrow" data-i18n="kiosk.captureTitle">Taking photos</p>
           <p class="capture-count"><span id="capture-done">0</span><span class="of"> / <span id="capture-total">5</span></span></p>
           <ol class="capture-bar" id="capture-bar" aria-hidden="true"></ol>
-          <p>Turn your head slightly between photos.</p>
+          <p data-i18n="kiosk.captureHint">Turn your head slightly between photos.</p>
         </div>
 
         <div class="stage-overlay camera-error" id="camera-error" hidden>
-          <p class="eyebrow">Camera unavailable</p>
+          <p class="eyebrow" data-i18n="kiosk.cameraUnavailableTitle">Camera unavailable</p>
           <p class="camera-error-text" id="camera-error-text"></p>
-          <button class="btn btn-sm camera-retry" id="camera-retry" type="button">Try the camera again</button>
+          <button class="btn btn-sm camera-retry" id="camera-retry" type="button" data-i18n="kiosk.cameraRetry">Try the camera again</button>
         </div>
       </div>
 
       <figcaption class="camera-caption">
-        <span class="mono">Fig. 1</span>
+        <span class="mono" data-i18n="kiosk.figure">Fig. 1</span>
         <span id="caption">Starting the camera.</span>
       </figcaption>
     </figure>
@@ -73,26 +78,26 @@
   </main>
 
   <footer class="colophon">
-    <p>Your face is stored as a list of numbers on this building's server, not as a photo. Camera frames are discarded after each scan.</p>
-    <p class="mono connection" id="connection" data-state="unknown"><span class="sq"></span> <span id="connection-text">Connecting</span></p>
+    <p data-i18n="kiosk.privacy">Your face is stored as a list of numbers on this building's server, not as a photo. Camera frames are discarded after each scan.</p>
+    <p class="mono connection" id="connection" data-state="unknown"><span class="sq"></span> <span id="connection-text" data-i18n="kiosk.connecting">Connecting</span></p>
   </footer>
 
   <!-- ============================== Panel views ============================== -->
 
   <template id="view-idle">
     <article class="view view-idle">
-      <p class="eyebrow">Sign in · Sign out</p>
-      <h1 class="display headline">Look at the camera to sign in or out.</h1>
+      <p class="eyebrow" data-i18n="kiosk.idle.kicker">Sign in · Sign out</p>
+      <h1 class="display headline" data-i18n="kiosk.idle.headline">Look at the camera to sign in or out.</h1>
       <ol class="steps">
-        <li><span class="mono step-no">01</span><p><strong>Stand about an arm's length away.</strong> Roughly 60&nbsp;cm from the screen.</p></li>
-        <li><span class="mono step-no">02</span><p><strong>Show your whole face.</strong> Take off sunglasses, caps and masks.</p></li>
-        <li><span class="mono step-no">03</span><p><strong>Wait for your name.</strong> It usually appears within a second.</p></li>
+        <li><span class="mono step-no">01</span><p><strong data-i18n="kiosk.idle.step1Title">Stand about an arm's length away.</strong> <span data-i18n="kiosk.idle.step1Text">Roughly 60 cm from the screen.</span></p></li>
+        <li><span class="mono step-no">02</span><p><strong data-i18n="kiosk.idle.step2Title">Show your whole face.</strong> <span data-i18n="kiosk.idle.step2Text">Take off sunglasses, caps and masks.</span></p></li>
+        <li><span class="mono step-no">03</span><p><strong data-i18n="kiosk.idle.step3Title">Wait for your name.</strong> <span data-i18n="kiosk.idle.step3Text">It usually appears within a second.</span></p></li>
       </ol>
       <div class="view-foot">
-        <p class="eyebrow">First time here?</p>
+        <p class="eyebrow" data-i18n="kiosk.idle.firstTime">First time here?</p>
         <div class="foot-actions">
-          <button class="link-action" type="button" data-action="register-guest">Register as a guest</button>
-          <button class="link-action" type="button" data-action="register-user">Create a user profile</button>
+          <button class="link-action" type="button" data-action="register-guest" data-i18n="kiosk.idle.registerGuest">Register as a guest</button>
+          <button class="link-action" type="button" data-action="register-user" data-i18n="kiosk.idle.createUser">Create a user profile</button>
         </div>
       </div>
     </article>
@@ -107,18 +112,18 @@
           <h1 class="display person-name" data-field="name"></h1>
         </div>
         <figure class="snapshot" data-slot="snapshot">
-          <canvas width="180" height="225" aria-label="Your face as captured just now"></canvas>
-          <figcaption class="mono">Now · not stored</figcaption>
+          <canvas width="180" height="225" aria-label="Your face as captured just now" data-i18n-aria-label="kiosk.result.snapshotLabel"></canvas>
+          <figcaption class="mono" data-i18n="kiosk.result.snapshotCaption">Now · not stored</figcaption>
         </figure>
       </div>
 
       <dl class="facts">
-        <div data-row><dt>ID</dt><dd class="mono" data-field="member-id"></dd></div>
-        <div data-row><dt>Position</dt><dd data-field="position"></dd></div>
+        <div data-row><dt data-i18n="kiosk.result.id">ID</dt><dd class="mono" data-field="member-id"></dd></div>
+        <div data-row><dt data-i18n="kiosk.result.position">Position</dt><dd data-field="position"></dd></div>
         <div data-row><dt data-field="department-label">Department</dt><dd data-field="department"></dd></div>
-        <div data-row><dt>Visiting</dt><dd data-field="host"></dd></div>
-        <div data-row><dt>Pass valid until</dt><dd data-field="valid-until"></dd></div>
-        <div data-row><dt>Note</dt><dd data-field="note"></dd></div>
+        <div data-row><dt data-i18n="kiosk.result.visiting">Visiting</dt><dd data-field="host"></dd></div>
+        <div data-row><dt data-i18n="kiosk.result.validUntil">Pass valid until</dt><dd data-field="valid-until"></dd></div>
+        <div data-row><dt data-i18n="kiosk.result.note">Note</dt><dd data-field="note"></dd></div>
       </dl>
 
       <div class="verdict" data-slot="verdict">
@@ -131,7 +136,7 @@
 
       <div class="view-foot result-foot">
         <span class="mono small muted" data-field="meta"></span>
-        <button class="link-action" type="button" data-action="done">Done</button>
+        <button class="link-action" type="button" data-action="done" data-i18n="kiosk.result.done">Done</button>
       </div>
       <div class="countdown" aria-hidden="true"><span data-slot="countdown"></span></div>
     </article>
@@ -139,16 +144,16 @@
 
   <template id="view-unknown">
     <article class="view view-unknown">
-      <p class="eyebrow kicker"><span class="sq sq-hollow"></span> Not recognized</p>
-      <h1 class="display headline">We don't have your face on file yet.</h1>
-      <p class="lede">Register once and the camera will sign you in by name from then on.</p>
+      <p class="eyebrow kicker"><span class="sq sq-hollow"></span> <span data-i18n="kiosk.unknown.kicker">Not recognized</span></p>
+      <h1 class="display headline" data-i18n="kiosk.unknown.headline">We don't have your face on file yet.</h1>
+      <p class="lede" data-i18n="kiosk.unknown.lede">Register once and the camera will sign you in by name from then on.</p>
 
       <ul class="options">
         <li>
           <button class="option" type="button" data-action="register-guest">
             <span class="mono option-key">A</span>
             <span class="option-body">
-              <strong>I'm visiting today</strong>
+              <strong data-i18n="kiosk.unknown.guestTitle">I'm visiting today</strong>
               <span data-field="guest-option"></span>
             </span>
             <span class="option-arrow" aria-hidden="true">→</span>
@@ -158,7 +163,7 @@
           <button class="option" type="button" data-action="register-user">
             <span class="mono option-key">B</span>
             <span class="option-body">
-              <strong>I work here</strong>
+              <strong data-i18n="kiosk.unknown.userTitle">I work here</strong>
               <span data-field="user-option"></span>
             </span>
             <span class="option-arrow" aria-hidden="true">→</span>
@@ -168,7 +173,7 @@
 
       <div class="view-foot result-foot">
         <span class="mono small muted" data-field="timeout"></span>
-        <button class="link-action" type="button" data-action="retry">Scan again</button>
+        <button class="link-action" type="button" data-action="retry" data-i18n="kiosk.unknown.scanAgain">Scan again</button>
       </div>
     </article>
   </template>
@@ -176,10 +181,10 @@
   <template id="view-register">
     <form class="view view-register" novalidate>
       <div class="register-top">
-        <button class="link-back" type="button" data-action="cancel"><i data-icon="arrowLeft"></i> Back</button>
-        <div class="tabs type-tabs" role="group" aria-label="Registration type">
-          <button type="button" data-type="guest">Guest</button>
-          <button type="button" data-type="user">User</button>
+        <button class="link-back" type="button" data-action="cancel"><i data-icon="arrowLeft"></i> <span data-i18n="kiosk.register.back">Back</span></button>
+        <div class="tabs type-tabs" role="group" aria-label="Registration type" data-i18n-aria-label="kiosk.register.typeGroup">
+          <button type="button" data-type="guest" data-i18n="common.guest">Guest</button>
+          <button type="button" data-type="user" data-i18n="common.user">User</button>
         </div>
       </div>
 
@@ -187,65 +192,65 @@
       <p class="muted" data-field="subtitle"></p>
 
       <fieldset class="step">
-        <legend><span class="mono step-no">01</span> About you</legend>
+        <legend><span class="mono step-no">01</span> <span data-i18n="kiosk.register.step1">About you</span></legend>
         <div class="grid-2">
           <label class="field span-2">
-            <span class="field-label req">Full name</span>
-            <input class="input input-line" name="full_name" required maxlength="120" autocomplete="name" data-placeholder-guest="Clara Jensen" data-placeholder-user="Priya Raman">
-            <span class="field-hint" data-error-for="full_name" hidden>Enter your name as it should appear on the greeting.</span>
+            <span class="field-label req" data-i18n="kiosk.register.fullName">Full name</span>
+            <input class="input input-line" name="full_name" required maxlength="120" autocomplete="name">
+            <span class="field-hint" data-error-for="full_name" data-i18n="kiosk.register.nameError" hidden>Enter your name as it should appear on the greeting.</span>
           </label>
 
           <label class="field" data-for="guest">
-            <span class="field-label">Company <span class="opt">optional</span></span>
-            <input class="input input-line" name="department" maxlength="120" placeholder="Northwind Logistics" autocomplete="organization">
+            <span class="field-label"><span data-i18n="kiosk.register.company">Company</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <input class="input input-line" name="department" maxlength="120" autocomplete="organization" data-i18n-placeholder="kiosk.register.phCompany">
           </label>
           <label class="field" data-for="guest">
-            <span class="field-label">Visiting <span class="opt">optional</span></span>
-            <input class="input input-line" name="host_name" maxlength="120" placeholder="Daniel Okafor">
+            <span class="field-label"><span data-i18n="kiosk.register.visiting">Visiting</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <input class="input input-line" name="host_name" maxlength="120" data-i18n-placeholder="kiosk.register.phHost">
           </label>
           <label class="field span-2" data-for="guest">
-            <span class="field-label">Reason for the visit <span class="opt">optional</span></span>
-            <input class="input input-line" name="visit_purpose" maxlength="255" placeholder="Quarterly supplier review">
+            <span class="field-label"><span data-i18n="kiosk.register.purpose">Reason for the visit</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <input class="input input-line" name="visit_purpose" maxlength="255" data-i18n-placeholder="kiosk.register.phPurpose">
           </label>
 
           <label class="field" data-for="user">
-            <span class="field-label">ID number <span class="opt">optional</span></span>
+            <span class="field-label"><span data-i18n="kiosk.register.idNumber">ID number</span> <span class="opt" data-i18n="common.optional">optional</span></span>
             <input class="input input-line mono" name="member_id" maxlength="40" placeholder="EMP-2041">
-            <span class="field-hint">Leave empty to get one, e.g. <span class="mono nobr">U-00012</span>.</span>
+            <span class="field-hint" data-field="id-hint"></span>
           </label>
           <label class="field" data-for="user">
-            <span class="field-label">Job position</span>
-            <input class="input input-line" name="job_title" maxlength="120" placeholder="Facilities Manager" autocomplete="organization-title">
+            <span class="field-label" data-i18n="kiosk.register.jobTitle">Job position</span>
+            <input class="input input-line" name="job_title" maxlength="120" autocomplete="organization-title" data-i18n-placeholder="kiosk.register.phJobTitle">
           </label>
           <label class="field" data-for="user">
-            <span class="field-label">Department</span>
-            <input class="input input-line" name="department" maxlength="120" placeholder="Operations">
+            <span class="field-label" data-i18n="kiosk.register.department">Department</span>
+            <input class="input input-line" name="department" maxlength="120" data-i18n-placeholder="kiosk.register.phDepartment">
           </label>
           <label class="field span-2" data-for="user">
-            <span class="field-label">Note shown when you sign in <span class="opt">optional</span></span>
-            <input class="input input-line" name="description" maxlength="1000" placeholder="First aider for Level 1.">
+            <span class="field-label"><span data-i18n="kiosk.register.note">Note shown when you sign in</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <input class="input input-line" name="description" maxlength="1000" data-i18n-placeholder="kiosk.register.phNote">
           </label>
         </div>
       </fieldset>
 
       <fieldset class="step">
-        <legend><span class="mono step-no">02</span> Photos</legend>
+        <legend><span class="mono step-no">02</span> <span data-i18n="kiosk.register.step2">Photos</span></legend>
         <p class="muted" data-field="photo-note"></p>
       </fieldset>
 
       <p class="form-error" role="alert" data-slot="error" hidden></p>
 
       <div class="form-actions">
-        <button class="btn btn-primary btn-lg" type="submit">Take photos and register</button>
-        <button class="btn btn-quiet btn-lg" type="button" data-action="cancel">Cancel</button>
+        <button class="btn btn-primary btn-lg" type="submit" data-i18n="kiosk.register.submit">Take photos and register</button>
+        <button class="btn btn-quiet btn-lg" type="button" data-action="cancel" data-i18n="common.cancel">Cancel</button>
       </div>
     </form>
   </template>
 
   <template id="view-success">
     <article class="view view-success">
-      <p class="eyebrow kicker"><span class="sq tone-accent"></span> Registered</p>
-      <h1 class="display headline">You're registered, <em data-field="first-name"></em>.</h1>
+      <p class="eyebrow kicker"><span class="sq tone-accent"></span> <span data-i18n="kiosk.success.kicker">Registered</span></p>
+      <h1 class="display headline" data-slot="headline"></h1>
       <p class="lede" data-field="message"></p>
 
       <div class="pass">
@@ -262,16 +267,16 @@
         </div>
         <hr class="perforation" aria-hidden="true">
         <dl class="pass-facts">
-          <div data-row><dt>Valid until</dt><dd data-field="valid-until"></dd></div>
-          <div data-row><dt>Visiting</dt><dd data-field="host"></dd></div>
-          <div data-row><dt>Position</dt><dd data-field="position"></dd></div>
-          <div data-row><dt>Status</dt><dd data-field="status"></dd></div>
-          <div data-row><dt>Photos saved</dt><dd class="mono" data-field="samples"></dd></div>
+          <div data-row><dt data-i18n="kiosk.success.validUntil">Valid until</dt><dd data-field="valid-until"></dd></div>
+          <div data-row><dt data-i18n="kiosk.success.visiting">Visiting</dt><dd data-field="host"></dd></div>
+          <div data-row><dt data-i18n="kiosk.success.position">Position</dt><dd data-field="position"></dd></div>
+          <div data-row><dt data-i18n="kiosk.success.status">Status</dt><dd data-field="status"></dd></div>
+          <div data-row><dt data-i18n="kiosk.success.photosSaved">Photos saved</dt><dd class="mono" data-field="samples"></dd></div>
         </dl>
       </div>
 
       <div class="form-actions">
-        <button class="btn btn-primary btn-lg" type="button" data-action="retry">Continue</button>
+        <button class="btn btn-primary btn-lg" type="button" data-action="retry" data-i18n="kiosk.success.continue">Continue</button>
         <span class="mono small muted" data-field="timeout"></span>
       </div>
     </article>

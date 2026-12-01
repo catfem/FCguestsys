@@ -8,7 +8,7 @@ const TONES = {
   neutral: '#18181B',
 };
 const PAPER = '#FAF9F6';
-const LABEL_FONT = '500 12px "IBM Plex Mono", ui-monospace, monospace';
+const LABEL_FONT = '500 12px "IBM Plex Mono", "Noto Sans TC", ui-monospace, monospace';
 
 export class FaceOverlay {
   /**

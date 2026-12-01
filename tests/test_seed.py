@@ -37,3 +37,19 @@ def test_seed_creates_consistent_demo_data(tmp_path):
         assert pending.full_name == "Hanna Virtanen"
         denied = db.scalars(select(AccessEvent).where(AccessEvent.granted.is_(False))).all()
         assert all(event.reason for event in denied)
+
+
+def test_seed_in_traditional_chinese_tells_the_same_story(tmp_path):
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'demo-zh.db'}")
+    Base.metadata.create_all(engine)
+    seed_demo = load_seed_module()
+
+    with create_session_factory(engine)() as db:
+        seed_demo.seed(db, "zh-Hant")
+        inside = {p.full_name for p in db.scalars(select(Person).where(Person.is_inside))}
+        assert inside == {"林怡君", "黃冠宇", "陳志明", "王雅雯"}
+        codes = {e.reason_code for e in db.scalars(select(AccessEvent)) if not e.granted}
+        assert codes == {"disabled", "pending", "expired"}
+
+    keys = [[d.key for d in data] for data in seed_demo.DATASETS.values()]
+    assert keys[0] == keys[1]

@@ -96,6 +96,7 @@ class AccessService:
             direction=direction,
             granted=granted,
             reason=reason,
+            reason_code=None if granted else code,
             similarity=round(similarity, 4),
             created_at=now,
         )

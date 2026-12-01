@@ -108,6 +108,8 @@ class AccessEvent(Base):
     direction: Mapped[Direction] = mapped_column(Enum(Direction, native_enum=False))
     granted: Mapped[bool] = mapped_column(Boolean, index=True)
     reason: Mapped[str | None] = mapped_column(String(255))
+    # Machine-readable refusal reason ("disabled", "pending", "expired"); lets the UI translate it.
+    reason_code: Mapped[str | None] = mapped_column(String(20))
     similarity: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(String(20), default="kiosk")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

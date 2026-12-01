@@ -7,7 +7,8 @@
 import { api, buildForm } from '../lib/api.js';
 import { Camera } from '../lib/camera.js';
 import { $, $$, h } from '../lib/dom.js';
-import { formatStamp, fromLocalInputValue, plural, toLocalInputValue } from '../lib/format.js';
+import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/format.js';
+import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { sampleUrl, statusTag, typeTag } from './shared.js';
 
@@ -39,17 +40,17 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
   let changed = false; // something was saved; refresh the list on close
   const queued = []; // new-person photos: { blob, url }
   const camera = new Camera(h('video', { autoplay: true, muted: true, playsinline: true }), {
-    onLost: (err) => { closeCamera(); toast(err.message, 'error'); },
+    onLost: (err) => { closeCamera(); toast(t(`camera.errors.${err.code ?? 'unknown'}`), 'error'); },
   });
 
   /* ------------------------------------------------------------- markup */
-  const typeTabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Type' },
-    h('button', { type: 'button', dataset: { type: 'user' } }, 'User'),
-    h('button', { type: 'button', dataset: { type: 'guest' } }, 'Guest'));
+  const typeTabs = h('div', { class: 'tabs', role: 'group', 'aria-label': t('admin.editor.type') },
+    h('button', { type: 'button', dataset: { type: 'user' } }, t('admin.type.user')),
+    h('button', { type: 'button', dataset: { type: 'guest' } }, t('admin.type.guest')));
 
   const statusSelect = h('select', { class: 'select', name: 'status' },
-    [['active', 'Active — can sign in'], ['pending', 'Pending — awaiting approval'], ['disabled', 'Disabled — refused at the door']]
-      .map(([v, text]) => h('option', { value: v, selected: (person?.status ?? 'active') === v }, text)));
+    [['active', 'statusActive'], ['pending', 'statusPending'], ['disabled', 'statusDisabled']]
+      .map(([v, key]) => h('option', { value: v, selected: (person?.status ?? 'active') === v }, t(`admin.editor.${key}`))));
 
   const validUntil = h('input', { class: 'input mono', type: 'datetime-local', name: 'valid_until', value: toLocalInputValue(person?.valid_until) });
   const setPass = (date) => { validUntil.value = toLocalInputValue(date); validUntil.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -59,9 +60,9 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
   const fileInput = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
   const cameraBox = h('div', { class: 'camera-box', hidden: true }, camera.video,
     h('div', { class: 'photo-actions' },
-      h('button', { class: 'btn btn-sm btn-primary', type: 'button', dataset: { act: 'snap' } }, 'Take photo'),
-      h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'burst' } }, 'Take 5 photos'),
-      h('button', { class: 'btn btn-sm btn-quiet', type: 'button', dataset: { act: 'close-camera' } }, 'Close camera')));
+      h('button', { class: 'btn btn-sm btn-primary', type: 'button', dataset: { act: 'snap' } }, t('admin.editor.takePhoto')),
+      h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'burst' } }, t('admin.editor.takeFive')),
+      h('button', { class: 'btn btn-sm btn-quiet', type: 'button', dataset: { act: 'close-camera' } }, t('admin.editor.closeCamera'))));
 
   const form = h('form', { class: 'drawer-form', novalidate: true },
     h('header', { class: 'drawer-head' },
@@ -69,67 +70,68 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
       h('div', {},
         h('p', { class: 'eyebrow drawer-kicker' }),
         h('h2', { class: 'drawer-title' })),
-      h('button', { class: 'btn btn-icon', type: 'button', 'aria-label': 'Close', dataset: { act: 'close' } }, icon('x'))),
+      h('button', { class: 'btn btn-icon', type: 'button', 'aria-label': t('admin.editor.close'), dataset: { act: 'close' } }, icon('x'))),
     h('div', { class: 'drawer-body' },
-      section('01', 'Profile',
+      section('01', t('admin.editor.profile'),
         typeTabs,
         h('div', { class: 'grid-2' },
-          field('full_name', 'Full name', { value: person?.full_name, required: true, wide: true, placeholder: 'Priya Raman' }),
-          field('member_id', 'ID number', { value: person?.member_id, mono: true, max: 40, placeholder: 'EMP-2041', hint: isNew ? 'Leave empty to assign U-00000 / G-00000 automatically.' : null }),
-          h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Status'), statusSelect),
-          field('job_title', 'Job position', { value: person?.job_title, placeholder: 'Facilities Manager' }),
-          field('department', 'Department', { value: person?.department, placeholder: 'Operations' }),
-          field('description', 'Note shown at the kiosk', { value: person?.description, wide: true, textarea: true, placeholder: 'First aider for Level 1.' }))),
-      h('div', { class: 'guest-only' }, section('01b', 'Guest pass',
+          field('full_name', t('admin.editor.fullName'), { value: person?.full_name, required: true, wide: true, placeholder: t('admin.editor.phName') }),
+          field('member_id', t('admin.editor.idNumber'), { value: person?.member_id, mono: true, max: 40, placeholder: 'EMP-2041', hint: isNew ? t('admin.editor.idHint') : null }),
+          h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('admin.editor.status')), statusSelect),
+          field('job_title', t('admin.editor.jobTitle'), { value: person?.job_title, placeholder: t('admin.editor.phJobTitle') }),
+          field('department', t('admin.editor.department'), { value: person?.department }),
+          field('description', t('admin.editor.note'), { value: person?.description, wide: true, textarea: true }))),
+      h('div', { class: 'guest-only' }, section('01b', t('admin.editor.guestPass'),
         h('div', { class: 'grid-2' },
-          field('host_name', 'Visiting', { value: person?.host_name, placeholder: 'Daniel Okafor' }),
-          field('visit_purpose', 'Reason for the visit', { value: person?.visit_purpose, max: 255, placeholder: 'Quarterly supplier review' }),
+          field('host_name', t('admin.editor.visiting'), { value: person?.host_name, placeholder: t('admin.editor.phHost') }),
+          field('visit_purpose', t('admin.editor.purpose'), { value: person?.visit_purpose, max: 255, placeholder: t('admin.editor.phPurpose') }),
           h('label', { class: 'field span-2' },
-            h('span', { class: 'field-label' }, 'Pass valid until'),
+            h('span', { class: 'field-label' }, t('admin.editor.validUntil')),
             validUntil,
-            h('span', { class: 'field-hint' }, isNew ? 'Empty gives the default pass length from now.' : 'Empty means the pass never expires.')),
+            h('span', { class: 'field-hint' }, t(isNew ? 'admin.editor.validHintNew' : 'admin.editor.validHint'))),
           h('div', { class: 'photo-actions span-2' },
-            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: () => setPass(endOfToday()) }, 'Until 18:00 today'),
-            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: () => setPass(new Date(Date.now() + 86400000)) }, '24 hours from now'),
-            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: () => setPass(new Date(Date.now() + 7 * 86400000)) }, '7 days from now'))))),
-      !isNew && section('02', 'Presence',
-        h('label', { class: 'toggle' }, h('input', { type: 'checkbox', name: 'is_inside', checked: person.is_inside }), 'Inside the building'),
-        h('p', { class: 'small muted' }, `Last seen ${formatStamp(person.last_seen_at)}. Added ${formatStamp(person.created_at)}.`)),
-      section(isNew ? '02' : '03', 'Face photos',
-        h('p', { class: 'small muted' }, 'Three to five photos in the light at the door work best: straight on, then turned slightly left and right.'),
+            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: () => setPass(endOfToday()) }, t('admin.editor.untilSix')),
+            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: () => setPass(new Date(Date.now() + 86400000)) }, t('admin.editor.plusDay')),
+            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: () => setPass(new Date(Date.now() + 7 * 86400000)) }, t('admin.editor.plusWeek')))))),
+      !isNew && section('02', t('admin.editor.presence'),
+        h('label', { class: 'toggle' }, h('input', { type: 'checkbox', name: 'is_inside', checked: person.is_inside }), t('admin.editor.insideToggle')),
+        h('p', { class: 'small muted' }, t('admin.editor.seenAdded', { last: formatStamp(person.last_seen_at), added: formatStamp(person.created_at) }))),
+      section(isNew ? '02' : '03', t('admin.editor.photos'),
+        h('p', { class: 'small muted' }, t('admin.editor.photosHelp')),
         photosGrid,
         h('div', { class: 'photo-actions' },
-          h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'open-camera' } }, icon('camera'), 'Use this camera'),
-          h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'upload' } }, icon('upload'), 'Upload photos'),
+          h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'open-camera' } }, icon('camera'), t('admin.editor.useCamera')),
+          h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'upload' } }, icon('upload'), t('admin.editor.upload')),
           fileInput),
         cameraBox)),
     h('footer', { class: 'drawer-foot' },
-      !isNew && h('button', { class: 'btn btn-danger', type: 'button', dataset: { act: 'delete' } }, 'Delete'),
+      !isNew && h('button', { class: 'btn btn-danger', type: 'button', dataset: { act: 'delete' } }, t('common.delete')),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-quiet', type: 'button', dataset: { act: 'close' } }, 'Cancel'),
-      h('button', { class: 'btn btn-primary', type: 'submit' }, isNew ? 'Add person' : 'Save changes')));
+      h('button', { class: 'btn btn-quiet', type: 'button', dataset: { act: 'close' } }, t('common.cancel')),
+      h('button', { class: 'btn btn-primary', type: 'submit' }, t(isNew ? 'admin.editor.create' : 'admin.editor.save'))));
 
-  const dialog = h('dialog', { class: 'drawer', 'aria-label': isNew ? 'Add a person' : `Edit ${person.full_name}` }, form);
+  const dialog = h('dialog', {
+    class: 'drawer',
+    'aria-label': isNew ? t('admin.editor.addTitle') : t('admin.editor.editLabel', { name: person.full_name }),
+  }, form);
 
   /* ------------------------------------------------------------- render */
   function setType(type) {
+    const guest = type === 'guest';
     form.dataset.type = type;
     $$('button', typeTabs).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
-    $('.guest-only', form).hidden = type !== 'guest';
-    $('[data-field="department"] .field-label', form).textContent = type === 'guest' ? 'Company' : 'Department';
-    $('[data-field="department"] input', form).placeholder = type === 'guest' ? 'Northwind Logistics' : 'Operations';
-    $('[data-field="job_title"]', form).hidden = type === 'guest';
-    $('[data-field="description"] textarea', form).placeholder = type === 'guest'
-      ? 'Meeting in room 3.12 at 10:00. Collect a parking permit at reception.'
-      : 'First aider for Level 1.';
+    $('.guest-only', form).hidden = !guest;
+    $('[data-field="department"] .field-label', form).textContent = t(guest ? 'admin.editor.company' : 'admin.editor.department');
+    $('[data-field="department"] input', form).placeholder = t(guest ? 'admin.editor.phCompany' : 'admin.editor.phDepartment');
+    $('[data-field="job_title"]', form).hidden = guest;
+    $('[data-field="description"] textarea', form).placeholder = t(guest ? 'admin.editor.phGuestNote' : 'admin.editor.phNote');
   }
 
   function renderHead() {
-    const name = current?.full_name;
     $('.drawer-kicker', form).replaceChildren(...(current
       ? [typeTag(current.person_type), ' ', statusTag(current), ' ', h('span', { class: 'mono' }, current.member_id ?? '')]
-      : ['New profile']));
-    $('.drawer-title', form).textContent = name ?? 'Add a person';
+      : [t('admin.editor.newProfile')]));
+    $('.drawer-title', form).textContent = current?.full_name ?? t('admin.editor.addTitle');
     const portraitSlot = $('.drawer-portrait', form);
     portraitSlot.replaceChildren();
     const firstSample = current?.samples?.[0];
@@ -140,18 +142,18 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
 
   function renderPhotos() {
     const saved = (current?.samples ?? []).map((s, i) => h('figure', { class: 'photo' },
-      h('div', { class: 'photo-frame' }, h('img', { src: sampleUrl(s.id), alt: `Face photo ${i + 1}`, loading: 'lazy' })),
+      h('div', { class: 'photo-frame' }, h('img', { src: sampleUrl(s.id), alt: t('admin.editor.photoAlt', { n: i + 1 }), loading: 'lazy' })),
       h('figcaption', {},
         h('span', {}, `#${i + 1} · ${Math.round(s.detection_score * 100)}%`),
-        h('button', { class: 'photo-remove', type: 'button', onclick: () => deleteSample(s) }, 'Remove'))));
+        h('button', { class: 'photo-remove', type: 'button', onclick: () => deleteSample(s) }, t('admin.editor.remove')))));
     const pending = queued.map((q, i) => h('figure', { class: 'photo pending' },
-      h('div', { class: 'photo-frame' }, h('img', { src: q.url, alt: `New photo ${i + 1}` })),
+      h('div', { class: 'photo-frame' }, h('img', { src: q.url, alt: t('admin.editor.newPhotoAlt', { n: i + 1 }) })),
       h('figcaption', {},
-        h('span', {}, 'Not saved'),
-        h('button', { class: 'photo-remove', type: 'button', onclick: () => unqueue(q) }, 'Remove'))));
+        h('span', {}, t('admin.editor.notSaved')),
+        h('button', { class: 'photo-remove', type: 'button', onclick: () => unqueue(q) }, t('admin.editor.remove')))));
     const all = [...saved, ...pending];
     photosGrid.replaceChildren(...(all.length ? all : [h('p', { class: 'photos-empty' },
-      isNew ? 'No photos yet. Add at least one before saving.' : 'No photos — this person cannot be recognized until you add one.')]));
+      t(isNew ? 'admin.editor.emptyNew' : 'admin.editor.emptyExisting'))]));
   }
 
   /* ------------------------------------------------------------- photos */
@@ -169,7 +171,7 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
         const result = await api.postForm(`/api/admin/people/${current.id}/samples`, buildForm({}, [blob]));
         added += result.length;
       } catch (err) {
-        problems.push(err.message);
+        problems.push(errorText(err));
       }
     }
     if (added) {
@@ -177,9 +179,10 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
       await refresh();
     }
     if (problems.length) {
-      toast(`${plural(added, 'photo')} added, ${problems.length} skipped: ${[...new Set(problems)].join(' ')}`, added ? 'info' : 'error', 8000);
+      const reasons = [...new Set(problems)].join(' ');
+      toast(t('admin.editor.photosPartly', { added, skipped: problems.length, reasons }), added ? 'info' : 'error', 8000);
     } else {
-      toast(`${plural(added, 'photo')} added.`, 'success');
+      toast(t('admin.editor.photosAdded', { count: added }), 'success');
     }
   }
 
@@ -192,11 +195,9 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
   async function deleteSample(sample) {
     const last = current.samples.length === 1;
     const ok = await confirmDialog({
-      title: last ? 'Remove the only photo?' : 'Remove this photo?',
-      message: last
-        ? `${current.full_name} will not be recognized at the kiosk until you add another photo.`
-        : 'The other photos stay. You can add new ones at any time.',
-      confirmText: 'Remove photo',
+      title: t(last ? 'admin.editor.removeOnlyTitle' : 'admin.editor.removeTitle'),
+      message: last ? t('admin.editor.removeOnlyText', { name: current.full_name }) : t('admin.editor.removeText'),
+      confirmText: t('admin.editor.removeConfirm'),
       danger: true,
     });
     if (!ok) return;
@@ -205,7 +206,7 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
       changed = true;
       await refresh();
     } catch (err) {
-      toast(err.message, 'error');
+      toast(errorText(err), 'error');
     }
   }
 
@@ -222,7 +223,7 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
       cameraBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch (err) {
       cameraBox.hidden = true;
-      toast(err.message, 'error', 7000);
+      toast(t(`camera.errors.${err.code ?? 'unknown'}`), 'error', 7000);
     }
   }
 
@@ -244,11 +245,8 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
     return values;
   }
 
-  const initial = JSON.stringify(readFormSafely());
-  function readFormSafely() {
-    setType(person?.person_type ?? 'user');
-    return readForm();
-  }
+  setType(person?.person_type ?? 'user');
+  const initial = JSON.stringify(readForm());
   const isDirty = () => queued.length > 0 || JSON.stringify(readForm()) !== initial;
 
   function changedFields(values) {
@@ -262,12 +260,12 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
     const nameInput = form.elements.full_name;
     nameInput.setAttribute('aria-invalid', String(!values.full_name));
     if (!values.full_name) {
-      toast('Enter a full name.', 'error');
+      toast(t('admin.editor.needName'), 'error');
       nameInput.focus();
       return;
     }
     if (isNew && !queued.length) {
-      toast('Add at least one face photo so the camera can recognize them.', 'error');
+      toast(t('admin.editor.needPhoto'), 'error');
       return;
     }
     await withBusy($('button[type="submit"]', form), async () => {
@@ -276,37 +274,37 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
           const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null));
           const created = await api.postForm('/api/admin/people', buildForm(fields, queued.map((q) => q.blob)));
           const skipped = queued.length - created.sample_count;
-          toast(`${created.full_name} added with ${plural(created.sample_count, 'photo')}${skipped ? ` (${skipped} without a clear face were skipped)` : ''}.`, 'success', 6000);
+          toast(t('admin.editor.created', { name: created.full_name, count: created.sample_count, skipped }), 'success', 6000);
         } else {
           const patch = changedFields(values);
           if (Object.keys(patch).length) {
             await api.patch(`/api/admin/people/${current.id}`, patch);
-            toast(`Saved changes to ${values.full_name}.`, 'success');
+            toast(t('admin.editor.saved', { name: values.full_name }), 'success');
           }
         }
         changed = true;
         finish();
       } catch (err) {
-        toast(err.message, 'error', 7000);
+        toast(errorText(err), 'error', 7000);
       }
     });
   }
 
   async function remove() {
     const ok = await confirmDialog({
-      title: `Delete ${current.full_name}?`,
-      message: `Removes their profile and ${plural(current.samples.length, 'face photo')}. Their past entries stay in the access log.`,
-      confirmText: 'Delete',
+      title: t('admin.people.deleteTitle', { name: current.full_name }),
+      message: t('admin.people.deleteMessage', { count: current.samples.length }),
+      confirmText: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.del(`/api/admin/people/${current.id}`);
-      toast(`${current.full_name} was deleted.`, 'success');
+      toast(t('admin.people.deleted', { name: current.full_name }), 'success');
       changed = true;
       finish();
     } catch (err) {
-      toast(err.message, 'error');
+      toast(errorText(err), 'error');
     }
   }
 
@@ -317,9 +315,9 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
     if (isDirty()) {
       closing = true;
       const discard = await confirmDialog({
-        title: 'Discard your changes?',
-        message: queued.length ? `${plural(queued.length, 'photo')} and any edits will be lost.` : 'Your edits to this profile will be lost.',
-        confirmText: 'Discard',
+        title: t('admin.editor.discardTitle'),
+        message: queued.length ? t('admin.editor.discardPhotos', { count: queued.length }) : t('admin.editor.discardEdits'),
+        confirmText: t('admin.editor.discard'),
         danger: true,
       });
       closing = false;

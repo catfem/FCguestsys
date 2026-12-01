@@ -5,6 +5,7 @@ from __future__ import annotations
 import secrets
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,6 +18,8 @@ class Settings(BaseSettings):
 
     app_name: str = "FCguestsys"
     location_name: str = Field("Main entrance", description="Shown on the kiosk masthead")
+    # Interface language when a browser has not chosen one: "auto" follows the browser.
+    default_language: Literal["auto", "en", "zh-Hant"] = "auto"
 
     # Storage
     database_url: str = f"sqlite:///{PROJECT_ROOT / 'data' / 'fcguestsys.db'}"

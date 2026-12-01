@@ -33,7 +33,7 @@ class PeopleService:
     def get(self, person_id: int) -> Person:
         person = self.db.get(Person, person_id, options=[selectinload(Person.samples)])
         if person is None:
-            raise NotFoundError("Person not found")
+            raise NotFoundError("Person not found", "person_not_found")
         return person
 
     def list(
@@ -130,7 +130,7 @@ class PeopleService:
     def get_sample(self, sample_id: int) -> FaceSample:
         sample = self.db.get(FaceSample, sample_id)
         if sample is None:
-            raise NotFoundError("Face sample not found")
+            raise NotFoundError("Face sample not found", "sample_not_found")
         return sample
 
     def delete_sample(self, sample_id: int) -> None:
@@ -179,9 +179,13 @@ class PeopleService:
     # ----------------------------------------------------------------- helpers
     def _extract_faces(self, images: Sequence[bytes]) -> list[DetectedFace]:
         if not images:
-            raise InvalidInputError("At least one face image is required.")
+            raise InvalidInputError("At least one face image is required.", "images_required")
         if len(images) > MAX_IMAGES_PER_REQUEST:
-            raise InvalidInputError(f"At most {MAX_IMAGES_PER_REQUEST} images per request.")
+            raise InvalidInputError(
+                f"At most {MAX_IMAGES_PER_REQUEST} images per request.",
+                "too_many_images",
+                max=MAX_IMAGES_PER_REQUEST,
+            )
 
         detected: list[DetectedFace] = []
         for data in images:
@@ -194,7 +198,8 @@ class PeopleService:
 
         if not detected:
             raise InvalidInputError(
-                "No clear face was found. Face the camera in good light and try again."
+                "No clear face was found. Face the camera in good light and try again.",
+                "no_face",
             )
         return detected
 
@@ -206,11 +211,15 @@ class PeopleService:
             if match and match.person_id != allow_person_id:
                 owner = self.db.get(Person, match.person_id)
                 name = owner.full_name if owner else "another person"
-                raise ConflictError(f"This face is already registered as {name}.")
+                raise ConflictError(
+                    f"This face is already registered as {name}.", "face_registered", name=name
+                )
 
     def _ensure_member_id_free(self, member_id: str | None) -> None:
         if member_id and self.db.scalar(select(Person.id).where(Person.member_id == member_id)):
-            raise ConflictError(f"ID '{member_id}' is already in use.")
+            raise ConflictError(
+                f"ID '{member_id}' is already in use.", "member_id_taken", member_id=member_id
+            )
 
     def _create_samples(self, person: Person, detected: Sequence[DetectedFace]) -> list[FaceSample]:
         samples = [

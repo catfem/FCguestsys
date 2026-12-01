@@ -17,7 +17,7 @@ from app.api import admin, auth, kiosk
 from app.config import PROJECT_ROOT, Settings, get_settings
 from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
-from app.database import Base, create_db_engine, create_session_factory
+from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
 from app.services.errors import ServiceError
 from app.services.people import PeopleService
@@ -45,7 +45,8 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_engine = create_db_engine(settings.database_url)
-        Base.metadata.create_all(db_engine)
+        for column in upgrade_schema(db_engine):
+            logger.info("Database upgraded: added column %s", column)
         session_factory = create_session_factory(db_engine)
 
         face_engine = engine or OpenCVFaceEngine(
@@ -99,11 +100,12 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
 
     @app.exception_handler(ServiceError)
     async def service_error_handler(_request: Request, exc: ServiceError) -> JSONResponse:
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+        return JSONResponse(status_code=exc.status_code, content=exc.to_body())
 
     @app.exception_handler(InvalidImageError)
     async def invalid_image_handler(_request: Request, exc: InvalidImageError) -> JSONResponse:
-        return JSONResponse(status_code=422, content={"detail": str(exc)})
+        body = {"detail": str(exc), "code": "invalid_image", "params": {}}
+        return JSONResponse(status_code=422, content=body)
 
     app.include_router(kiosk.router)
     app.include_router(auth.router)

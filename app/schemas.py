@@ -187,6 +187,7 @@ class AccessEventOut(BaseModel):
     direction: Direction
     granted: bool
     reason: str | None
+    reason_code: str | None
     similarity: float | None
     source: str
     created_at: UTCDateTime
@@ -204,6 +205,7 @@ class FaceBox(BaseModel):
 
 
 AccessCode = Literal["ok", "disabled", "pending", "expired"]
+Language = Literal["auto", "en", "zh-Hant"]
 
 
 class AccessResult(BaseModel):
@@ -232,6 +234,7 @@ class RegistrationResult(BaseModel):
 class KioskConfig(BaseModel):
     app_name: str
     location_name: str
+    default_language: Language
     registration_samples: int
     guest_pass_hours: int
     require_user_approval: bool

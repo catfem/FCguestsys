@@ -65,6 +65,42 @@ And in the admin panel:
 - Photos for an existing person upload one by one, so a single blurry photo doesn't fail the batch.
 - The CSV export of the access log neutralises spreadsheet formulas in names.
 
+## Languages
+
+The kiosk and the admin panel are available in **English** and **Traditional Chinese (繁體中文)**,
+switched with the EN | 繁中 control (kiosk masthead, admin sidebar and sign-in page).
+
+| Which language a screen uses | First match wins |
+| --- | --- |
+| 1. URL | `/?lang=zh-Hant` (also `zh-TW`, `zh-HK`) pins a kiosk; not remembered |
+| 2. The visitor's choice | Picking EN or 繁中 is remembered in that browser |
+| 3. Server default | `FC_DEFAULT_LANGUAGE=zh-Hant` or `en` (or `install.sh --language zh-Hant`) |
+| 4. Browser | `zh-TW`, `zh-HK`, `zh-Hant` → 繁體中文; anything else → English |
+
+What is translated, and how:
+
+- **All interface text** lives in `web/assets/js/i18n/en.js` and `zh-Hant.js` (Taiwan wording:
+  簽到/簽退, 訪客證, 核准). `node scripts/check_i18n.mjs` (also run by `pytest`) fails if the two drift
+  apart, a placeholder differs, or the HTML/JS uses a key that does not exist.
+- **Server errors** carry a stable code next to the English text — `{"detail": …, "code":
+  "face_registered", "params": {"name": "林怡君"}}` — and the browser shows the translated message.
+  A test checks every code the API can return has a translation.
+- **Refusal reasons** in the access log are stored with a code (`disabled`, `pending`, `expired`),
+  so old and new log entries read correctly in either language. Older databases get the new
+  column automatically at start-up.
+- **Dates, times and sorting** follow the language: 上午09:41, 12月1日星期二, and the People list in
+  stroke-count order (王 吳 李 林 張 …) for Chinese.
+- **Fonts:** Noto Serif TC (思源宋體) for headlines and Noto Sans TC (思源黑體) for text are self-hosted
+  in `web/assets/fonts/cjk/` (7.6 MB, OFL), split into ~100 slices by character range, so a browser
+  downloads only the slices for characters on screen — usually a few hundred KB. Kiosks need no
+  Chinese fonts installed and no internet.
+- **CSV export** includes a UTF-8 byte-order mark, so Excel opens Chinese names correctly.
+- **Demo data:** `python scripts/seed_demo.py --lang zh-Hant` adds the same story with Taiwanese names
+  and job titles (the default follows `FC_DEFAULT_LANGUAGE`).
+
+Adding a language means a new catalog file next to the two above plus one line in
+`web/assets/js/lib/i18n.js`; the check script tells you which keys are missing.
+
 ## How recognition works
 
 ```
@@ -118,6 +154,7 @@ Useful options (all of them: `./install.sh --help`):
 | --- | --- |
 | `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
 | `--location "Harbour Street office · Main entrance"` | Sets the name on the kiosk masthead |
+| `--language zh-Hant` | Interface language when a browser has not chosen one: `auto`, `en` or `zh-Hant` |
 | `--demo` | Adds the demo people and scans (only into an empty database) |
 | `--service` | Installs a systemd service that starts on boot (Linux; asks for sudo only for this step) |
 | `--start` | Starts the server when the install finishes |
@@ -196,6 +233,7 @@ All settings are environment variables with the `FC_` prefix (a `.env` file is r
 | Variable | Default | Description |
 | --- | --- | --- |
 | `FC_LOCATION_NAME` | `Main entrance` | Shown on the kiosk masthead and admin sidebar, e.g. `Harbour Street office · Main entrance` |
+| `FC_DEFAULT_LANGUAGE` | `auto` | `auto` follows each browser; `en` or `zh-Hant` sets the default (see [Languages](#languages)) |
 | `FC_ADMIN_USERNAME` | `admin` | Admin login name |
 | `FC_ADMIN_PASSWORD` | `admin` | Admin password. **Change it**; the dashboard warns while it is the default |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
@@ -254,13 +292,15 @@ web/
   index.html           Kiosk markup and view templates
   admin.html           Admin shell
   assets/css/          fonts.css, base.css (design system), kiosk.css, admin.css
-  assets/fonts/        Instrument Serif, IBM Plex Sans/Mono (woff2, OFL)
+  assets/fonts/        Instrument Serif, IBM Plex Sans/Mono; cjk/ Noto Sans/Serif TC slices (woff2, OFL)
   assets/img/          ruler and perforation SVG tiles
-  assets/js/lib/       api (timeouts, cancellation), camera, dom, format, ui, wakelock
+  assets/js/i18n/      en.js, zh-Hant.js — every interface string
+  assets/js/lib/       api (timeouts, cancellation), camera, dom, format, i18n, ui, wakelock
   assets/js/kiosk/     main (state machine), scanner, overlay, views
   assets/js/admin/     main (router, session), overview, people, person-editor, log, system
 scripts/download_models.py   Fetch the ONNX models
-scripts/seed_demo.py         Demo people and access history
+scripts/seed_demo.py         Demo people and access history (--lang en|zh-Hant)
+scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
 

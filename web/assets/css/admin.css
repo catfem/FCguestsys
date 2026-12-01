@@ -209,3 +209,11 @@
   .notice { grid-template-columns: auto 1fr; }
   .notice .btn { grid-column: 2; justify-self: start; }
 }
+
+/* Traditional Chinese */
+:lang(zh-Hant) .login-title { max-width: 7em; line-height: 1.12; }
+:lang(zh-Hant) .page-title { line-height: 1.15; }
+:lang(zh-Hant) .section-head h2, :lang(zh-Hant) .drawer-head h2 { line-height: 1.25; }
+.login-lang { position: absolute; top: var(--s5); right: var(--s5); }
+.login { position: relative; }
+.sidebar-foot .lang-switch { margin-bottom: var(--s2); }

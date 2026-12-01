@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, UploadFile, status
+from fastapi import Depends, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core import FaceService
 from app.services.access import AccessService
+from app.services.errors import AuthenticationError, PayloadTooLargeError
 from app.services.people import PeopleService
 
 
@@ -50,7 +51,7 @@ AccessDep = Annotated[AccessService, Depends(get_access_service)]
 def require_admin(request: Request) -> str:
     username = request.session.get("admin")
     if not username:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Admin login required")
+        raise AuthenticationError("Admin login required")
     return username
 
 
@@ -60,9 +61,11 @@ def read_uploads(files: list[UploadFile], max_bytes: int) -> list[bytes]:
     for upload in files:
         data = upload.file.read(max_bytes + 1)
         if len(data) > max_bytes:
-            raise HTTPException(
-                status.HTTP_413_CONTENT_TOO_LARGE,
-                f"'{upload.filename}' exceeds {max_bytes // (1024 * 1024)} MB",
+            limit_mb = max_bytes // (1024 * 1024)
+            raise PayloadTooLargeError(
+                f"'{upload.filename}' exceeds {limit_mb} MB",
+                filename=upload.filename,
+                limit_mb=limit_mb,
             )
         contents.append(data)
     return contents

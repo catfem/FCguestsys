@@ -15,7 +15,8 @@ body.kiosk { display: flex; flex-direction: column; min-height: 100vh; }
 .masthead .tabs { margin-bottom: 2px; }
 .masthead-time { margin-left: auto; display: grid; justify-items: end; gap: 2px; }
 .clock { font-family: var(--font-mono); font-size: 28px; font-weight: 400; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.masthead-admin { margin-bottom: 4px; text-decoration: none; padding-left: var(--s5); border-left: 1px solid var(--rule); }
+.masthead-tools { display: flex; align-items: center; gap: var(--s4); margin-bottom: 2px; }
+.masthead-admin { text-decoration: none; padding-left: var(--s4); border-left: 1px solid var(--rule); }
 .masthead-admin:hover { color: var(--ink); text-decoration: underline; }
 body.kiosk > .ruler { margin: 0 var(--s7); }
 
@@ -238,3 +239,12 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .view-register .input-line { min-height: 40px; }
 .input-line[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 -1px 0 var(--danger); }
 .nobr { white-space: nowrap; }
+
+/* Traditional Chinese: CJK glyphs sit taller, so open up the tight display leading. */
+:lang(zh-Hant) .headline { max-width: 13em; }
+:lang(zh-Hant) .salutation { font-size: 26px; }
+:lang(zh-Hant) .person-name { line-height: 1.1; letter-spacing: 0.02em; }
+:lang(zh-Hant) .verdict-title { font-size: 30px; line-height: 1.3; }
+:lang(zh-Hant) .option-body strong { font-size: 26px; line-height: 1.3; }
+:lang(zh-Hant) .pass-name { line-height: 1.15; }
+:lang(zh-Hant) .steps strong { font-weight: 600; }

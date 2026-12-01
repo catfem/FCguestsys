@@ -17,6 +17,7 @@ INSTALL_DIR=""
 HOST="0.0.0.0"
 PORT="8000"
 LOCATION=""
+LANGUAGE_CHOICE=""
 ADMIN_USER=""
 ADMIN_PASSWORD=""
 PYTHON=""
@@ -53,6 +54,8 @@ Where to install
 
 Settings written to .env (existing values are kept unless you pass the option)
   --location TEXT        Name on the kiosk masthead, e.g. "Harbour Street office · Main entrance"
+  --language CODE        Interface language: auto (follow each browser), en, or zh-Hant
+                         (Traditional Chinese; zh-TW and zh-HK are accepted too)
   --admin-user NAME      Admin username (default: admin)
   --admin-password PW    Admin password (default: ask, or generate one with --yes)
   --host ADDR            Address the server listens on (default: $HOST)
@@ -78,6 +81,7 @@ while [[ $# -gt 0 ]]; do
     --branch) need_value "$@"; BRANCH="$2"; shift 2 ;;
     --python) need_value "$@"; PYTHON="$2"; shift 2 ;;
     --location) need_value "$@"; LOCATION="$2"; shift 2 ;;
+    --language) need_value "$@"; LANGUAGE_CHOICE="$2"; shift 2 ;;
     --admin-user) need_value "$@"; ADMIN_USER="$2"; shift 2 ;;
     --admin-password) need_value "$@"; ADMIN_PASSWORD="$2"; shift 2 ;;
     --host) need_value "$@"; HOST="$2"; shift 2 ;;
@@ -93,6 +97,17 @@ while [[ $# -gt 0 ]]; do
 done
 
 if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then die "--port must be a number from 1 to 65535."; fi
+normalize_language() {
+  case "$1" in
+    auto) echo auto ;;
+    en|en-*|EN) echo en ;;
+    zh-Hant|zh-hant|zh-TW|zh-tw|zh-HK|zh-hk|zh-MO|zh-mo|zh_TW|zh_HK) echo zh-Hant ;;
+    *) return 1 ;;
+  esac
+}
+if [[ -n "$LANGUAGE_CHOICE" ]]; then
+  LANGUAGE_CHOICE="$(normalize_language "$LANGUAGE_CHOICE")" || die "--language must be auto, en or zh-Hant."
+fi
 (( WANT_SERVICE && WANT_START )) && die "Use either --service (runs in the background) or --start, not both."
 
 # Can we ask questions? (Not when piped from curl without a terminal, or with --yes.)
@@ -259,6 +274,21 @@ elif (( INTERACTIVE )); then
   env_set FC_LOCATION_NAME "$(ask "Location shown on the kiosk" "${existing:-Main entrance}")"
 fi
 ok "Kiosk location: $(env_get FC_LOCATION_NAME)"
+
+if [[ -n "$LANGUAGE_CHOICE" ]]; then
+  env_set FC_DEFAULT_LANGUAGE "$LANGUAGE_CHOICE"
+elif (( INTERACTIVE )) && [[ -z "$(env_get FC_DEFAULT_LANGUAGE)" || "$(env_get FC_DEFAULT_LANGUAGE)" == auto ]]; then
+  while :; do
+    answer="$(ask "Interface language: auto, en or zh-Hant (繁體中文)" "auto")"
+    if chosen="$(normalize_language "$answer")"; then env_set FC_DEFAULT_LANGUAGE "$chosen"; break; fi
+    warn "Type auto, en or zh-Hant."
+  done
+fi
+case "$(env_get FC_DEFAULT_LANGUAGE)" in
+  en) ok "Interface language: English" ;;
+  zh-Hant) ok "Interface language: 繁體中文 (Traditional Chinese)" ;;
+  *) ok "Interface language: follows each browser (English or 繁體中文)" ;;
+esac
 
 # --------------------------------------------------------------- self-check
 step "Checking that the server can start"
