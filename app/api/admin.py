@@ -7,12 +7,21 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 
 from app import __version__
-from app.api.deps import AccessDep, FacesDep, PeopleDep, SettingsDep, read_uploads, require_admin
+from app.api.deps import (
+    AccessDep,
+    DbDep,
+    FacesDep,
+    PeopleDep,
+    SettingsDep,
+    read_uploads,
+    require_admin,
+)
 from app.models import Direction, PersonStatus, PersonType
 from app.schemas import (
     AccessEventOut,
     AdminCreateForm,
     FaceSampleOut,
+    HoursReport,
     Message,
     Page,
     PersonAdmin,
@@ -21,6 +30,7 @@ from app.schemas import (
     Stats,
     SystemInfo,
 )
+from app.services.attendance import Attendance
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -46,7 +56,19 @@ def system_info(settings: SettingsDep, faces: FacesDep) -> SystemInfo:
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,
         default_admin_password=settings.admin_password == "admin",
+        timezone=settings.timezone,
+        closing_time=settings.closing_time.strftime("%H:%M"),
+        auto_sign_out=settings.auto_sign_out,
+        season_start=settings.season_start_date().isoformat(),
+        require_mentor=settings.require_mentor,
     )
+
+
+# ------------------------------------------------------------------------ hours
+@router.get("/hours")
+def hours(db: DbDep, settings: SettingsDep) -> HoursReport:
+    """Workshop hours per team member: today, this week, this season."""
+    return Attendance(db, settings).report()
 
 
 # ----------------------------------------------------------------------- people
@@ -74,6 +96,7 @@ def create_person(
         images=read_uploads(images, settings.max_upload_bytes),
         status=form.status,
         valid_until=form.valid_until,
+        clearances=form.clearances,
     )
     return PersonDetail.model_validate(people.get(person.id))
 
@@ -150,6 +173,12 @@ def clear_events(access: AccessDep) -> Message:
 def purge_expired_guests(people: PeopleDep) -> Message:
     count = people.purge_expired_guests()
     return Message(message=f"Removed {count} expired guest(s).", count=count)
+
+
+@router.post("/maintenance/sign-out-everyone")
+def sign_out_everyone(db: DbDep, settings: SettingsDep) -> Message:
+    count = Attendance(db, settings).sign_out_everyone()
+    return Message(message=f"Signed out {count} people.", count=count)
 
 
 @router.post("/maintenance/reload-index")

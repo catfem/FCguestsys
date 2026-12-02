@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { h } from '../lib/dom.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
+import { formatDate } from '../lib/format.js';
 import { sectionHead } from './shared.js';
 
 const facts = (rows) => h('dl', { class: 'facts-list' },
@@ -67,8 +68,32 @@ export default {
             [t('admin.system.password'), 'FC_ADMIN_PASSWORD', t(info.default_admin_password ? 'admin.system.passwordDefault' : 'admin.system.passwordCustom')],
           ]))),
       h('section', {},
+        sectionHead(t('admin.system.workshop'), h('span', { class: 'eyebrow' }, `${config.team_number} · ${config.team_name}`)),
+        facts([
+          [t('admin.system.closing'), 'FC_CLOSING_TIME', info.closing_time],
+          [t('admin.system.autoSignOut'), 'FC_AUTO_SIGN_OUT', t(info.auto_sign_out ? 'common.yes' : 'common.no')],
+          [t('admin.system.requireMentor'), 'FC_REQUIRE_MENTOR', t(info.require_mentor ? 'common.yes' : 'common.no')],
+          [t('admin.system.seasonStart'), 'FC_SEASON_START', formatDate(info.season_start)],
+          [t('admin.system.timezone'), 'FC_TIMEZONE', info.timezone],
+        ])),
+      h('section', {},
         sectionHead(t('admin.system.maintenance')),
         h('ul', { class: 'actions-list' },
+          action({
+            title: t('admin.overview.signOutAll'),
+            text: t('admin.overview.signOutText'),
+            button: t('admin.overview.signOutAll'),
+            danger: true,
+            confirm: {
+              title: t('admin.overview.signOutTitle'),
+              message: t('admin.overview.signOutText'),
+              confirmText: t('admin.overview.signOutAll'),
+            },
+            run: () => api.post('/api/admin/maintenance/sign-out-everyone'),
+            done: async (result) => {
+              toast(t('admin.overview.signedOut', { count: result.count ?? 0 }), 'success');
+            },
+          }),
           action({
             title: t('admin.system.purgeTitle'),
             text: t('admin.system.purgeText'),

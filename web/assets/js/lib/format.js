@@ -24,6 +24,14 @@ const isSameDay = (a, b) => a.toDateString() === b.toDateString();
 export const formatTime = (value) => (value ? formatter('date', TIME).format(toDate(value)) : '—');
 export const formatLongDay = (value = new Date()) => formatter('date', LONG_DAY).format(toDate(value));
 
+/** A calendar date like "1 Sept 2026" / "2026年9月1日". "YYYY-MM-DD" strings are local dates. */
+export function formatDate(value) {
+  if (!value) return '—';
+  const match = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : toDate(value);
+  return formatter('date', { year: 'numeric', month: 'short', day: 'numeric' }).format(date);
+}
+
 /** "09:41" today, "Tue 2 Dec, 09:41" otherwise. */
 export function formatWhen(value) {
   if (!value) return '—';
@@ -74,6 +82,19 @@ export function firstName(name = '') {
   if (/[㐀-鿿]/.test(trimmed)) return trimmed;
   return trimmed.split(/\s+/)[0] ?? trimmed;
 }
+
+/** 9300 → "2 h 35 min" / "2 小時 35 分"; under an hour → "35 min"; whole hours → "3 h". */
+export function formatDuration(seconds) {
+  const minutes = Math.floor((seconds ?? 0) / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h && m) return t('duration.hm', { h, m });
+  if (h) return t('duration.h', { h });
+  return t('duration.m', { m });
+}
+
+/** Season totals read better rounded: 186.4 h → "186 h". */
+export const formatHours = (seconds) => t('duration.h', { h: Math.round((seconds ?? 0) / 3600) });
 
 export const percent = (value) => (value === null || value === undefined ? '—' : `${Math.round(value * 100)}%`);
 

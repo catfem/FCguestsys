@@ -1,14 +1,15 @@
 // Draws the annotated face box over the mirrored camera view, and the snapshot portrait.
 import { mapBoxToElement } from '../lib/camera.js';
 
+// Same values as the CSS tokens: 8806 blue, refusal red, charcoal.
 const TONES = {
-  granted: '#2F5D46',
-  refused: '#9E3A24',
-  unknown: '#18181B',
-  neutral: '#18181B',
+  granted: '#2A6DF4',
+  refused: '#E5534B',
+  unknown: '#121316',
+  neutral: '#121316',
 };
-const PAPER = '#FAF9F6';
-const LABEL_FONT = '500 12px "IBM Plex Mono", "Noto Sans TC", ui-monospace, monospace';
+const PAPER = '#F2F2F3';
+const LABEL_FONT = '500 12px "JetBrains Mono", "Noto Sans TC", ui-monospace, monospace';
 
 export class FaceOverlay {
   /**

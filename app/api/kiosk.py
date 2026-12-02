@@ -6,10 +6,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, UploadFile
 
-from app.api.deps import AccessDep, PeopleDep, SettingsDep, read_uploads
+from app.api.deps import AccessDep, DbDep, PeopleDep, SettingsDep, read_uploads
 from app.models import PersonStatus, PersonType
-from app.schemas import KioskConfig, PersonPublic, RegistrationForm, RegistrationResult, ScanResult
+from app.schemas import (
+    KioskConfig,
+    PersonPublic,
+    RegistrationForm,
+    RegistrationResult,
+    ScanResult,
+    SiteStatus,
+)
 from app.services.access import DirectionMode
+from app.services.team import site_status
 
 router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
 
@@ -18,13 +26,24 @@ router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
 def kiosk_config(settings: SettingsDep) -> KioskConfig:
     return KioskConfig(
         app_name=settings.app_name,
+        team_number=settings.team_number,
+        team_name=settings.team_name,
         location_name=settings.location_name,
+        location_name_zh=settings.location_name_zh,
         default_language=settings.default_language,
+        closing_time=settings.closing_time.strftime("%H:%M"),
+        require_mentor=settings.require_mentor,
         registration_samples=settings.registration_samples,
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,
         scan_cooldown_seconds=settings.scan_cooldown_seconds,
     )
+
+
+@router.get("/status")
+def status(db: DbDep, settings: SettingsDep) -> SiteStatus:
+    """Counts of who is in the workshop. No names: the kiosk is public."""
+    return site_status(db, settings)
 
 
 @router.post("/scan")

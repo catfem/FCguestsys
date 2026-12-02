@@ -16,9 +16,21 @@ from app.core.imaging import (
     embedding_to_bytes,
     encode_jpeg,
 )
-from app.models import AccessEvent, FaceSample, Person, PersonStatus, PersonType, utcnow
+from app.models import (
+    AccessEvent,
+    Clearance,
+    Direction,
+    FaceSample,
+    Person,
+    PersonStatus,
+    PersonType,
+    Role,
+    utcnow,
+)
 from app.schemas import PersonFields, PersonUpdate, Stats
+from app.services.attendance import Attendance
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.team import member_only, resolve_role, site_status
 
 MAX_IMAGES_PER_REQUEST = 20
 
@@ -73,8 +85,11 @@ class PeopleService:
             stmt = select(func.count(AccessEvent.id)).where(AccessEvent.created_at >= since)
             return self.db.scalar(stmt.where(*conditions)) or 0
 
+        member = Person.person_type == PersonType.USER
         return Stats(
-            users=count(Person.person_type == PersonType.USER),
+            users=count(member),
+            students=count(member, or_(Person.role == Role.STUDENT, Person.role.is_(None))),
+            mentors=count(member, Person.role == Role.MENTOR),
             guests=count(Person.person_type == PersonType.GUEST),
             pending=count(Person.status == PersonStatus.PENDING),
             inside=count(Person.is_inside.is_(True)),
@@ -82,6 +97,8 @@ class PeopleService:
             events_24h=count_events(),
             granted_24h=count_events(AccessEvent.granted.is_(True)),
             denied_24h=count_events(AccessEvent.granted.is_(False)),
+            site=site_status(self.db, self.settings, now),
+            team_hours_week=Attendance(self.db, self.settings).team_week_total(now),
         )
 
     # ---------------------------------------------------------------- enrolment
@@ -92,8 +109,11 @@ class PeopleService:
         images: Sequence[bytes],
         status: PersonStatus = PersonStatus.ACTIVE,
         valid_until: datetime | None = None,
+        clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from profile fields plus one or more face images."""
+        role = resolve_role(person_type, fields.role)
+        subteam, cleared = member_only(person_type, fields.subteam, list(clearances))
         detected = self._extract_faces(images)
         self._ensure_not_registered(detected)
         self._ensure_member_id_free(fields.member_id)
@@ -101,11 +121,15 @@ class PeopleService:
         if person_type == PersonType.GUEST and valid_until is None:
             valid_until = utcnow() + timedelta(hours=self.settings.guest_pass_hours)
 
+        profile = fields.model_dump(include=set(PersonFields.model_fields) - {"role", "subteam"})
         person = Person(
             person_type=person_type,
             status=status,
             valid_until=valid_until,
-            **fields.model_dump(include=set(PersonFields.model_fields)),
+            role=role,
+            subteam=subteam,
+            clearances=cleared,
+            **profile,
         )
         self.db.add(person)
         self.db.flush()
@@ -145,10 +169,49 @@ class PeopleService:
         data = changes.model_dump(exclude_unset=True)
         if "member_id" in data and data["member_id"] != person.member_id:
             self._ensure_member_id_free(data["member_id"])
+
+        person_type = data.get("person_type", person.person_type)
+        if "role" in data or "person_type" in data:
+            role = data.get("role", person.role)
+            if "role" not in data and role is not None:
+                # Type changed without a role: keep the role only if it still fits.
+                try:
+                    role = resolve_role(person_type, role)
+                except InvalidInputError:
+                    role = None
+            data["role"] = resolve_role(person_type, role)
+        subteam, clearances = member_only(
+            person_type,
+            data.get("subteam", person.subteam),
+            data.get("clearances", person.clearances),
+        )
+        data["subteam"], data["clearances"] = subteam, clearances
+
+        presence = data.pop("is_inside", None)
         for key, value in data.items():
             setattr(person, key, value)
+        if presence is not None and presence != person.is_inside:
+            self._record_manual_presence(person, presence)
         self.db.commit()
         return person
+
+    def _record_manual_presence(self, person: Person, inside: bool) -> None:
+        """An admin marking someone in or out is logged like a scan, so hours stay right."""
+        now = utcnow()
+        person.is_inside = inside
+        if inside:
+            person.last_seen_at = now
+        self.db.add(
+            AccessEvent(
+                person_id=person.id,
+                person_name=person.full_name,
+                person_type=person.person_type,
+                direction=Direction.IN if inside else Direction.OUT,
+                granted=True,
+                source="admin",
+                created_at=now,
+            )
+        )
 
     def delete(self, person_id: int) -> None:
         person = self.get(person_id)

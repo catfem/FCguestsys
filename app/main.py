@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,6 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import __version__
@@ -19,6 +21,7 @@ from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
+from app.services.attendance import Attendance
 from app.services.errors import ServiceError
 from app.services.people import PeopleService
 
@@ -71,7 +74,9 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         if settings.admin_password == "admin":
             logger.warning("Using the default admin password. Set FC_ADMIN_PASSWORD!")
         logger.info("Loaded %d face samples using %s", len(faces.index), face_engine.name)
+        watcher = asyncio.create_task(_closing_watch(session_factory, settings))
         yield
+        watcher.cancel()
         db_engine.dispose()
 
     app = FastAPI(
@@ -119,6 +124,30 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
     return app
 
 
+CLOSING_CHECK_SECONDS = 60
+
+
+async def _closing_watch(session_factory, settings: Settings) -> None:
+    """Sign out anyone still in the workshop after closing time.
+
+    Runs once at start-up (catches a server that was off at closing time), then every minute.
+    A failure is logged and retried next round; it never stops the server.
+    """
+
+    def run_once() -> list[str]:
+        with session_factory() as db:
+            return Attendance(db, settings).auto_sign_out()
+
+    while True:
+        try:
+            names = await run_in_threadpool(run_once)
+            if names:
+                logger.info("Closing time: signed out %s", ", ".join(names))
+        except Exception:
+            logger.exception("Automatic sign-out failed; will retry")
+        await asyncio.sleep(CLOSING_CHECK_SECONDS)
+
+
 def _mount_frontend(app: FastAPI, web_dir: Path) -> None:
     app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="assets")
 
@@ -130,9 +159,9 @@ def _mount_frontend(app: FastAPI, web_dir: Path) -> None:
     def admin_page() -> FileResponse:
         return FileResponse(web_dir / "admin.html")
 
-    @app.get("/favicon.svg", include_in_schema=False)
+    @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> FileResponse:
-        return FileResponse(web_dir / "favicon.svg", media_type="image/svg+xml")
+        return FileResponse(web_dir / "assets/img/brand/favicon-64.png", media_type="image/png")
 
 
 def run() -> None:  # pragma: no cover - CLI entry

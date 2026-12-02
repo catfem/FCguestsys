@@ -6,16 +6,17 @@
 import { api, isAbort } from '../lib/api.js';
 import { $, $$, h } from '../lib/dom.js';
 import {
-  applyServerDefault, errorText, initLanguage, languageSwitch, onLanguageChange, t, tNodes,
+  applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t, tNodes,
 } from '../lib/i18n.js';
 import { hydrateIcons, toast } from '../lib/ui.js';
 import log from './log.js';
 import overview from './overview.js';
 import people from './people.js';
+import hours from './hours.js';
 import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { overview, people, log, system };
+const ROUTES = { overview, people, hours, log, system };
 const DEFAULT_ROUTE = 'overview';
 
 const els = {
@@ -35,7 +36,12 @@ const els = {
 };
 
 const current = { controller: null, cleanup: null, name: null };
-const session = { username: null, notice: null, config: { location_name: '' } };
+const session = { username: null, notice: null, config: { location_name: '', location_name_zh: '' } };
+
+/** The workshop's name in the current language. */
+const locationName = () => (getLanguage() === 'zh-Hant' && session.config.location_name_zh
+  ? session.config.location_name_zh
+  : session.config.location_name);
 
 /* ------------------------------------------------------------------ routing */
 
@@ -88,6 +94,7 @@ async function route() {
     params,
     setParams,
     setActions: (...nodes) => { if (!controller.signal.aborted) els.actions.replaceChildren(...nodes); },
+    setLede: (text) => { if (!controller.signal.aborted) els.lede.textContent = text; },
   };
   try {
     const cleanup = await page.render(els.view, ctx);
@@ -103,7 +110,7 @@ async function route() {
 
 function renderLoginCopy() {
   $('#login-lede').replaceChildren(...tNodes('admin.login.lede', {
-    location: h('span', {}, session.config.location_name || '—'),
+    location: h('span', {}, locationName() || '—'),
   }));
   els.loginNotice.textContent = session.notice ? t(session.notice) : '';
   els.loginNotice.hidden = !session.notice;
@@ -128,6 +135,7 @@ function showApp(username) {
 
 const renderAccount = () => {
   $('#account-line').textContent = t('admin.nav.signedInAs', { name: session.username ?? '' });
+  $('#sidebar-location').textContent = locationName() || t('kiosk.workshop');
 };
 
 async function submitLogin(event) {
@@ -179,6 +187,7 @@ async function loadSiteConfig() {
     $$('[data-config]').forEach((el) => { el.textContent = session.config[el.dataset.config] ?? el.textContent; });
     applyServerDefault(session.config.default_language);
     if (!els.login.hidden) renderLoginCopy();
+    if (!els.app.hidden) renderAccount();
   } catch { /* cosmetic only */ }
 }
 

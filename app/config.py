@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import secrets
+from datetime import date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,10 +18,26 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FC_", env_file=".env", extra="ignore")
 
-    app_name: str = "FCguestsys"
-    location_name: str = Field("Main entrance", description="Shown on the kiosk masthead")
+    app_name: str = "8806 Workshop"
+    team_number: str = "8806"
+    team_name: str = "OLPDL"
+    # Shown on the kiosk masthead; the _zh variant is used when the interface is in Chinese.
+    location_name: str = "Our Lady of Providence High School · Robotics workshop"
+    location_name_zh: str = "崇光高中 · 機器人工作室"
     # Interface language when a browser has not chosen one: "auto" follows the browser.
     default_language: Literal["auto", "en", "zh-Hant"] = "auto"
+
+    # Workshop hours. Times are local to `timezone`.
+    timezone: str = "Asia/Taipei"
+    closing_time: time = Field(
+        time(21, 0), description="Workshop closes; late leavers are signed out"
+    )
+    auto_sign_out: bool = True
+    # First day counted in "season" hours. Empty means 1 September of the current school year
+    # (the FRC season runs from fall planning through the spring regionals).
+    season_start: date | None = None
+    # Warn when students are signed in and no mentor is.
+    require_mentor: bool = True
 
     # Storage
     database_url: str = f"sqlite:///{PROJECT_ROOT / 'data' / 'fcguestsys.db'}"
@@ -47,6 +65,17 @@ class Settings(BaseSettings):
     admin_password: str = "admin"
     secret_key: str = ""
     session_max_age_seconds: int = 8 * 60 * 60
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
+
+    def season_start_date(self, today: date | None = None) -> date:
+        if self.season_start:
+            return self.season_start
+        today = today or datetime.now(self.tz).date()
+        year = today.year if today.month >= 9 else today.year - 1
+        return date(year, 9, 1)
 
     @property
     def detector_path(self) -> Path:

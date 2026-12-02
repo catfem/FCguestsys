@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FAF9F6">
-  <title>Admin · FCguestsys</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#121316">
+  <title>Admin · 8806 Workshop</title>
+  <link rel="icon" href="/assets/img/brand/favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/img/brand/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/css/base.css">
   <link rel="stylesheet" href="/assets/css/admin.css">
   <script type="module" src="/assets/js/admin/main.js"></script>
@@ -19,9 +20,10 @@
   <div class="login" id="login" hidden>
     <span class="login-lang" id="login-lang-slot"></span>
     <section class="login-copy">
-      <p class="eyebrow"><span data-config="app_name">FCguestsys</span> · <span data-i18n="admin.appSection">Administration</span></p>
+      <img class="crest login-crest" src="/assets/img/brand/crest-640.webp" width="128" height="128" alt="OLPDL scorpion crest">
+      <p class="eyebrow"><span data-config="team_number">8806</span> · <span data-config="team_name">OLPDL</span> · <span data-i18n="admin.appSection">Administration</span></p>
       <h1 class="display login-title" data-i18n="admin.login.title">Front desk administration.</h1>
-      <p class="lede" id="login-lede">Approve new profiles, change who can enter, and read every entry and exit recorded at the main entrance.</p>
+      <p class="lede" id="login-lede">Approve new profiles, change who can enter, and read every entry and exit recorded at the workshop.</p>
       <dl class="login-facts">
         <div><dt data-i18n="admin.login.session">Session</dt><dd data-i18n="admin.login.sessionText">Signs out after 8 hours</dd></div>
         <div><dt data-i18n="admin.login.lockout">Lockout</dt><dd data-i18n="admin.login.lockoutText">5 wrong passwords pause sign-in for 5 minutes</dd></div>
@@ -49,14 +51,16 @@
   <div class="shell" id="app" hidden>
     <aside class="sidebar" id="sidebar" aria-label="Sections" data-i18n-aria-label="admin.nav.sections">
       <div class="sidebar-id">
-        <a class="wordmark" href="#/overview" data-config="app_name">FCguestsys</a>
-        <p class="eyebrow" data-config="location_name">Main entrance</p>
+        <img class="crest" src="/assets/img/brand/crest-160.webp" width="44" height="44" alt="">
+        <a class="wordmark" href="#/overview" data-config="team_number">8806</a>
+        <p class="eyebrow" id="sidebar-location">Workshop</p>
       </div>
       <nav class="nav">
         <a href="#/overview" data-route="overview"><span class="mono">01</span><span data-i18n="admin.nav.overview">Overview</span></a>
         <a href="#/people" data-route="people"><span class="mono">02</span><span data-i18n="admin.nav.people">People</span></a>
-        <a href="#/log" data-route="log"><span class="mono">03</span><span data-i18n="admin.nav.log">Access log</span></a>
-        <a href="#/system" data-route="system"><span class="mono">04</span><span data-i18n="admin.nav.system">System</span></a>
+        <a href="#/hours" data-route="hours"><span class="mono">03</span><span data-i18n="admin.nav.hours">Hours</span></a>
+        <a href="#/log" data-route="log"><span class="mono">04</span><span data-i18n="admin.nav.log">Access log</span></a>
+        <a href="#/system" data-route="system"><span class="mono">05</span><span data-i18n="admin.nav.system">System</span></a>
       </nav>
       <div class="sidebar-foot">
         <span id="sidebar-lang-slot"></span>
@@ -70,7 +74,8 @@
     <div class="content">
       <div class="mobile-bar">
         <button class="btn btn-icon" id="menu-toggle" type="button" aria-label="Open sections" data-i18n-aria-label="admin.nav.openMenu" aria-expanded="false"><i data-icon="menu"></i></button>
-        <span class="wordmark" data-config="app_name">FCguestsys</span>
+        <img class="crest" src="/assets/img/brand/crest-160.webp" width="28" height="28" alt="">
+        <span class="wordmark" data-config="team_number">8806</span>
       </div>
       <header class="page-head">
         <div>

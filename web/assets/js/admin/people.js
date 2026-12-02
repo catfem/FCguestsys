@@ -6,12 +6,14 @@ import { errorText, intlLocale, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { openPersonEditor } from './person-editor.js';
 import {
-  debounce, emptyLine, filterTabs, isExpired, personPortrait, presence, statusTag, typeTag,
+  clearanceList, debounce, emptyLine, filterTabs, isExpired, personPortrait, presence, roleTag, statusTag,
+  subteamLabel,
 } from './shared.js';
 
 const VIEWS = [
   ['all', 'admin.people.tabAll'],
-  ['users', 'admin.people.tabUsers'],
+  ['students', 'admin.people.tabStudents'],
+  ['mentors', 'admin.people.tabMentors'],
   ['guests', 'admin.people.tabGuests'],
   ['inside', 'admin.people.tabInside'],
   ['pending', 'admin.people.tabPending'],
@@ -20,7 +22,8 @@ const VIEWS = [
 
 const MATCHERS = {
   all: () => true,
-  users: (p) => p.person_type === 'user',
+  students: (p) => p.person_type === 'user' && p.role !== 'mentor',
+  mentors: (p) => p.person_type === 'user' && p.role === 'mentor',
   guests: (p) => p.person_type === 'guest',
   inside: (p) => p.is_inside,
   pending: (p) => p.status === 'pending',
@@ -96,10 +99,13 @@ export default {
       return h('tr', { dataset: { href: String(p.id) }, onclick: () => open(p.id) },
         h('td', {}, h('div', { class: 'person-cell' }, personPortrait(p, 40),
           h('div', {}, h('strong', {}, p.full_name), h('span', { class: 'mono' }, p.member_id ?? '—')))),
-        h('td', {}, typeTag(p.person_type)),
+        h('td', {}, h('div', { class: 'cell-stack' }, roleTag(p),
+          h('span', {}, guest ? '' : subteamLabel(p.subteam) ?? t('team.noSubteam')))),
         h('td', { class: 'hide-md' }, h('div', { class: 'cell-stack' },
           (guest ? p.department : p.job_title) ?? '—',
-          h('span', {}, guest ? (p.host_name ? t('admin.people.visitingHost', { host: p.host_name }) : '') : p.department ?? ''))),
+          guest
+            ? h('span', {}, p.host_name ? t('admin.people.visitingHost', { host: p.host_name }) : '')
+            : p.clearances?.length && h('span', { class: 'clearance-list' }, clearanceList(p.clearances)))),
         h('td', {}, statusTag(p)),
         h('td', {}, presence(p.is_inside)),
         h('td', { class: 'r mono hide-md' }, p.sample_count === 0 ? h('span', { class: 'tone-danger' }, '0') : String(p.sample_count)),
@@ -131,7 +137,7 @@ export default {
       body.replaceChildren(
         h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
           h('thead', {}, h('tr', {},
-            h('th', {}, t('admin.people.colName')), h('th', {}, t('admin.people.colType')),
+            h('th', {}, t('admin.people.colName')), h('th', {}, t('admin.people.colRole')),
             h('th', { class: 'hide-md' }, t('admin.people.colPosition')),
             h('th', {}, t('admin.people.colStatus')), h('th', {}, t('admin.people.colPresence')),
             h('th', { class: 'r hide-md' }, t('admin.people.colPhotos')),

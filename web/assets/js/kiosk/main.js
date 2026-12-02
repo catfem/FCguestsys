@@ -14,14 +14,15 @@ import { Camera } from '../lib/camera.js';
 import { $, $$ } from '../lib/dom.js';
 import { formatLongDay, formatTime, percent } from '../lib/format.js';
 import {
-  applyServerDefault, errorText, initLanguage, languageSwitch, onLanguageChange, t,
+  applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t,
 } from '../lib/i18n.js';
 import { startClock } from '../lib/ui.js';
 import { keepScreenAwake } from '../lib/wakelock.js';
 import { drawSnapshot, FaceOverlay } from './overlay.js';
 import { Scanner } from './scanner.js';
 import {
-  applyType, idleView, registerView, resultView, setFieldError, showFormError, successView, unknownView,
+  applyType, chosenRole, idleView, registerView, renderSite, resultView, setFieldError, showFormError,
+  successView, unknownView,
 } from './views.js';
 
 const TIMING = {
@@ -31,6 +32,7 @@ const TIMING = {
   registerIdle: 120000,
   successIdle: 15000,
   cameraRetry: 5000,
+  statusPoll: 20000,
 };
 const UNKNOWN_CONFIRMATIONS = 2; // consecutive unknown frames before offering registration
 const MODES = ['auto', 'in', 'out'];
@@ -50,13 +52,20 @@ const els = {
   cameraErrorText: $('#camera-error-text'),
   connection: $('#connection'),
   connectionText: $('#connection-text'),
+  location: $('#location'),
+  openNote: $('#open-note'),
 };
 
 const state = {
   config: {
-    app_name: 'FCguestsys',
-    location_name: 'Main entrance',
+    app_name: '8806 Workshop',
+    team_number: '8806',
+    team_name: 'OLPDL',
+    location_name: 'Our Lady of Providence High School · Robotics workshop',
+    location_name_zh: '崇光高中 · 機器人工作室',
     default_language: 'auto',
+    closing_time: '21:00',
+    require_mentor: true,
     registration_samples: 5,
     guest_pass_hours: 24,
     require_user_approval: false,
@@ -67,6 +76,7 @@ const state = {
   unknownStreak: 0,
   timers: [],
   objectUrls: [],
+  site: null, // who is in the workshop: from /api/kiosk/status and every scan
   // Last status messages as [key, vars], re-rendered on language change.
   caption: ['kiosk.caption.starting', {}],
   cameraState: ['kiosk.cameraStarting', {}],
@@ -114,11 +124,12 @@ function countdownToIdle(el, ms) {
 function goIdle() {
   state.unknownStreak = 0;
   overlay.clear();
-  enter('idle', idleView());
+  enter('idle', idleView(state.config, state.site));
   if (camera.active) setCaption('kiosk.caption.looking');
 }
 
 function goResult(result, frame) {
+  if (result.site) state.site = result.site;
   const refused = !result.access.granted;
   const duration = refused ? TIMING.resultRefused : TIMING.resultGranted;
   const view = resultView(result, { duration });
@@ -217,6 +228,7 @@ async function submitRegistration(form) {
   const fields = Object.fromEntries(new FormData(form)); // disabled (hidden) fields are excluded
   fields.full_name = (fields.full_name ?? '').trim();
   fields.person_type = form.dataset.type;
+  fields.role = chosenRole(form);
   setFieldError(form, 'full_name', !fields.full_name);
   if (!fields.full_name) {
     form.elements.full_name.focus();
@@ -364,11 +376,36 @@ function setupMode() {
   else select(MODES.includes(saved) ? saved : 'auto', false);
 }
 
+/* ========================================================== workshop status */
+
+async function pollStatus() {
+  try {
+    state.site = await api.get('/api/kiosk/status', null, { timeout: 8000 });
+    if (state.phase === 'idle') renderSite(els.panel, state.site);
+  } catch { /* the scan loop reports connection problems */ }
+}
+
+function renderLocation() {
+  const { location_name: en, location_name_zh: zh } = state.config;
+  els.location.textContent = getLanguage() === 'zh-Hant' && zh ? zh : en;
+}
+
+/** "Open until 21:00", or "Closed at 21:00" once closing time has passed (local time). */
+function renderOpenNote(now = new Date()) {
+  const closing = state.config.closing_time;
+  const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const closed = current >= closing;
+  els.openNote.textContent = t(closed ? 'kiosk.closedAt' : 'kiosk.openUntil', { time: closing });
+  els.openNote.toggleAttribute('data-closed', closed);
+}
+
 /* ================================================================ language */
 
 function onLanguage() {
   // Static text (data-i18n) is already re-translated; refresh everything built from keys.
-  document.title = t('kiosk.pageTitle', { location: state.config.location_name });
+  renderLocation();
+  renderOpenNote();
+  document.title = t('kiosk.pageTitle', { location: els.location.textContent });
   const [captionKey, captionVars] = state.caption;
   els.caption.textContent = t(captionKey, captionVars);
   els.cameraState.textContent = t(state.cameraState[0]);
@@ -389,7 +426,9 @@ async function loadConfig(attempt = 0) {
   try {
     state.config = { ...state.config, ...(await api.get('/api/kiosk/config')) };
     $$('[data-config]').forEach((el) => { el.textContent = state.config[el.dataset.config] ?? el.textContent; });
-    document.title = t('kiosk.pageTitle', { location: state.config.location_name });
+    renderLocation();
+    renderOpenNote();
+    document.title = t('kiosk.pageTitle', { location: els.location.textContent });
     applyServerDefault(state.config.default_language);
   } catch {
     // Keep the defaults and try again; the scanner works without config.
@@ -426,7 +465,9 @@ function init() {
   startClock((now) => {
     clock.textContent = formatTime(now);
     date.textContent = formatLongDay(now);
+    renderOpenNote(now);
   });
+  renderLocation();
   setupMode();
   bindPanelActions();
   $('#camera-retry').addEventListener('click', startCamera);
@@ -438,6 +479,8 @@ function init() {
   goIdle();
   scanner.start();
   startCamera();
+  pollStatus();
+  setInterval(() => { if (!document.hidden) pollStatus(); }, TIMING.statusPoll);
 }
 
 init();

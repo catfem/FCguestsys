@@ -5,7 +5,7 @@ import { formatStamp, percent } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
-  debounce, downloadText, emptyLine, eventKind, eventReason, filterTabs, marker, toCsv, typeTag,
+  debounce, downloadText, emptyLine, eventKind, eventReason, filterTabs, marker, sourceTag, toCsv, typeTag,
 } from './shared.js';
 
 const PAGE_SIZE = 25;
@@ -49,7 +49,7 @@ export default {
         h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, e.person_name),
           h('span', {}, e.person_id ? t('admin.log.profileId', { id: e.person_id }) : t('admin.log.profileDeleted')))),
         h('td', { class: 'hide-md' }, typeTag(e.person_type)),
-        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label),
+        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label, sourceTag(e) && ' ', sourceTag(e)),
         h('td', { class: 'hide-md muted' }, eventReason(e) ?? '—'),
         h('td', { class: 'r mono hide-md' }, percent(e.similarity)));
     };

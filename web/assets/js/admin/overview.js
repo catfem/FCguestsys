@@ -3,9 +3,9 @@ import { api, isAbort } from '../lib/api.js';
 import { h } from '../lib/dom.js';
 import { formatStamp, formatTime, timeAgo } from '../lib/format.js';
 import { errorText, t, tNodes } from '../lib/i18n.js';
-import { toast } from '../lib/ui.js';
+import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
-  emptyLine, eventKind, eventReason, marker, personPortrait, sectionHead, typeTag,
+  emptyLine, eventKind, eventReason, marker, personPortrait, roleTag, sectionHead, subteamLabel,
 } from './shared.js';
 
 const REFRESH_MS = 15000;
@@ -13,21 +13,24 @@ const REFRESH_MS = 15000;
 function figure(label, value, note) {
   return h('div', { class: 'figure' },
     h('p', { class: 'eyebrow' }, label),
-    h('p', { class: 'figure-value' }, String(value)),
+    h('p', { class: 'figure-value' }, value instanceof Node ? value : String(value)),
     h('p', { class: 'figure-note' }, note));
 }
 
 function figures(stats) {
+  const { site } = stats;
+  const hours = Math.round(stats.team_hours_week / 3600);
   return h('section', { class: 'figures', 'aria-label': t('admin.overview.figures') },
-    figure(t('admin.overview.inBuilding'), stats.inside, t('admin.overview.onFile', { count: stats.users + stats.guests })),
-    figure(t('admin.overview.users'), stats.users, stats.pending
+    figure(t('admin.overview.inWorkshop'), stats.inside, site.mentor_needed
+      ? h('span', { class: 'tone-danger' }, t('kiosk.site.noMentor'))
+      : t('team.counts', { students: site.students_inside, mentors: site.mentors_inside, guests: site.guests_inside })),
+    figure(t('admin.overview.members'), stats.users, stats.pending
       ? h('span', { class: 'tone-danger' }, t('admin.overview.awaiting', { count: stats.pending }))
-      : t('admin.overview.allApproved')),
+      : t('admin.overview.membersNote', { students: stats.students, mentors: stats.mentors })),
     figure(t('admin.overview.guests'), stats.guests, stats.expired_guests
       ? h('span', { class: 'tone-danger' }, t('admin.overview.passesExpired', { count: stats.expired_guests }))
       : t('admin.overview.allValid')),
-    figure(t('admin.overview.scans24h'), stats.events_24h,
-      t('admin.overview.admittedRefused', { granted: stats.granted_24h, denied: stats.denied_24h })));
+    figure(t('admin.overview.teamHours'), h('span', {}, String(hours), h('small', {}, 'h')), t('admin.overview.teamHoursNote')));
 }
 
 function pendingSection(pending, onApprove) {
@@ -44,9 +47,12 @@ function pendingSection(pending, onApprove) {
         h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: (e) => onApprove(p, e.currentTarget) }, t('admin.overview.approve')))))));
 }
 
-function insideSection(inside) {
+function insideSection(inside, onSignOutAll) {
   return h('section', {},
-    sectionHead(t('admin.overview.insideNow'), h('span', { class: 'eyebrow' }, t('admin.overview.peopleCount', { count: inside.length }))),
+    sectionHead(t('admin.overview.insideNow'),
+      inside.length
+        ? h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => onSignOutAll(e.currentTarget) }, t('admin.overview.signOutAll'))
+        : h('span', { class: 'eyebrow' }, t('admin.overview.peopleCount', { count: 0 }))),
     inside.length
       ? h('ul', { class: 'roster' }, inside.map((p) => h('li', {},
         personPortrait(p, 36),
@@ -54,9 +60,11 @@ function insideSection(inside) {
           h('strong', {}, p.full_name),
           h('span', {}, [
             p.member_id,
-            p.person_type === 'guest' ? p.host_name && t('admin.overview.visitingHost', { host: p.host_name }) : p.job_title,
+            p.person_type === 'guest'
+              ? p.host_name && t('admin.overview.visitingHost', { host: p.host_name })
+              : subteamLabel(p.subteam) ?? p.job_title,
           ].filter(Boolean).join(' · '))),
-        h('div', { class: 'when' }, typeTag(p.person_type), h('div', {}, t('admin.overview.since', { time: formatTime(p.last_seen_at) }))))))
+        h('div', { class: 'when' }, roleTag(p), h('div', {}, t('admin.overview.since', { time: formatTime(p.last_seen_at) }))))))
       : emptyLine(t('admin.overview.nobodyInside')));
 }
 
@@ -109,7 +117,30 @@ export default {
         }
       };
 
+      const signOutAll = async (button) => {
+        const ok = await confirmDialog({
+          title: t('admin.overview.signOutTitle'),
+          message: t('admin.overview.signOutText'),
+          confirmText: t('admin.overview.signOutAll'),
+          danger: true,
+        });
+        if (!ok) return;
+        await withBusy(button, async () => {
+          try {
+            const result = await api.post('/api/admin/maintenance/sign-out-everyone');
+            toast(t('admin.overview.signedOut', { count: result.count ?? 0 }), 'success');
+            await load();
+          } catch (err) {
+            toast(errorText(err), 'error');
+          }
+        });
+      };
+
       view.replaceChildren(...[
+        stats.site.mentor_needed && h('div', { class: 'notice', role: 'alert' },
+          h('span', { class: 'sq' }),
+          h('p', {}, h('strong', {}, t('admin.overview.noMentor')), ' ',
+            t('admin.overview.noMentorText', { count: stats.site.students_inside }))),
         system.default_admin_password && h('div', { class: 'notice', role: 'alert' },
           h('span', { class: 'sq' }),
           h('p', {}, h('strong', {}, t('admin.overview.defaultPassword')), ' ',
@@ -120,7 +151,7 @@ export default {
           h('a', { class: 'btn btn-sm btn-danger', href: '#/system' }, t('admin.overview.seeSettings'))),
         figures(stats),
         h('div', { class: 'columns' },
-          h('div', { class: 'stack' }, pendingSection(pending, approve), insideSection(inside)),
+          h('div', { class: 'stack' }, pendingSection(pending, approve), insideSection(inside, signOutAll)),
           latestSection(events.items)),
       ].filter(Boolean));
     };

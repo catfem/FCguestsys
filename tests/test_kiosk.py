@@ -6,7 +6,9 @@ from tests.conftest import BLACK, BLUE, GREEN, RED, register, scan
 
 def test_config(client):
     body = client.get("/api/kiosk/config").json()
-    assert body["location_name"] == "Main entrance"
+    assert body["team_number"] == "8806"
+    assert body["location_name_zh"] == "崇光高中 · 機器人工作室"
+    assert body["closing_time"] == "21:00"
     assert body["registration_samples"] >= 1
     assert body["guest_pass_hours"] == 24
 

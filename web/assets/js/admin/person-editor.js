@@ -13,6 +13,12 @@ import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { sampleUrl, statusTag, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
+const ROLES = {
+  user: ['student', 'mentor'],
+  guest: ['visiting_team', 'sponsor', 'parent', 'alumni', 'visitor'],
+};
+const SUBTEAMS = ['marketing', 'engineering', 'programming'];
+const CLEARANCES = ['laser_cutter', 'cnc', 'large_machines'];
 
 function field(name, label, { value = '', required = false, hint, wide = false, max = 120, mono = false, placeholder, textarea = false, type = 'text' } = {}) {
   const control = textarea
@@ -52,6 +58,22 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
     [['active', 'statusActive'], ['pending', 'statusPending'], ['disabled', 'statusDisabled']]
       .map(([v, key]) => h('option', { value: v, selected: (person?.status ?? 'active') === v }, t(`admin.editor.${key}`))));
 
+  const roleSelect = h('select', { class: 'select', name: 'role' });
+  const fillRoles = (type, wanted) => {
+    const roles = ROLES[type];
+    const selected = roles.includes(wanted) ? wanted : roles[type === 'guest' ? roles.length - 1 : 0];
+    roleSelect.replaceChildren(...roles.map((role) => h('option', { value: role, selected: role === selected }, t(`team.roles.${role}`))));
+  };
+
+  const subteamSelect = h('select', { class: 'select', name: 'subteam' },
+    h('option', { value: '' }, t('team.noSubteam')),
+    SUBTEAMS.map((key) => h('option', { value: key, selected: person?.subteam === key }, t(`team.subteams.${key}`))));
+
+  const clearanceChecks = h('div', { class: 'checks' },
+    CLEARANCES.map((key) => h('label', { class: 'check' },
+      h('input', { type: 'checkbox', name: 'clearances', value: key, checked: (person?.clearances ?? []).includes(key) }),
+      t(`team.clearances.${key}`))));
+
   const validUntil = h('input', { class: 'input mono', type: 'datetime-local', name: 'valid_until', value: toLocalInputValue(person?.valid_until) });
   const setPass = (date) => { validUntil.value = toLocalInputValue(date); validUntil.dispatchEvent(new Event('input', { bubbles: true })); };
   const endOfToday = () => { const d = new Date(); d.setHours(18, 0, 0, 0); return d; };
@@ -78,9 +100,14 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
           field('full_name', t('admin.editor.fullName'), { value: person?.full_name, required: true, wide: true, placeholder: t('admin.editor.phName') }),
           field('member_id', t('admin.editor.idNumber'), { value: person?.member_id, mono: true, max: 40, placeholder: 'EMP-2041', hint: isNew ? t('admin.editor.idHint') : null }),
           h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('admin.editor.status')), statusSelect),
+          h('label', { class: 'field', dataset: { field: 'role' } }, h('span', { class: 'field-label' }, t('admin.editor.role')), roleSelect),
+          h('label', { class: 'field', dataset: { field: 'subteam' } }, h('span', { class: 'field-label' }, t('admin.editor.subteam')), subteamSelect),
           field('job_title', t('admin.editor.jobTitle'), { value: person?.job_title, placeholder: t('admin.editor.phJobTitle') }),
           field('department', t('admin.editor.department'), { value: person?.department }),
           field('description', t('admin.editor.note'), { value: person?.description, wide: true, textarea: true }))),
+      h('div', { class: 'member-only' }, section('01b', t('admin.editor.clearances'),
+        h('p', { class: 'small muted' }, t('admin.editor.clearancesHelp')),
+        clearanceChecks)),
       h('div', { class: 'guest-only' }, section('01b', t('admin.editor.guestPass'),
         h('div', { class: 'grid-2' },
           field('host_name', t('admin.editor.visiting'), { value: person?.host_name, placeholder: t('admin.editor.phHost') }),
@@ -121,6 +148,9 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
     form.dataset.type = type;
     $$('button', typeTabs).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
     $('.guest-only', form).hidden = !guest;
+    $('.member-only', form).hidden = guest;
+    $('[data-field="subteam"]', form).hidden = guest;
+    fillRoles(type, roleSelect.value || person?.role);
     $('[data-field="department"] .field-label', form).textContent = t(guest ? 'admin.editor.company' : 'admin.editor.department');
     $('[data-field="department"] input', form).placeholder = t(guest ? 'admin.editor.phCompany' : 'admin.editor.phDepartment');
     $('[data-field="job_title"]', form).hidden = guest;
@@ -236,8 +266,10 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
   function readForm() {
     const data = Object.fromEntries(new FormData(form));
     const type = form.dataset.type;
-    const values = { person_type: type, status: data.status };
+    const values = { person_type: type, status: data.status, role: data.role };
     for (const key of TEXT_FIELDS) values[key] = (data[key] ?? '').trim() || null;
+    values.subteam = type === 'user' ? data.subteam || null : null;
+    values.clearances = type === 'user' ? new FormData(form).getAll('clearances').sort() : [];
     values.valid_until = type === 'guest' ? fromLocalInputValue(data.valid_until) : null;
     if (type !== 'guest') { values.host_name = null; values.visit_purpose = null; }
     else values.job_title = null;
@@ -251,7 +283,8 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
 
   function changedFields(values) {
     const before = JSON.parse(initial);
-    return Object.fromEntries(Object.entries(values).filter(([key, value]) => before[key] !== value));
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null); // arrays compare by value
+    return Object.fromEntries(Object.entries(values).filter(([key, value]) => !same(before[key], value)));
   }
 
   async function save(event) {

@@ -91,11 +91,12 @@ export async function request(method, url, { json, form, query, signal, timeout 
   }
 }
 
-/** Multipart form from plain fields (empty values skipped) plus image blobs. */
+/** Multipart form from plain fields (empty values skipped; arrays repeat the field) plus images. */
 export function buildForm(fields = {}, images = [], imageField = 'images') {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined && value !== null && value !== '') form.append(key, value);
+    if (Array.isArray(value)) value.forEach((item) => form.append(key, item));
+    else if (value !== undefined && value !== null && value !== '') form.append(key, value);
   }
   images.forEach((blob, i) => form.append(imageField, blob, `face-${String(i + 1).padStart(2, '0')}.jpg`));
   return form;

@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FAF9F6">
-  <title>Sign in · FCguestsys</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#121316">
+  <title>Sign in · 8806 Workshop</title>
+  <link rel="icon" href="/assets/img/brand/favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/img/brand/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/css/base.css">
   <link rel="stylesheet" href="/assets/css/kiosk.css">
   <script type="module" src="/assets/js/kiosk/main.js"></script>
@@ -17,8 +18,14 @@
        catalogs in assets/js/i18n/ (en.js, zh-Hant.js) when the page loads. -->
   <header class="masthead">
     <div class="masthead-id">
-      <span class="wordmark" data-config="app_name">FCguestsys</span>
-      <span class="eyebrow" data-config="location_name">Main entrance</span>
+      <img class="crest" src="/assets/img/brand/crest-160.webp" width="48" height="48" alt="OLPDL scorpion crest">
+      <div>
+        <span class="wordmark">
+          <span class="wordmark-number" data-config="team_number">8806</span>
+          <span class="wordmark-name"><span data-config="team_name">OLPDL</span> · <span data-i18n="kiosk.workshop">Workshop</span></span>
+        </span>
+        <span class="eyebrow" id="location">Our Lady of Providence High School · Robotics workshop</span>
+      </div>
     </div>
 
     <div class="tabs" id="mode" role="group" aria-label="What this kiosk records" data-i18n-aria-label="kiosk.modeGroup">
@@ -30,6 +37,7 @@
     <div class="masthead-time">
       <time class="clock" id="clock">--:--</time>
       <span class="eyebrow" id="date"></span>
+      <span class="eyebrow open-note" id="open-note"></span>
     </div>
     <div class="masthead-tools">
       <span id="lang-slot"></span>
@@ -64,7 +72,7 @@
         <div class="stage-overlay camera-error" id="camera-error" hidden>
           <p class="eyebrow" data-i18n="kiosk.cameraUnavailableTitle">Camera unavailable</p>
           <p class="camera-error-text" id="camera-error-text"></p>
-          <button class="btn btn-sm camera-retry" id="camera-retry" type="button" data-i18n="kiosk.cameraRetry">Try the camera again</button>
+          <button class="btn btn-sm" id="camera-retry" type="button" data-i18n="kiosk.cameraRetry">Try the camera again</button>
         </div>
       </div>
 
@@ -86,18 +94,31 @@
 
   <template id="view-idle">
     <article class="view view-idle">
-      <p class="eyebrow" data-i18n="kiosk.idle.kicker">Sign in · Sign out</p>
+      <p class="eyebrow" data-field="kicker"></p>
       <h1 class="display headline" data-i18n="kiosk.idle.headline">Look at the camera to sign in or out.</h1>
+
+      <div class="site" data-slot="site" aria-live="polite">
+        <p class="eyebrow" data-field="site-label"></p>
+        <p class="site-counts" data-field="site-counts"></p>
+        <p class="site-warning" data-field="site-warning"></p>
+      </div>
+
       <ol class="steps">
-        <li><span class="mono step-no">01</span><p><strong data-i18n="kiosk.idle.step1Title">Stand about an arm's length away.</strong> <span data-i18n="kiosk.idle.step1Text">Roughly 60 cm from the screen.</span></p></li>
-        <li><span class="mono step-no">02</span><p><strong data-i18n="kiosk.idle.step2Title">Show your whole face.</strong> <span data-i18n="kiosk.idle.step2Text">Take off sunglasses, caps and masks.</span></p></li>
-        <li><span class="mono step-no">03</span><p><strong data-i18n="kiosk.idle.step3Title">Wait for your name.</strong> <span data-i18n="kiosk.idle.step3Text">It usually appears within a second.</span></p></li>
+        <li><span class="balloon">1</span><p><strong data-i18n="kiosk.idle.step1Title">Stand about an arm's length away.</strong> <span data-i18n="kiosk.idle.step1Text">Roughly 60 cm from the screen.</span></p></li>
+        <li><span class="balloon">2</span><p><strong data-i18n="kiosk.idle.step2Title">Show your whole face.</strong> <span data-i18n="kiosk.idle.step2Text">Take off sunglasses, caps and masks.</span></p></li>
+        <li><span class="balloon">3</span><p><strong data-i18n="kiosk.idle.step3Title">Wait for your name.</strong> <span data-i18n="kiosk.idle.step3Text">It usually appears within a second.</span></p></li>
       </ol>
+
+      <div class="motto">
+        <p class="eyebrow" data-field="motto-label"></p>
+        <p class="motto-text" data-i18n="team.motto">“Dream big, and never give up.”</p>
+      </div>
+
       <div class="view-foot">
         <p class="eyebrow" data-i18n="kiosk.idle.firstTime">First time here?</p>
         <div class="foot-actions">
           <button class="link-action" type="button" data-action="register-guest" data-i18n="kiosk.idle.registerGuest">Register as a guest</button>
-          <button class="link-action" type="button" data-action="register-user" data-i18n="kiosk.idle.createUser">Create a user profile</button>
+          <button class="link-action" type="button" data-action="register-user" data-i18n="kiosk.idle.createUser">Join the team roster</button>
         </div>
       </div>
     </article>
@@ -108,8 +129,9 @@
       <p class="eyebrow kicker"><span class="sq" data-slot="kicker-mark"></span> <span data-field="kicker"></span></p>
       <div class="result-head">
         <div>
-          <p class="display salutation"><em data-field="greeting"></em></p>
+          <p class="display salutation" data-field="greeting"></p>
           <h1 class="display person-name" data-field="name"></h1>
+          <div class="chips" data-slot="chips"></div>
         </div>
         <figure class="snapshot" data-slot="snapshot">
           <canvas width="180" height="225" aria-label="Your face as captured just now" data-i18n-aria-label="kiosk.result.snapshotLabel"></canvas>
@@ -120,11 +142,18 @@
       <dl class="facts">
         <div data-row><dt data-i18n="kiosk.result.id">ID</dt><dd class="mono" data-field="member-id"></dd></div>
         <div data-row><dt data-i18n="kiosk.result.position">Position</dt><dd data-field="position"></dd></div>
-        <div data-row><dt data-field="department-label">Department</dt><dd data-field="department"></dd></div>
+        <div data-row><dt data-i18n="kiosk.clearedFor">Cleared for</dt><dd data-field="cleared"></dd></div>
+        <div data-row><dt data-field="department-label">Company</dt><dd data-field="department"></dd></div>
         <div data-row><dt data-i18n="kiosk.result.visiting">Visiting</dt><dd data-field="host"></dd></div>
         <div data-row><dt data-i18n="kiosk.result.validUntil">Pass valid until</dt><dd data-field="valid-until"></dd></div>
         <div data-row><dt data-i18n="kiosk.result.note">Note</dt><dd data-field="note"></dd></div>
       </dl>
+
+      <div class="hours" data-slot="hours" hidden>
+        <div><span class="eyebrow" data-i18n="kiosk.hoursToday">Today</span><span class="hours-value" data-field="hours-today"></span></div>
+        <div><span class="eyebrow" data-i18n="kiosk.hoursWeek">This week</span><span class="hours-value" data-field="hours-week"></span></div>
+        <div><span class="eyebrow" data-i18n="kiosk.hoursSeason">Season</span><span class="hours-value" data-field="hours-season"></span></div>
+      </div>
 
       <div class="verdict" data-slot="verdict">
         <span class="verdict-mark" aria-hidden="true"></span>
@@ -150,21 +179,21 @@
 
       <ul class="options">
         <li>
-          <button class="option" type="button" data-action="register-guest">
-            <span class="mono option-key">A</span>
+          <button class="option" type="button" data-action="register-user">
+            <span class="balloon">A</span>
             <span class="option-body">
-              <strong data-i18n="kiosk.unknown.guestTitle">I'm visiting today</strong>
-              <span data-field="guest-option"></span>
+              <strong data-i18n="kiosk.unknown.userTitle">I'm on the team</strong>
+              <span data-field="user-option"></span>
             </span>
             <span class="option-arrow" aria-hidden="true">→</span>
           </button>
         </li>
         <li>
-          <button class="option" type="button" data-action="register-user">
-            <span class="mono option-key">B</span>
+          <button class="option" type="button" data-action="register-guest">
+            <span class="balloon">B</span>
             <span class="option-body">
-              <strong data-i18n="kiosk.unknown.userTitle">I work here</strong>
-              <span data-field="user-option"></span>
+              <strong data-i18n="kiosk.unknown.guestTitle">I'm visiting today</strong>
+              <span data-field="guest-option"></span>
             </span>
             <span class="option-arrow" aria-hidden="true">→</span>
           </button>
@@ -183,8 +212,8 @@
       <div class="register-top">
         <button class="link-back" type="button" data-action="cancel"><i data-icon="arrowLeft"></i> <span data-i18n="kiosk.register.back">Back</span></button>
         <div class="tabs type-tabs" role="group" aria-label="Registration type" data-i18n-aria-label="kiosk.register.typeGroup">
+          <button type="button" data-type="user" data-i18n="team.member">Team member</button>
           <button type="button" data-type="guest" data-i18n="common.guest">Guest</button>
-          <button type="button" data-type="user" data-i18n="common.user">User</button>
         </div>
       </div>
 
@@ -192,7 +221,7 @@
       <p class="muted" data-field="subtitle"></p>
 
       <fieldset class="step">
-        <legend><span class="mono step-no">01</span> <span data-i18n="kiosk.register.step1">About you</span></legend>
+        <legend><span class="balloon">1</span> <span data-i18n="kiosk.register.step1">About you</span></legend>
         <div class="grid-2">
           <label class="field span-2">
             <span class="field-label req" data-i18n="kiosk.register.fullName">Full name</span>
@@ -200,8 +229,50 @@
             <span class="field-hint" data-error-for="full_name" data-i18n="kiosk.register.nameError" hidden>Enter your name as it should appear on the greeting.</span>
           </label>
 
+          <!-- Team members -->
+          <div class="field span-2" data-for="user">
+            <span class="field-label" data-i18n="kiosk.register.role">I am a</span>
+            <div class="choice-row" data-choice="role">
+              <button type="button" data-value="student" data-i18n="team.roles.student">Student</button>
+              <button type="button" data-value="mentor" data-i18n="team.roles.mentor">Mentor</button>
+            </div>
+          </div>
+          <label class="field" data-for="user">
+            <span class="field-label" data-i18n="kiosk.register.subteam">Subteam</span>
+            <select class="select input-line" name="subteam">
+              <option value="" data-i18n="team.noSubteam">No subteam yet</option>
+              <option value="marketing" data-i18n="team.subteams.marketing">Marketing</option>
+              <option value="engineering" data-i18n="team.subteams.engineering">Engineering</option>
+              <option value="programming" data-i18n="team.subteams.programming">Programming &amp; electrical</option>
+            </select>
+          </label>
+          <label class="field" data-for="user">
+            <span class="field-label"><span data-i18n="kiosk.register.idNumber">ID number</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <input class="input input-line mono" name="member_id" maxlength="40" placeholder="8806-S14">
+            <span class="field-hint" data-field="id-hint"></span>
+          </label>
+          <label class="field" data-for="user">
+            <span class="field-label" data-field="class-label">Class</span>
+            <input class="input input-line" name="department" maxlength="120">
+          </label>
+          <label class="field" data-for="user">
+            <span class="field-label"><span data-i18n="kiosk.register.jobTitle">Team position</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <input class="input input-line" name="job_title" maxlength="120" data-i18n-placeholder="kiosk.register.phJobTitle">
+          </label>
+
+          <!-- Guests -->
+          <div class="field span-2" data-for="guest">
+            <span class="field-label" data-i18n="kiosk.register.guestType">I am a</span>
+            <div class="choice-row" data-choice="role">
+              <button type="button" data-value="visiting_team" data-i18n="team.roles.visiting_team">Visiting team</button>
+              <button type="button" data-value="sponsor" data-i18n="team.roles.sponsor">Sponsor</button>
+              <button type="button" data-value="parent" data-i18n="team.roles.parent">Parent</button>
+              <button type="button" data-value="alumni" data-i18n="team.roles.alumni">Alumni</button>
+              <button type="button" data-value="visitor" data-i18n="team.roles.visitor">Other visitor</button>
+            </div>
+          </div>
           <label class="field" data-for="guest">
-            <span class="field-label"><span data-i18n="kiosk.register.company">Company</span> <span class="opt" data-i18n="common.optional">optional</span></span>
+            <span class="field-label"><span data-i18n="kiosk.register.org">Team or organisation</span> <span class="opt" data-i18n="common.optional">optional</span></span>
             <input class="input input-line" name="department" maxlength="120" autocomplete="organization" data-i18n-placeholder="kiosk.register.phCompany">
           </label>
           <label class="field" data-for="guest">
@@ -212,29 +283,11 @@
             <span class="field-label"><span data-i18n="kiosk.register.purpose">Reason for the visit</span> <span class="opt" data-i18n="common.optional">optional</span></span>
             <input class="input input-line" name="visit_purpose" maxlength="255" data-i18n-placeholder="kiosk.register.phPurpose">
           </label>
-
-          <label class="field" data-for="user">
-            <span class="field-label"><span data-i18n="kiosk.register.idNumber">ID number</span> <span class="opt" data-i18n="common.optional">optional</span></span>
-            <input class="input input-line mono" name="member_id" maxlength="40" placeholder="EMP-2041">
-            <span class="field-hint" data-field="id-hint"></span>
-          </label>
-          <label class="field" data-for="user">
-            <span class="field-label" data-i18n="kiosk.register.jobTitle">Job position</span>
-            <input class="input input-line" name="job_title" maxlength="120" autocomplete="organization-title" data-i18n-placeholder="kiosk.register.phJobTitle">
-          </label>
-          <label class="field" data-for="user">
-            <span class="field-label" data-i18n="kiosk.register.department">Department</span>
-            <input class="input input-line" name="department" maxlength="120" data-i18n-placeholder="kiosk.register.phDepartment">
-          </label>
-          <label class="field span-2" data-for="user">
-            <span class="field-label"><span data-i18n="kiosk.register.note">Note shown when you sign in</span> <span class="opt" data-i18n="common.optional">optional</span></span>
-            <input class="input input-line" name="description" maxlength="1000" data-i18n-placeholder="kiosk.register.phNote">
-          </label>
         </div>
       </fieldset>
 
       <fieldset class="step">
-        <legend><span class="mono step-no">02</span> <span data-i18n="kiosk.register.step2">Photos</span></legend>
+        <legend><span class="balloon">2</span> <span data-i18n="kiosk.register.step2">Photos</span></legend>
         <p class="muted" data-field="photo-note"></p>
       </fieldset>
 
@@ -256,7 +309,7 @@
       <div class="pass">
         <div class="pass-head">
           <span class="eyebrow" data-field="pass-kind"></span>
-          <span class="eyebrow" data-field="pass-site"></span>
+          <img class="crest" src="/assets/img/brand/crest-160.webp" width="28" height="28" alt="">
         </div>
         <div class="pass-body">
           <figure class="pass-photo" data-slot="photo"></figure>
@@ -267,9 +320,10 @@
         </div>
         <hr class="perforation" aria-hidden="true">
         <dl class="pass-facts">
+          <div data-row><dt data-i18n="kiosk.success.role">Role</dt><dd data-field="role"></dd></div>
+          <div data-row><dt data-i18n="kiosk.success.subteam">Subteam</dt><dd data-field="subteam"></dd></div>
           <div data-row><dt data-i18n="kiosk.success.validUntil">Valid until</dt><dd data-field="valid-until"></dd></div>
           <div data-row><dt data-i18n="kiosk.success.visiting">Visiting</dt><dd data-field="host"></dd></div>
-          <div data-row><dt data-i18n="kiosk.success.position">Position</dt><dd data-field="position"></dd></div>
           <div data-row><dt data-i18n="kiosk.success.status">Status</dt><dd data-field="status"></dd></div>
           <div data-row><dt data-i18n="kiosk.success.photosSaved">Photos saved</dt><dd class="mono" data-field="samples"></dd></div>
         </dl>

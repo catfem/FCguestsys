@@ -5,6 +5,22 @@ import { icon, portrait } from '../lib/ui.js';
 
 export const typeTag = (type) => h('span', { class: type === 'guest' ? 'tag tag-quiet' : 'tag' }, t(`admin.type.${type}`));
 
+/** Student / Mentor for members, the visit type for guests. Mentors are filled in 8806 blue. */
+export function roleTag(person) {
+  const role = person.role ?? (person.person_type === 'guest' ? 'visitor' : 'student');
+  const cls = role === 'mentor' ? 'tag tag-fill' : person.person_type === 'guest' ? 'tag tag-quiet' : 'tag';
+  return h('span', { class: cls }, t(`team.roles.${role}`));
+}
+
+export const subteamLabel = (subteam) => (subteam ? t(`team.subteams.${subteam}`) : null);
+export const clearanceList = (keys = []) => keys.map((key) => t(`team.clearances.${key}`)).join(' · ');
+
+/** "Auto" / "Admin" for entries the kiosk did not record itself. */
+export function sourceTag(event) {
+  if (event.source !== 'auto' && event.source !== 'admin') return null;
+  return h('span', { class: 'tag tag-quiet' }, t(`admin.source.${event.source}`));
+}
+
 export const isExpired = (person) =>
   person.person_type === 'guest' && Boolean(person.valid_until) && new Date(person.valid_until) < new Date();
 
@@ -36,7 +52,7 @@ export function eventKind(event) {
  * before reason codes existed fall back to the stored text.
  */
 export function eventReason(event) {
-  if (event.granted) return null;
+  if (event.granted && !event.reason_code) return null;
   if (getLanguage() !== 'en' && event.reason_code) return t(`reason.${event.reason_code}`);
   return event.reason;
 }

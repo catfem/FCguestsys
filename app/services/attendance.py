@@ -1,0 +1,227 @@
+"""Workshop attendance: hours from entry/exit events, and signing out late leavers.
+
+Times in the database are naive UTC. "Today", "this week" (from Monday) and "this season"
+are measured in the workshop's local time zone (FC_TIMEZONE).
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.models import AccessEvent, Direction, Person, PersonType, utcnow
+from app.schemas import HoursReport, HoursSummary, MemberHours
+
+# People still signed in this long after closing time are signed out automatically, with the
+# exit recorded at closing time. The margin lets someone leaving at 21:05 sign out themselves.
+AUTO_SIGN_OUT_GRACE = timedelta(minutes=15)
+
+
+@dataclass(frozen=True)
+class Visit:
+    start: datetime  # naive UTC
+    end: datetime  # naive UTC
+
+    def overlap(self, start: datetime, end: datetime) -> float:
+        """Seconds of this visit that fall between start and end."""
+        return max(0.0, (min(self.end, end) - max(self.start, start)).total_seconds())
+
+
+def visits_from_events(events: Iterable[AccessEvent], open_until: datetime | None) -> list[Visit]:
+    """Pair entries with exits. A final entry without an exit lasts until `open_until`
+    (pass ``None`` when the person is not inside, so a stray entry adds nothing).
+
+    A second entry while already inside is ignored (someone scanned twice); an exit without an
+    entry is ignored too (the entry happened before the events we were given).
+    """
+    visits: list[Visit] = []
+    started: datetime | None = None
+    for event in sorted(events, key=lambda e: (e.created_at, e.id or 0)):
+        if not event.granted:
+            continue
+        if event.direction == Direction.IN and started is None:
+            started = event.created_at
+        elif event.direction == Direction.OUT and started is not None:
+            visits.append(Visit(started, event.created_at))
+            started = None
+    if started is not None and open_until is not None and open_until > started:
+        visits.append(Visit(started, open_until))
+    return visits
+
+
+class Attendance:
+    def __init__(self, db: Session, settings: Settings) -> None:
+        self.db = db
+        self.settings = settings
+
+    # ------------------------------------------------------------- windows
+    def _local(self, moment: datetime) -> datetime:
+        return moment.replace(tzinfo=UTC).astimezone(self.settings.tz)
+
+    def _to_utc(self, local_day: date, at: time = time(0)) -> datetime:
+        aware = datetime.combine(local_day, at, tzinfo=self.settings.tz)
+        return aware.astimezone(UTC).replace(tzinfo=None)
+
+    def windows(self, now: datetime) -> dict[str, tuple[datetime, datetime]]:
+        today = self._local(now).date()
+        week_start = today - timedelta(days=today.weekday())
+        season_start = self.settings.season_start_date(today)
+        return {
+            "today": (self._to_utc(today), now),
+            "week": (self._to_utc(week_start), now),
+            "season": (self._to_utc(season_start), now),
+        }
+
+    # ------------------------------------------------------------- queries
+    def _events_since(self, since: datetime, person_ids: list[int] | None = None):
+        # Start a day early so a visit that began before the window still pairs up.
+        stmt = select(AccessEvent).where(
+            AccessEvent.created_at >= since - timedelta(days=1),
+            AccessEvent.person_id.is_not(None),
+            AccessEvent.granted.is_(True),
+        )
+        if person_ids is not None:
+            stmt = stmt.where(AccessEvent.person_id.in_(person_ids))
+        grouped: dict[int, list[AccessEvent]] = defaultdict(list)
+        for event in self.db.scalars(stmt):
+            grouped[event.person_id].append(event)
+        return grouped
+
+    def _totals(self, visits: list[Visit], windows) -> dict[str, int]:
+        return {
+            name: round(sum(v.overlap(a, b) for v in visits)) for name, (a, b) in windows.items()
+        }
+
+    def summary(self, person: Person, now: datetime | None = None) -> HoursSummary:
+        now = now or utcnow()
+        windows = self.windows(now)
+        events = self._events_since(windows["season"][0], [person.id]).get(person.id, [])
+        visits = visits_from_events(events, open_until=now if person.is_inside else None)
+        return HoursSummary(**self._totals(visits, windows))
+
+    def report(self, now: datetime | None = None) -> HoursReport:
+        now = now or utcnow()
+        windows = self.windows(now)
+        season_from = windows["season"][0]
+        members = self.db.scalars(
+            select(Person).where(Person.person_type == PersonType.USER).order_by(Person.full_name)
+        ).all()
+        events = self._events_since(season_from, [m.id for m in members])
+        items = []
+        for member in members:
+            visits = visits_from_events(
+                events.get(member.id, []), open_until=now if member.is_inside else None
+            )
+            totals = self._totals(visits, windows)
+            days = {
+                self._local(day).date()
+                for visit in visits
+                if visit.end > season_from
+                for day in (max(visit.start, season_from), visit.end)
+            }
+            items.append(
+                MemberHours(
+                    id=member.id,
+                    full_name=member.full_name,
+                    member_id=member.member_id,
+                    role=member.role,
+                    subteam=member.subteam,
+                    photo_sample_id=member.photo_sample_id,
+                    is_inside=member.is_inside,
+                    last_seen_at=member.last_seen_at,
+                    days=len(days),
+                    **totals,
+                )
+            )
+        items.sort(key=lambda row: (-row.season, row.full_name))
+        today = self._local(now).date()
+        return HoursReport(
+            season_start=self.settings.season_start_date(today).isoformat(),
+            week_start=(today - timedelta(days=today.weekday())).isoformat(),
+            timezone=self.settings.timezone,
+            items=items,
+        )
+
+    def team_week_total(self, now: datetime | None = None) -> int:
+        return sum(row.week for row in self.report(now).items)
+
+    # ------------------------------------------------------------ closing
+    def sign_out_deadline(self, entered: datetime) -> datetime:
+        """When someone who entered at `entered` (UTC) is considered to have left."""
+        local = self._local(entered)
+        closing = datetime.combine(
+            local.date(), self.settings.closing_time, tzinfo=self.settings.tz
+        )
+        if local >= closing:  # came in after closing (e.g. a late build night): end of that day
+            closing = datetime.combine(
+                local.date() + timedelta(days=1), time(0), tzinfo=self.settings.tz
+            )
+        return closing.astimezone(UTC).replace(tzinfo=None)
+
+    def sign_out_everyone(self, now: datetime | None = None) -> int:
+        """Record an exit now for everyone inside (an admin closing the workshop early)."""
+        now = now or utcnow()
+        people = self.db.scalars(select(Person).where(Person.is_inside.is_(True))).all()
+        for person in people:
+            self.db.add(
+                AccessEvent(
+                    person_id=person.id,
+                    person_name=person.full_name,
+                    person_type=person.person_type,
+                    direction=Direction.OUT,
+                    granted=True,
+                    reason="Signed out by an administrator.",
+                    reason_code="admin_sign_out",
+                    source="admin",
+                    created_at=now,
+                )
+            )
+            person.is_inside = False
+        self.db.commit()
+        return len(people)
+
+    def auto_sign_out(self, now: datetime | None = None) -> list[str]:
+        """Sign out everyone still inside after closing time. Returns their names."""
+        if not self.settings.auto_sign_out:
+            return []
+        now = now or utcnow()
+        signed_out = []
+        for person in self.db.scalars(select(Person).where(Person.is_inside.is_(True))):
+            entered = self.db.scalar(
+                select(AccessEvent.created_at)
+                .where(
+                    AccessEvent.person_id == person.id,
+                    AccessEvent.direction == Direction.IN,
+                    AccessEvent.granted.is_(True),
+                )
+                .order_by(AccessEvent.created_at.desc())
+                .limit(1)
+            ) or (person.last_seen_at or now)
+            deadline = self.sign_out_deadline(entered)
+            if now < deadline + AUTO_SIGN_OUT_GRACE:
+                continue
+            closing = self.settings.closing_time.strftime("%H:%M")
+            self.db.add(
+                AccessEvent(
+                    person_id=person.id,
+                    person_name=person.full_name,
+                    person_type=person.person_type,
+                    direction=Direction.OUT,
+                    granted=True,
+                    reason=f"Signed out automatically at closing time ({closing}).",
+                    reason_code="closing",
+                    source="auto",
+                    created_at=deadline,
+                )
+            )
+            person.is_inside = False
+            signed_out.append(person.full_name)
+        if signed_out:
+            self.db.commit()
+        return signed_out
