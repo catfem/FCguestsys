@@ -163,6 +163,14 @@ no dlib build. Each enrolled photo is stored as an embedding (`float32[128]`) pl
 thumbnail for the admin panel. Matching compares a frame against every stored sample at once
 (a single matrix-vector product), which handles tens of thousands of samples easily.
 
+**The live face box** uses a second, lighter path so it can follow a moving face: about ten times
+a second the kiosk sends a 320 px frame to `/api/kiosk/detect`, which runs only YuNet (about 3 ms; its
+own detector instance, so a recognition scan never holds it up) and returns the boxes. Between answers
+the box glides toward the newest one and aims slightly ahead along the face's motion, so it does not
+trail behind; it fades out half a second after the face leaves. Recognition results only add the name
+and colour to that box. With `prefers-reduced-motion`, the box jumps to each new position instead of
+gliding.
+
 The engine sits behind a small `FaceEngine` protocol (`app/core/engine.py`). You can swap in another
 library, such as InsightFace or `face_recognition`, by implementing `analyze(image) -> list[DetectedFace]`.
 
@@ -349,6 +357,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
+| `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
 | `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
 | `POST` | `/api/kiosk/scan` | – | `image` (file) + `mode` (`auto`/`in`/`out`) → recognition, decision, member hours, workshop status |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]` → new guest or team member |
@@ -394,7 +403,7 @@ web/
   assets/img/          ruler and perforation SVG tiles; brand/ team crest and icons
   assets/js/i18n/      en.js, zh-Hant.js — every interface string
   assets/js/lib/       api (timeouts, cancellation), camera, dom, format, i18n, ui, wakelock
-  assets/js/kiosk/     main (state machine), scanner, overlay, views
+  assets/js/kiosk/     main (state machine), scanner, tracker (live face box), overlay, views
   assets/js/admin/     main (router, session), overview, people, person-editor, hours, log, system
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)

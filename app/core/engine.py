@@ -35,8 +35,19 @@ class DetectedFace:
         return self.box[2] * self.box[3]
 
 
+@dataclass(frozen=True, slots=True)
+class FaceLocation:
+    box: tuple[int, int, int, int]  # x, y, width, height in image pixels
+    score: float
+
+
 class FaceEngine(Protocol):
-    """Detects faces in a BGR image and returns them with normalised embeddings."""
+    """Detects faces in a BGR image and returns them with normalised embeddings.
+
+    An engine may also offer ``locate(image) -> list[FaceLocation]``: detection without
+    embeddings, used to keep the kiosk's face box on a moving face. Without it, FaceService
+    falls back to ``analyze``.
+    """
 
     name: str
 
@@ -60,6 +71,7 @@ class OpenCVFaceEngine:
     """YuNet detector + SFace recogniser, running on OpenCV's DNN module (CPU)."""
 
     name = "OpenCV YuNet + SFace"
+    BOX_SCORE_THRESHOLD = 0.7
 
     def __init__(
         self,
@@ -82,6 +94,32 @@ class OpenCVFaceEngine:
         self._recognizer = cv2.FaceRecognizerSF.create(str(recognizer_path), "")
         # OpenCV DNN nets are not thread-safe; FastAPI runs sync endpoints in a thread pool.
         self._lock = threading.Lock()
+        # A second detector for the live face box, with its own lock so a recognition scan never
+        # holds it up. Its frames are small (320 px), where faces score lower, and a box needs
+        # less certainty than an identification, hence the lower threshold.
+        self._box_detector = cv2.FaceDetectorYN.create(
+            str(detector_path),
+            "",
+            (320, 320),
+            min(score_threshold, self.BOX_SCORE_THRESHOLD),
+            nms_threshold,
+            5000,
+        )
+        self._box_lock = threading.Lock()
+
+    def locate(self, image: np.ndarray) -> list[FaceLocation]:
+        """Face boxes only (YuNet, no SFace): a few milliseconds on a 320 px frame."""
+        height, width = image.shape[:2]
+        with self._box_lock:
+            self._box_detector.setInputSize((width, height))
+            _, detections = self._box_detector.detect(image)
+        if detections is None:
+            return []
+        locations = []
+        for row in detections:
+            x, y, w, h = (round(float(v)) for v in row[:4])
+            locations.append(FaceLocation(box=(max(x, 0), max(y, 0), w, h), score=float(row[14])))
+        return locations
 
     def analyze(self, image: np.ndarray) -> list[DetectedFace]:
         height, width = image.shape[:2]

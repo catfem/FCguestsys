@@ -20,6 +20,7 @@ import { startClock } from '../lib/ui.js';
 import { keepScreenAwake } from '../lib/wakelock.js';
 import { drawSnapshot, FaceOverlay } from './overlay.js';
 import { Scanner } from './scanner.js';
+import { FaceTracker } from './tracker.js';
 import {
   applyType, chosenRole, idleView, registerView, renderSite, resultView, setFieldError, showFormError,
   successView, unknownView,
@@ -92,6 +93,8 @@ const scanner = new Scanner({
   onResult: handleScan,
   onConnection: showConnection,
 });
+// Keeps the box on the face between scans, in every phase while the camera is on.
+const tracker = new FaceTracker({ camera, onDetection: (detection, at) => overlay.track(detection, at) });
 
 /* =================================================================== phases */
 
@@ -307,7 +310,7 @@ async function startCamera() {
 
 function cameraFailed(err) {
   els.stage.classList.add('no-video');
-  overlay.clear();
+  overlay.reset();
   setCameraState('kiosk.cameraUnavailable', 'error');
   state.cameraError = err.code ?? 'unknown';
   renderCameraError();
@@ -472,12 +475,12 @@ function init() {
   bindPanelActions();
   $('#camera-retry').addEventListener('click', startCamera);
   navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (!camera.active) startCamera(); });
-  window.addEventListener('resize', () => { if (state.phase === 'idle') overlay.clear(); });
   keepScreenAwake();
 
   loadConfig();
   goIdle();
   scanner.start();
+  tracker.start();
   startCamera();
   pollStatus();
   setInterval(() => { if (!document.hidden) pollStatus(); }, TIMING.statusPoll);

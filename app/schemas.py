@@ -223,6 +223,18 @@ class FaceBox(BaseModel):
     image_size: tuple[int, int]
 
 
+class FaceSpot(BaseModel):
+    box: tuple[int, int, int, int]
+    score: float
+
+
+class FaceDetection(BaseModel):
+    """Faces in one frame, largest first (the one a scan would use)."""
+
+    image_size: tuple[int, int]
+    faces: list[FaceSpot]
+
+
 AccessCode = Literal["ok", "disabled", "pending", "expired"]
 Language = Literal["auto", "en", "zh-Hant"]
 

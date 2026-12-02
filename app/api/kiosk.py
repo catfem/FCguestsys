@@ -1,4 +1,4 @@
-"""Public kiosk endpoints: scan a face, register as user or guest."""
+"""Public kiosk endpoints: follow and scan a face, register as user or guest."""
 
 from __future__ import annotations
 
@@ -6,9 +6,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, UploadFile
 
-from app.api.deps import AccessDep, DbDep, PeopleDep, SettingsDep, read_uploads
+from app.api.deps import AccessDep, DbDep, FacesDep, PeopleDep, SettingsDep, read_uploads
 from app.models import PersonStatus, PersonType
 from app.schemas import (
+    FaceDetection,
+    FaceSpot,
     KioskConfig,
     PersonPublic,
     RegistrationForm,
@@ -44,6 +46,23 @@ def kiosk_config(settings: SettingsDep) -> KioskConfig:
 def status(db: DbDep, settings: SettingsDep) -> SiteStatus:
     """Counts of who is in the workshop. No names: the kiosk is public."""
     return site_status(db, settings)
+
+
+@router.post("/detect")
+def detect(
+    faces: FacesDep,
+    settings: SettingsDep,
+    image: Annotated[UploadFile, File(description="Small camera frame (JPEG/PNG)")],
+) -> FaceDetection:
+    """Where the faces are, so the kiosk's box can follow a moving face.
+
+    Detection only: no recognition, nothing logged or stored. Called about ten times a second.
+    """
+    [data] = read_uploads([image], settings.max_upload_bytes)
+    found, size = faces.locate(data)
+    return FaceDetection(
+        image_size=size, faces=[FaceSpot(box=f.box, score=f.score) for f in found[:5]]
+    )
 
 
 @router.post("/scan")

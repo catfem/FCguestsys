@@ -62,3 +62,12 @@ def test_same_person_matches_and_different_person_does_not(faces, photos):
     other = faces.identify(photos["messi5.jpg"])
     assert other.face is not None
     assert other.match is None
+
+
+def test_locate_finds_the_same_face_as_analyze(faces, photos):
+    image = faces.load_image(photos["messi5.jpg"])
+    located, size = faces.locate(_encode(image))
+    analyzed = faces.engine.analyze(image)
+    assert size == (image.shape[1], image.shape[0])
+    assert {f.box for f in located} == {f.box for f in analyzed}
+    assert located == sorted(located, key=lambda f: f.box[2] * f.box[3], reverse=True)

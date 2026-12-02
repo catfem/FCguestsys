@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.core.engine import DetectedFace, FaceEngine
+from app.core.engine import DetectedFace, FaceEngine, FaceLocation
 from app.core.imaging import decode_image
 from app.core.index import FaceIndex, Match
 
@@ -40,6 +40,18 @@ class FaceService:
         """The largest face that is big enough to be reliable, if any."""
         faces = [f for f in self.engine.analyze(image) if f.box[2] >= self.min_face_size]
         return max(faces, key=lambda f: f.area, default=None)
+
+    def locate(self, data: bytes) -> tuple[list[FaceLocation], tuple[int, int]]:
+        """Where the faces are, largest first, and the image size. Detection only."""
+        image = self.load_image(data)
+        height, width = image.shape[:2]
+        locate = getattr(self.engine, "locate", None)
+        if callable(locate):
+            faces = list(locate(image))
+        else:
+            faces = [FaceLocation(f.box, f.score) for f in self.engine.analyze(image)]
+        faces.sort(key=lambda f: f.box[2] * f.box[3], reverse=True)
+        return faces, (width, height)
 
     def identify(self, data: bytes) -> Identification:
         image = self.load_image(data)
