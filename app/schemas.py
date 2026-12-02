@@ -14,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import Direction, PersonStatus, PersonType
+from app.models import Clearance, Direction, PersonStatus, PersonType, Role, Subteam
 
 
 def _to_utc_iso(value: datetime) -> str:
@@ -52,6 +52,13 @@ class PersonFields(BaseModel):
     description: Annotated[str | None, Field(default=None, max_length=1000)] = None
     host_name: ShortText = None
     visit_purpose: Annotated[str | None, Field(default=None, max_length=255)] = None
+    role: Role | None = None
+    subteam: Subteam | None = None
+
+    @field_validator("role", "subteam", mode="before")
+    @classmethod
+    def _blank_enum(cls, value: object) -> object:
+        return _blank_to_none(value)
 
     @field_validator(
         "full_name",
@@ -78,6 +85,7 @@ class AdminCreateForm(PersonFields):
     person_type: PersonType = PersonType.USER
     status: PersonStatus = PersonStatus.ACTIVE
     valid_until: datetime | None = None
+    clearances: list[Clearance] = Field(default_factory=list)
 
     @field_validator("valid_until", mode="before")
     @classmethod
@@ -106,6 +114,9 @@ class PersonUpdate(BaseModel):
     visit_purpose: Annotated[str | None, Field(max_length=255)] = None
     valid_until: datetime | None = None
     is_inside: bool | None = None
+    role: Role | None = None
+    subteam: Subteam | None = None
+    clearances: list[Clearance] | None = None
 
     @field_validator(
         "member_id",
@@ -132,7 +143,7 @@ class PersonUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _required_not_null(self) -> PersonUpdate:
-        for name in ("person_type", "status", "full_name", "is_inside"):
+        for name in ("person_type", "status", "full_name", "is_inside", "role"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
@@ -154,6 +165,14 @@ class PersonPublic(BaseModel):
     host_name: str | None
     valid_until: UTCDateTime | None
     is_inside: bool
+    role: Role | None
+    subteam: Subteam | None
+    clearances: list[Clearance] = Field(default_factory=list)
+
+    @field_validator("clearances", mode="before")
+    @classmethod
+    def _none_to_list(cls, value: object) -> object:
+        return value or []
 
 
 class FaceSampleOut(BaseModel):
@@ -187,6 +206,7 @@ class AccessEventOut(BaseModel):
     direction: Direction
     granted: bool
     reason: str | None
+    reason_code: str | None
     similarity: float | None
     source: str
     created_at: UTCDateTime
@@ -204,6 +224,7 @@ class FaceBox(BaseModel):
 
 
 AccessCode = Literal["ok", "disabled", "pending", "expired"]
+Language = Literal["auto", "en", "zh-Hant"]
 
 
 class AccessResult(BaseModel):
@@ -215,12 +236,33 @@ class AccessResult(BaseModel):
     repeat: bool = Field(description="True when this repeats a decision made within the cooldown")
 
 
+class HoursSummary(BaseModel):
+    """Time a member has spent in the workshop, in seconds."""
+
+    today: int
+    week: int
+    season: int
+
+
+class SiteStatus(BaseModel):
+    """Who is in the workshop right now (counts only; safe to show on the public kiosk)."""
+
+    students_inside: int
+    mentors_inside: int
+    guests_inside: int
+    mentor_needed: bool = Field(description="Students are in and no mentor is signed in")
+    open: bool
+    closes_at: str  # "21:00", local time
+
+
 class ScanResult(BaseModel):
     status: Literal["recognized", "unknown", "no_face"]
     face: FaceBox | None = None
     person: PersonPublic | None = None
     similarity: float | None = None
     access: AccessResult | None = None
+    hours: HoursSummary | None = None
+    site: SiteStatus | None = None
 
 
 class RegistrationResult(BaseModel):
@@ -231,7 +273,13 @@ class RegistrationResult(BaseModel):
 
 class KioskConfig(BaseModel):
     app_name: str
+    team_number: str
+    team_name: str
     location_name: str
+    location_name_zh: str
+    default_language: Language
+    closing_time: str
+    require_mentor: bool
     registration_samples: int
     guest_pass_hours: int
     require_user_approval: bool
@@ -250,6 +298,8 @@ class SessionInfo(BaseModel):
 
 class Stats(BaseModel):
     users: int
+    students: int
+    mentors: int
     guests: int
     pending: int
     inside: int
@@ -257,6 +307,32 @@ class Stats(BaseModel):
     events_24h: int
     granted_24h: int
     denied_24h: int
+    site: SiteStatus
+    team_hours_week: int  # seconds, all members together
+
+
+class MemberHours(BaseModel):
+    """One row of the attendance report."""
+
+    id: int
+    full_name: str
+    member_id: str | None
+    role: Role | None
+    subteam: Subteam | None
+    photo_sample_id: int | None
+    is_inside: bool
+    last_seen_at: UTCDateTime | None
+    today: int
+    week: int
+    season: int
+    days: int  # days with any attendance this season
+
+
+class HoursReport(BaseModel):
+    season_start: str  # ISO date, local
+    week_start: str
+    timezone: str
+    items: list[MemberHours]
 
 
 class SystemInfo(BaseModel):
@@ -272,6 +348,11 @@ class SystemInfo(BaseModel):
     guest_pass_hours: int
     require_user_approval: bool
     default_admin_password: bool
+    timezone: str
+    closing_time: str
+    auto_sign_out: bool
+    season_start: str
+    require_mentor: bool
 
 
 class Message(BaseModel):

@@ -1,6 +1,7 @@
 // Shared UI pieces: icons, toasts, confirmation dialog, busy buttons, portraits.
 import { h } from './dom.js';
 import { initials } from './format.js';
+import { t } from './i18n.js';
 
 /* ------------------------------------------------------------------- icons */
 // A deliberately small set of square-capped line icons. Static markup only.
@@ -55,7 +56,7 @@ export function confirmDialog({ title, message, confirmText = 'Confirm', danger 
     const dialog = h('dialog', { class: 'dialog', 'aria-labelledby': 'dialog-title' },
       h('form', { method: 'dialog' },
         h('div', { class: 'dialog-body' }, h('h3', { id: 'dialog-title' }, title), h('p', { class: 'muted' }, message)),
-        h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-quiet', value: 'cancel' }, 'Cancel'), confirm),
+        h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-quiet', value: 'cancel' }, t('common.cancel')), confirm),
       ),
     );
     dialog.addEventListener('close', () => {

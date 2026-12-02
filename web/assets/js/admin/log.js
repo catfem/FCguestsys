@@ -1,18 +1,19 @@
 // Access log: every entry, exit and refusal, newest first, with CSV export.
 import { api } from '../lib/api.js';
 import { h } from '../lib/dom.js';
-import { formatStamp, percent, plural } from '../lib/format.js';
+import { formatStamp, percent } from '../lib/format.js';
+import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
-  debounce, downloadText, emptyLine, eventKind, filterTabs, marker, toCsv, typeTag,
+  debounce, downloadText, emptyLine, eventKind, eventReason, filterTabs, marker, sourceTag, toCsv, typeTag,
 } from './shared.js';
 
 const PAGE_SIZE = 25;
 const KINDS = [
-  ['all', 'All scans'],
-  ['in', 'Entries'],
-  ['out', 'Exits'],
-  ['refused', 'Refused'],
+  ['all', 'admin.log.tabAll'],
+  ['in', 'admin.log.tabIn'],
+  ['out', 'admin.log.tabOut'],
+  ['refused', 'admin.log.tabRefused'],
 ];
 
 function apiFilters({ kind, q }) {
@@ -23,9 +24,8 @@ function apiFilters({ kind, q }) {
 }
 
 export default {
-  title: 'Access log',
-  heading: 'Access log',
-  lede: 'Every recognized face at the kiosk, newest first. Unrecognized faces are not logged.',
+  titleKey: 'admin.log.title',
+  ledeKey: 'admin.log.lede',
 
   async render(view, { signal, params, setParams, setActions }) {
     const state = {
@@ -34,8 +34,11 @@ export default {
       page: Math.max(0, Number.parseInt(params.page ?? '1', 10) - 1) || 0,
     };
 
-    const search = h('input', { class: 'input', type: 'search', value: state.q, placeholder: 'Search by name', 'aria-label': 'Search by name', autocomplete: 'off' });
-    const tabs = filterTabs('Show', KINDS, state.kind, (kind) => { state.kind = kind; state.page = 0; safeReload(); });
+    const search = h('input', {
+      class: 'input', type: 'search', value: state.q, placeholder: t('admin.log.search'),
+      'aria-label': t('admin.log.search'), autocomplete: 'off',
+    });
+    const tabs = filterTabs('admin.show', KINDS, state.kind, (kind) => { state.kind = kind; state.page = 0; safeReload(); });
     const body = h('div', {});
     view.replaceChildren(h('div', { class: 'toolbar' }, tabs.el, h('label', { class: 'search' }, search)), body);
 
@@ -44,10 +47,10 @@ export default {
       return h('tr', {},
         h('td', { class: 'mono nowrap' }, formatStamp(e.created_at)),
         h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, e.person_name),
-          h('span', {}, e.person_id ? `Profile #${e.person_id}` : 'Profile deleted'))),
+          h('span', {}, e.person_id ? t('admin.log.profileId', { id: e.person_id }) : t('admin.log.profileDeleted')))),
         h('td', { class: 'hide-md' }, typeTag(e.person_type)),
-        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label),
-        h('td', { class: 'hide-md muted' }, e.reason ?? '—'),
+        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label, sourceTag(e) && ' ', sourceTag(e)),
+        h('td', { class: 'hide-md muted' }, eventReason(e) ?? '—'),
         h('td', { class: 'r mono hide-md' }, percent(e.similarity)));
     };
 
@@ -61,9 +64,7 @@ export default {
         return reload();
       }
       if (!page.items.length) {
-        body.replaceChildren(emptyLine(state.q || state.kind !== 'all'
-          ? 'No scans match these filters.'
-          : 'No scans recorded yet. They appear here as people use the kiosk.'));
+        body.replaceChildren(emptyLine(state.q || state.kind !== 'all' ? t('admin.log.noMatch') : t('admin.overview.noScans')));
         return;
       }
       const first = state.page * PAGE_SIZE + 1;
@@ -71,51 +72,56 @@ export default {
       body.replaceChildren(
         h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
           h('thead', {}, h('tr', {},
-            h('th', {}, 'When'), h('th', {}, 'Person'), h('th', { class: 'hide-md' }, 'Type'), h('th', {}, 'Result'),
-            h('th', { class: 'hide-md' }, 'Reason'), h('th', { class: 'r hide-md' }, 'Match'))),
+            h('th', {}, t('admin.log.colWhen')), h('th', {}, t('admin.log.colPerson')),
+            h('th', { class: 'hide-md' }, t('admin.log.colType')), h('th', {}, t('admin.log.colResult')),
+            h('th', { class: 'hide-md' }, t('admin.log.colReason')), h('th', { class: 'r hide-md' }, t('admin.log.colMatch')))),
           h('tbody', {}, page.items.map(row)))),
         h('div', { class: 'table-foot' },
-          h('span', {}, `${first}–${last} of ${plural(page.total, 'scan')}`),
+          h('span', {}, t('admin.log.range', { first, last, total: page.total })),
           h('div', { class: 'pager' },
-            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', disabled: state.page === 0, onclick: () => { state.page -= 1; safeReload(); } }, '← Newer'),
-            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', disabled: last >= page.total, onclick: () => { state.page += 1; safeReload(); } }, 'Older →'))),
+            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', disabled: state.page === 0, onclick: () => { state.page -= 1; safeReload(); } }, t('admin.log.newer')),
+            h('button', { class: 'btn btn-sm btn-quiet', type: 'button', disabled: last >= page.total, onclick: () => { state.page += 1; safeReload(); } }, t('admin.log.older')))),
       );
     }
 
     function safeReload() {
-      return reload().catch((err) => { if (!signal.aborted) toast(err.message, 'error'); });
+      return reload().catch((err) => { if (!signal.aborted) toast(errorText(err), 'error'); });
     }
 
     async function exportCsv() {
-      const rows = [['Time (UTC)', 'Person', 'Profile ID', 'Type', 'Direction', 'Admitted', 'Reason', 'Match']];
+      const c = (key) => t(`admin.log.csv.${key}`);
+      const rows = [[c('time'), c('person'), c('profileId'), c('type'), c('direction'), c('admitted'), c('reason'), c('match')]];
       for (let offset = 0; ; offset += 500) {
         const page = await api.get('/api/admin/events', { ...apiFilters(state), limit: 500, offset }, { signal });
         for (const e of page.items) {
-          rows.push([e.created_at, e.person_name, e.person_id ?? '', e.person_type, e.direction, e.granted ? 'yes' : 'no', e.reason ?? '', e.similarity ?? '']);
+          rows.push([
+            e.created_at, e.person_name, e.person_id ?? '', t(`admin.type.${e.person_type}`),
+            c(e.direction), c(e.granted ? 'yes' : 'no'), eventReason(e) ?? '', e.similarity ?? '',
+          ]);
         }
         if (offset + 500 >= page.total) break;
       }
       const stamp = new Date().toISOString().slice(0, 10);
       downloadText(`access-log-${stamp}.csv`, toCsv(rows));
-      toast(`Exported ${plural(rows.length - 1, 'scan')}.`, 'success');
+      toast(t('admin.log.exported', { count: rows.length - 1 }), 'success');
     }
 
     async function clearLog() {
       const ok = await confirmDialog({
-        title: 'Delete the whole access log?',
-        message: 'Every entry, exit and refusal is removed permanently. Download a CSV first if you need a record.',
-        confirmText: 'Delete all scans',
+        title: t('admin.log.deleteTitle'),
+        message: t('admin.log.deleteMessage'),
+        confirmText: t('admin.log.deleteConfirm'),
         danger: true,
       });
       if (!ok) return;
       const result = await api.del('/api/admin/events');
-      toast(result.message, 'success');
+      toast(t('admin.log.deleted', { count: result.count ?? 0 }), 'success');
       state.page = 0;
       await reload();
     }
 
     const guard = (fn) => (event) => withBusy(event.currentTarget, () => fn().catch((err) => {
-      if (!signal.aborted) toast(err.message, 'error');
+      if (!signal.aborted) toast(errorText(err), 'error');
     }));
 
     search.addEventListener('input', debounce(() => {
@@ -124,8 +130,8 @@ export default {
       safeReload();
     }, 250));
     setActions(
-      h('button', { class: 'btn', type: 'button', onclick: guard(exportCsv) }, 'Download CSV'),
-      h('button', { class: 'btn btn-danger', type: 'button', onclick: guard(clearLog) }, 'Delete log'),
+      h('button', { class: 'btn', type: 'button', onclick: guard(exportCsv) }, t('admin.log.download')),
+      h('button', { class: 'btn btn-danger', type: 'button', onclick: guard(clearLog) }, t('admin.log.deleteLog')),
     );
 
     await reload();

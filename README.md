@@ -1,46 +1,76 @@
-# FCguestsys
+# FCguestsys · Team 8806 workshop sign-in
 
-Face-recognition based access control for a physical space. People check **in** and **out** by looking at a
-regular webcam. Registered users and guests are greeted by name with their ID, job position and description,
-and unknown visitors can register themselves on the spot as a **guest** or a **new user**.
-
-The system has three parts:
+The sign-in kiosk for the workshop of [FRC Team 8806](https://8806web.ctze.workers.dev/) (OLPDL, Our Lady of
+Providence High School, Taipei). Students, mentors and visitors sign **in** and **out** by looking at a
+webcam by the door. The kiosk greets them by name, shows which machine tools they are cleared for and
+how many hours they have put in this week, and warns when students are in the shop without a mentor.
+Mentors run the admin panel: approve new members, sign off machine training, read the hours per subteam,
+and correct the access log.
 
 | Part | What it does | Where |
 | --- | --- | --- |
-| **User interface (kiosk)** | Live camera, automatic recognition, greeting, check-in/out, self-registration | `/` → `web/index.html` |
-| **Admin panel** | Overview, people & face photos, approvals, access log with CSV export, maintenance | `/admin` → `web/admin.html` |
-| **Core** | Open-source face detection + recognition, embedding index, access rules | `app/core`, `app/services` |
+| **Kiosk** | Live camera, recognition, greeting with role, clearances and hours, self-registration | `/` → `web/index.html` |
+| **Admin panel** | Today in the workshop, people and face photos, hours, access log, maintenance | `/admin` → `web/admin.html` |
+| **Core** | Open-source face detection and recognition, embedding index, access and workshop rules | `app/core`, `app/services` |
 
-## Features
+## What it does in the workshop
 
-- **Hands-free recognition** — the kiosk scans continuously and greets recognized people with their name, ID
-  number, job position, department and description.
-- **Entry / Exit / Auto modes** — run one kiosk that toggles automatically, or one kiosk per door pinned
-  with `/?mode=in` and `/?mode=out`.
-  A cooldown stops someone standing in front of the camera from being toggled in and out.
-- **Self-registration** — unknown faces are offered *"I'm a guest"* or *"New user"*. The kiosk takes 5 photos
-  automatically. Guests get a temporary pass (24 h by default). New users can be made to need admin approval.
-- **Duplicate protection** — a face that is already enrolled cannot be registered again under another name.
-- **Admin panel** — live dashboard (who is inside, recent activity), searchable people directory, edit every
-  field, enable/disable/approve, add face samples from the camera or by upload, delete samples or people,
-  paginated access log, purge expired guests, rebuild the index.
-- **Access rules** — disabled people, pending users and expired guest passes are recognized but **denied**, and
-  the reason is shown and logged.
-- **Editorial interface** — see [Interface](#interface) below. Responsive down to phone width, no build step,
-  no external CDNs (fonts are self-hosted).
+**Who is who.** Everyone is a *team member* or a *guest*, with a role:
+
+| Kind | Roles | Extra fields |
+| --- | --- | --- |
+| Team member | Student, Mentor | Subteam (Marketing, Engineering, Programming & electrical), class or job, machine clearances |
+| Guest | Visiting team, Sponsor, Parent, Alumni, Other visitor | Team or organisation, who they are visiting, reason for the visit, pass end time |
+
+**Machine clearances.** A mentor ticks *Laser cutter*, *CNC* or *Large machine tools* in the person editor once
+a student has been trained. The kiosk greeting lists them; a student with none is told *"No machine tools
+yet. Ask a mentor about training."*
+
+**Mentor on site.** With `FC_REQUIRE_MENTOR=true` (the default) the kiosk strip and the admin overview turn
+hatched red while students are signed in and no mentor is. A student signing in at that moment sees *"No
+mentor is signed in yet. Stay off the machine tools until one arrives."* instead of the usual safety-glasses
+reminder. `GET /api/kiosk/status` returns the same counts (no names) for a hallway screen.
+
+**Hours.** Visits are paired from the sign-in and sign-out events and counted in the workshop's time zone
+(`Asia/Taipei`): today, this week (from Monday) and this season (from 1 September, or `FC_SEASON_START`).
+Members see their own three numbers on the kiosk after signing in or out. The admin *Hours* page lists every
+member with a bar for the season, tabs per subteam and for mentors, the team total, and a CSV export.
+
+**Closing time.** Anyone still signed in 15 minutes after `FC_CLOSING_TIME` (21:00 by default) is signed out
+automatically, with the exit recorded at closing time and marked *auto* in the log, so a forgotten
+sign-out does not add a night of hours. Someone who signs in after closing (a late build night) is signed
+out at midnight. Admins also have **Sign everyone out** on the overview, and every manual change of
+"inside" in the person editor is logged with the source *admin*.
+
+**Approval.** In `.env.example` new team members who register at the kiosk wait for a mentor's approval
+(`FC_REQUIRE_USER_APPROVAL=true`); until then the kiosk recognises them and says so. Guests get a pass for
+24 hours (`FC_GUEST_PASS_HOURS`).
+
+**Also:**
+
+- Entry, exit or automatic direction: one kiosk that toggles, or one per door with `/?mode=in` and
+  `/?mode=out`. A 15-second cooldown stops someone standing in front of the camera from bouncing in and out.
+- Duplicate protection: a face that is already enrolled cannot be registered again under another name.
+- Disabled people, pending members and expired guest passes are recognised but refused, with the reason
+  shown and logged.
+- Responsive down to phone width, no build step, no CDNs: fonts and the crest are served from `web/assets/`.
 
 ## Interface
 
-The web pages follow a Swiss/editorial print layout rather than an app dashboard:
+The pages follow the team website: the scorpion crest on near-black, with a single 8806 blue.
 
-- **Palette:** warm paper `#FAF9F6`, charcoal ink `#18181B` and one accent, moss `#2F5D46`. The accent
-  means *live* or *admitted*. Brick `#9E3A24` appears only for refusals and destructive buttons.
-- **Type:** Instrument Serif for headlines, names and figures; IBM Plex Sans for text; IBM Plex Mono for IDs,
-  times and labels. All three are OFL-licensed and served from `web/assets/fonts/`.
-- **Structure:** square corners, 1px rules instead of cards and shadows, asymmetric 7/5 grids, a ruler
-  divider under the kiosk masthead, print crop marks around the 4:3 camera frame, and a perforated
-  guest pass after registration.
+- **Palette:** charcoal `#121316` with panels `#17191D`/`#1D2025`, 1px rules `#2C2E33`–`#5C5F67`, text
+  `#F2F2F3`. 8806 blue `#2A6DF4` means *live* or *signed in*; red `#E5534B` is only for refusals,
+  "no mentor" and destructive buttons, and comes with a diagonal hatch so it does not rely on colour alone.
+  No gradients, glows or shadows.
+- **Type:** Archivo (variable width) in its wide, heavy cuts for headlines, names and figures, as on the
+  team site; Inter for text; JetBrains Mono for IDs, times and labels; Noto Sans TC for Chinese. All OFL
+  and self-hosted in `web/assets/fonts/`.
+- **Structure:** square corners and 1px rules instead of cards, asymmetric grids, a ruler under the kiosk
+  masthead, crop marks around the 4:3 camera frame, numbered steps, and a perforated pass after
+  registration.
+- **Crest:** `web/assets/img/brand/` (see its README). Replace those files to rebrand for another team, and
+  set `FC_TEAM_NUMBER`, `FC_TEAM_NAME` and the location names.
 
 What the kiosk does to stay up unattended:
 
@@ -52,18 +82,55 @@ What the kiosk does to stay up unattended:
 | Camera permission denied / page not on HTTPS | Explained in plain words with a retry button |
 | Screen dimming | Requests a screen wake lock, again each time the tab becomes visible |
 | Someone walks away mid-form | Unknown screen resets after 30 s, registration after 2 min of no typing |
-| Reception approves or disables someone | Takes effect on the very next scan, even within the repeat-scan cooldown |
+| A mentor approves or disables someone | Takes effect on the very next scan, even within the repeat-scan cooldown |
+| Who is in the shop | The workshop strip refreshes every 20 s, and after every scan |
 
 And in the admin panel:
 
 - Every page gets an `AbortController`; leaving a page cancels its requests, so a slow answer never paints
   over a newer page.
-- Filters and search live in the URL (`#/people?view=guests&q=jensen`), so reload and back keep them.
+- Filters and search live in the URL (`#/people?view=students&q=林`), so reload and back keep them.
 - An expired session sends you to sign-in with a notice instead of failing silently.
 - The person editor asks before discarding unsaved edits or photos (Cancel, ×, Escape or backdrop), and
   saves only the fields that changed.
 - Photos for an existing person upload one by one, so a single blurry photo doesn't fail the batch.
-- The CSV export of the access log neutralises spreadsheet formulas in names.
+- The CSV exports (access log, hours) neutralise spreadsheet formulas in names.
+
+## Languages
+
+The kiosk and the admin panel are available in **Traditional Chinese (繁體中文)** and **English**,
+switched with the EN | 繁中 control (kiosk masthead, admin sidebar and sign-in page). The team `.env`
+defaults to Chinese.
+
+| Which language a screen uses | First match wins |
+| --- | --- |
+| 1. URL | `/?lang=zh-Hant` (also `zh-TW`, `zh-HK`) pins a kiosk; not remembered |
+| 2. The visitor's choice | Picking EN or 繁中 is remembered in that browser |
+| 3. Server default | `FC_DEFAULT_LANGUAGE=zh-Hant` or `en` (or `install.sh --language zh-Hant`) |
+| 4. Browser | `zh-TW`, `zh-HK`, `zh-Hant` → 繁體中文; anything else → English |
+
+What is translated, and how:
+
+- **All interface text** lives in `web/assets/js/i18n/en.js` and `zh-Hant.js` (Taiwan wording:
+  簽到/簽退, 指導老師, 訪客證, 核准). `node scripts/check_i18n.mjs` (also run by `pytest`) fails if the two
+  drift apart, a placeholder differs, or the HTML/JS uses a key that does not exist.
+- **The location** has an English and a Chinese name (`FC_LOCATION_NAME`, `FC_LOCATION_NAME_ZH`); each
+  screen shows the one for its language.
+- **Server errors** carry a stable code next to the English text — `{"detail": …, "code":
+  "face_registered", "params": {"name": "林怡君"}}` — and the browser shows the translated message.
+  A test checks every code the API can return has a translation.
+- **Refusal and sign-out reasons** in the access log are stored with a code (`disabled`, `pending`,
+  `expired`, `closing`, `admin_sign_out`), so old and new log entries read correctly in either language.
+  Older databases get the new columns automatically at start-up.
+- **Dates, times and sorting** follow the language: 下午07:41, 12月1日星期二, and the People list in
+  stroke-count order (王 吳 李 林 張 …) for Chinese.
+- **Fonts:** Noto Sans TC (思源黑體) in three weights is self-hosted in `web/assets/fonts/cjk/` (7.2 MB, OFL),
+  split by character range, so a browser downloads only the slices for characters on screen — usually a
+  few hundred KB. Kiosks need no Chinese fonts installed and no internet.
+- **CSV export** includes a UTF-8 byte-order mark, so Excel opens Chinese names correctly.
+
+Adding a language means a new catalog file next to the two above plus one line in
+`web/assets/js/lib/i18n.js`; the check script tells you which keys are missing.
 
 ## How recognition works
 
@@ -103,25 +170,48 @@ library, such as InsightFace or `face_recognition`, by implementing `analyze(ima
 
 ### One script
 
-`install.sh` does everything below in one go: checks for Python 3.12+, creates `.venv`, installs the
-packages, downloads and checksums the models, writes `.env` with a random `FC_SECRET_KEY` and an admin
-password (asked for, or generated and shown once), then starts the real server on a spare port to prove it
-works. Running it again is safe: it keeps your `.env`, certificate and database.
+There is one installer per system, and both do the same steps: check for Python 3.12+, create
+`.venv`, install the packages, download and checksum the models, write `.env` with a random
+`FC_SECRET_KEY` and an admin password (asked for, or generated and shown once), then start the real
+server on a spare port to prove it works. Running one again is safe: it keeps your `.env`,
+certificate and database. The settings, self-check, certificate and summary steps are shared code in
+`scripts/install_helper.py`.
+
+| | Windows 10/11 | Linux, macOS |
+| --- | --- | --- |
+| Installer | `install.ps1` (Windows PowerShell 5.1 or PowerShell 7) | `install.sh` (bash) |
+| Python | Uses the `py` launcher; offers to install Python 3.13 with `winget` if none is found | `python3.12` or newer from your package manager |
+| Download | `git clone` if git is installed, otherwise the GitHub zip | `git clone` |
+| Start at boot | `-Service`: a scheduled task that runs at start-up without anyone signed in, plus a firewall rule for private networks | `--service`: a systemd unit |
+| Start by hand | Double-click `data\run-server.cmd` | The command the installer prints |
+
+#### Windows
+
+Open PowerShell in the project folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+You can also right-click `install.ps1` and choose **Run with PowerShell**; the window stays open at the
+end so you can copy the admin password. On a PC without the code, this downloads it into
+`C:\fcguestsys` first:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/catfem/FCguestsys/main/install.ps1))) -Dir C:\fcguestsys -Https
+```
+
+For `-Service`, open PowerShell with **Run as administrator**: Windows only lets administrators
+register a task that runs before anyone signs in. The task runs as your account, logs to
+`data\server.log`, and is removed with `Unregister-ScheduledTask -TaskName FCguestsys`. Running the
+installer again stops the server while it updates the packages (Windows will not replace files that
+are in use) and starts it again afterwards.
+
+#### Linux and macOS
 
 ```bash
 ./install.sh
 ```
-
-Useful options (all of them: `./install.sh --help`):
-
-| Option | What it does |
-| --- | --- |
-| `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
-| `--location "Harbour Street office · Main entrance"` | Sets the name on the kiosk masthead |
-| `--demo` | Adds the demo people and scans (only into an empty database) |
-| `--service` | Installs a systemd service that starts on boot (Linux; asks for sudo only for this step) |
-| `--start` | Starts the server when the install finishes |
-| `--yes` | Never asks; generates the admin password and prints it once |
 
 On a machine without the code, the script clones it first:
 
@@ -129,8 +219,23 @@ On a machine without the code, the script clones it first:
 curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh | bash -s -- --dir ~/fcguestsys --https
 ```
 
-It clones the `main` branch; add `--branch NAME` to install another branch, or `--repo URL` for a fork.
-Windows: use WSL or the Dockerfile.
+#### Options
+
+| Windows | Linux, macOS | What it does |
+| --- | --- | --- |
+| `-Https` | `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
+| `-Location "…"` | `--location "…"` | English name on the kiosk masthead, e.g. `"Our Lady of Providence High School · Robotics workshop"` |
+| `-LocationZh "…"` | `--location-zh "…"` | Chinese name on the kiosk masthead, e.g. `"崇光高中 · 機器人工作室"` |
+| `-ClosingTime 21:30` | `--closing-time 21:30` | When the workshop closes; late leavers are signed out 15 minutes later |
+| `-Language zh-Hant` | `--language zh-Hant` | Interface language when a browser has not chosen one: `auto`, `en` or `zh-Hant` |
+| `-Demo` | `--demo` | Adds a demo team and three weeks of workshop visits (only into an empty database) |
+| `-Service` | `--service` | Starts the server at boot (see the table above) |
+| `-Start` | `--start` | Starts the server when the install finishes |
+| `-Yes` | `--yes` | Never asks; generates the admin password and prints it once |
+| `-Dir`, `-Branch`, `-Repo` | `--dir`, `--branch`, `--repo` | Where to download to, and which branch or fork |
+
+All options: `.\install.ps1 -Help` or `./install.sh --help`. Both installers download the `main`
+branch when they are not run from inside the project.
 
 ### By hand
 
@@ -144,6 +249,8 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
+On Windows, in PowerShell, activate with `.venv\Scripts\Activate.ps1` instead, and use `copy .env.example .env` below.
+
 ```bash
 pip install -r requirements.txt
 ```
@@ -156,12 +263,17 @@ python scripts/download_models.py
 cp .env.example .env   # then set FC_ADMIN_PASSWORD and FC_SECRET_KEY
 ```
 
-Optional, to see the admin panel with realistic data (nine people and a morning of scans, without face
-photos — the script refuses to run on a database that already has people):
+Optional, to see the admin panel with realistic data — a fictional 13-person team (captain, students in
+each subteam, a teacher and an industry mentor, a rookie waiting for approval, a visiting team, a
+sponsor, a parent and a former member) with three weeks of weekday evenings, Wednesday programming nights and
+Saturday build days, including one auto sign-out at closing. It adds no face photos and refuses to run on
+a database that already has people:
 
 ```bash
 python scripts/seed_demo.py
 ```
+
+Names are Chinese or English to match `FC_DEFAULT_LANGUAGE`; pass `--lang en` or `--lang zh-Hant` to choose.
 
 ```bash
 uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
@@ -191,42 +303,64 @@ uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8443 --ssl-keyfile k
 
 ## Configuration
 
-All settings are environment variables with the `FC_` prefix (a `.env` file is read automatically).
+All settings are environment variables with the `FC_` prefix (a `.env` file is read automatically). The
+defaults below are the built-in ones; `.env.example` sets the team's values (Chinese interface, approval on).
+
+**Team and workshop**
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `FC_LOCATION_NAME` | `Main entrance` | Shown on the kiosk masthead and admin sidebar, e.g. `Harbour Street office · Main entrance` |
+| `FC_TEAM_NUMBER` | `8806` | Shown large on the kiosk masthead and in the admin sidebar |
+| `FC_TEAM_NAME` | `OLPDL` | Short team name next to the number |
+| `FC_APP_NAME` | `8806 Workshop` | Page title and API docs title |
+| `FC_LOCATION_NAME` | `Our Lady of Providence High School · Robotics workshop` | Location shown in English |
+| `FC_LOCATION_NAME_ZH` | `崇光高中 · 機器人工作室` | Location shown in Chinese |
+| `FC_DEFAULT_LANGUAGE` | `auto` | `auto` follows each browser; `en` or `zh-Hant` sets the default (see [Languages](#languages)) |
+| `FC_TIMEZONE` | `Asia/Taipei` | Time zone for closing time, "today" and "this week". Checked at start-up |
+| `FC_CLOSING_TIME` | `21:00` | Workshop closing time (24-hour, local) |
+| `FC_AUTO_SIGN_OUT` | `true` | Sign out anyone still in 15 minutes after closing, recorded at closing time |
+| `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
+| `FC_REQUIRE_MENTOR` | `true` | Warn on the kiosk and in the admin panel when students are in and no mentor is |
+
+**Access and recognition**
+
+| Variable | Default | Description |
+| --- | --- | --- |
 | `FC_ADMIN_USERNAME` | `admin` | Admin login name |
 | `FC_ADMIN_PASSWORD` | `admin` | Admin password. **Change it**; the dashboard warns while it is the default |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
+| `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
+| `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
+| `FC_SCAN_COOLDOWN_SECONDS` | `15` | Repeated scans of the same person within this window repeat the last decision |
+| `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
 | `FC_MATCH_THRESHOLD` | `0.40` | Minimum cosine similarity to accept a match. Higher means stricter |
 | `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence |
 | `FC_MIN_FACE_SIZE` | `60` | Ignore faces narrower than this many pixels (too far away) |
-| `FC_SCAN_COOLDOWN_SECONDS` | `15` | Repeated scans of the same person within this window repeat the last decision |
-| `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
-| `FC_REQUIRE_USER_APPROVAL` | `false` | Users who self-register at the kiosk start as *pending* until an admin approves them |
-| `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 
 **Tuning tip:** SFace's reference threshold is 0.363. The default of 0.40 is a little stricter. Raise it
 (for example to 0.5) if strangers are ever matched, or lower it if enrolled people are often reported as
-unknown. Enrolling several samples per person, in the lighting at the door, matters more than the threshold.
+unknown. Enrolling several samples per person, in the workshop's own lighting, matters more than the
+threshold. If people arrive already wearing safety glasses, enrol one photo with them on.
 
 ## API
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/kiosk/config` | – | Kiosk settings |
-| `POST` | `/api/kiosk/scan` | – | `image` (file) + `mode` (`auto`/`in`/`out`) → recognition result and access decision |
-| `POST` | `/api/kiosk/register` | – | Profile fields + `images[]` → new guest or user |
+| `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
+| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
+| `POST` | `/api/kiosk/scan` | – | `image` (file) + `mode` (`auto`/`in`/`out`) → recognition, decision, member hours, workshop status |
+| `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]` → new guest or team member |
 | `POST` | `/api/auth/login` · `/logout` | – | Admin session |
-| `GET` | `/api/admin/stats` · `/system` | admin | Dashboard numbers, engine and policy info |
-| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images |
-| `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete |
+| `GET` | `/api/admin/stats` · `/system` | admin | Overview numbers (incl. workshop status, team hours this week), engine and policy info |
+| `GET` | `/api/admin/hours` | admin | Today, this week and this season per team member, with days attended |
+| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam, clearances |
+| `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
 | `GET/DELETE` | `/api/admin/samples/{id}[/image]` | admin | Sample thumbnail / delete sample |
 | `GET/DELETE` | `/api/admin/events` | admin | Paginated access log / clear |
+| `POST` | `/api/admin/maintenance/sign-out-everyone` | admin | Sign out everyone still inside (logged as an admin sign-out) |
 | `POST` | `/api/admin/maintenance/purge-expired-guests` | admin | Delete expired guests |
 | `POST` | `/api/admin/maintenance/reload-index` | admin | Rebuild the in-memory index |
 
@@ -234,10 +368,10 @@ unknown. Enrolling several samples per person, in the lighting at the door, matt
 
 ```
 app/
-  main.py              App factory: wiring, middleware, static pages
+  main.py              App factory: wiring, middleware, static pages, closing-time watcher
   config.py            Settings (FC_* environment variables)
-  database.py          SQLAlchemy engine / sessions
-  models.py            Person, FaceSample, AccessEvent
+  database.py          SQLAlchemy engine / sessions, additive schema upgrades
+  models.py            Person (role, subteam, clearances), FaceSample, AccessEvent
   schemas.py           Pydantic request/response models
   security.py          Credential check, login throttling
   core/                ── Face recognition core (no web or DB code)
@@ -248,19 +382,25 @@ app/
   services/            ── Business rules
     people.py          Enrolment, duplicate checks, CRUD, purge, stats
     access.py          Access rules, direction, cooldown, access log
+    team.py            Roles per kind, member-only fields, who is in the workshop
+    attendance.py      Visits from events, hours per day/week/season, closing-time sign-out
   api/                 ── HTTP routers
     kiosk.py  auth.py  admin.py  deps.py
 web/
   index.html           Kiosk markup and view templates
   admin.html           Admin shell
-  assets/css/          fonts.css, base.css (design system), kiosk.css, admin.css
-  assets/fonts/        Instrument Serif, IBM Plex Sans/Mono (woff2, OFL)
-  assets/img/          ruler and perforation SVG tiles
-  assets/js/lib/       api (timeouts, cancellation), camera, dom, format, ui, wakelock
+  assets/css/          fonts.css, fonts-cjk.css, base.css (design system), kiosk.css, admin.css
+  assets/fonts/        Archivo, Inter, JetBrains Mono; cjk/ Noto Sans TC slices (woff2, OFL)
+  assets/img/          ruler and perforation SVG tiles; brand/ team crest and icons
+  assets/js/i18n/      en.js, zh-Hant.js — every interface string
+  assets/js/lib/       api (timeouts, cancellation), camera, dom, format, i18n, ui, wakelock
   assets/js/kiosk/     main (state machine), scanner, overlay, views
-  assets/js/admin/     main (router, session), overview, people, person-editor, log, system
+  assets/js/admin/     main (router, session), overview, people, person-editor, hours, log, system
+install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
+scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/download_models.py   Fetch the ONNX models
-scripts/seed_demo.py         Demo people and access history
+scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
+scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
 
@@ -290,11 +430,14 @@ models are not downloaded.
 - Responses include a strict Content-Security-Policy and other hardening headers.
 - **No liveness detection:** a good printed photo or a phone screen may fool a standard 2D camera. For
   high-security doors, add an anti-spoofing / liveness model or an IR or depth camera. Treat this system as
-  a convenience and visitor-management layer, not as the only lock.
-- The kiosk endpoints are public by design (anyone at the kiosk can register). Use
-  `FC_REQUIRE_USER_APPROVAL=true` if new users must be vetted, and keep the server on a trusted network.
-- Check local regulations (such as GDPR or BIPA) about biometric data, consent notices and retention.
-  *Purge expired guests* helps with retention.
+  a sign-in book and hours counter, not as the lock on the machine room.
+- The kiosk endpoints are public by design (anyone at the kiosk can register). Keep
+  `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted, and keep the server on the school
+  network. `/api/kiosk/status` returns counts only, never names.
+- Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
+  thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
+  Protection Act, and delete people who leave the team.
+- *Purge expired guests* removes visitors whose pass has ended.
 
 ## License
 

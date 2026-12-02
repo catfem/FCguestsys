@@ -1,0 +1,223 @@
+"""Team 8806 workshop rules: roles, mentors on site, attendance hours and closing time."""
+
+from datetime import datetime, timedelta
+
+from app.models import AccessEvent, Direction, Person, PersonType, Role
+from app.services.attendance import Attendance, Visit, visits_from_events
+from tests.conftest import BLUE, GREEN, RED, make_image, register, scan
+
+# Asia/Taipei is UTC+8 all year, so local 19:00 is 11:00 UTC.
+TPE = timedelta(hours=8)
+
+
+def utc(local: str) -> datetime:
+    """Naive UTC for a Taipei wall-clock time like '2026-12-01 19:00'."""
+    return datetime.fromisoformat(local) - TPE
+
+
+# ------------------------------------------------------------------ roles
+def test_registration_defaults_and_validates_roles(client):
+    student = register(client, RED, full_name="林怡君", subteam="engineering").json()["person"]
+    assert student["role"] == "student" and student["subteam"] == "engineering"
+
+    guest = register(client, GREEN, person_type="guest", full_name="訪客", subteam="marketing")
+    guest = guest.json()["person"]
+    assert guest["role"] == "visitor" and guest["subteam"] is None  # subteams are for members
+
+    wrong = register(client, BLUE, person_type="guest", full_name="X", role="mentor").json()
+    assert wrong["code"] == "role_mismatch"
+
+
+def test_team_members_get_team_numbers(client):
+    def member_id(color, **fields):
+        return register(client, color, **fields).json()["person"]["member_id"]
+
+    assert member_id(RED, member_id="8806-S07") == "8806-S07"  # typed in: kept
+    assert member_id(GREEN) == "8806-S08"  # next after the highest student number
+    assert member_id(BLUE, role="mentor") == "8806-M01"
+
+
+def test_admin_sets_clearances_and_type_change_resets_member_fields(admin_client):
+    files = [("images", ("a.png", make_image(RED), "image/png"))]
+    data = {
+        "full_name": "黃冠宇",
+        "person_type": "user",
+        "role": "mentor",
+        "subteam": "programming",
+        "clearances": ["cnc", "laser_cutter", "cnc"],
+    }
+    person = admin_client.post("/api/admin/people", data=data, files=files).json()
+    assert person["role"] == "mentor" and person["clearances"] == ["cnc", "laser_cutter"]
+
+    url = f"/api/admin/people/{person['id']}"
+    updated = admin_client.patch(url, json={"clearances": ["large_machines"]}).json()
+    assert updated["clearances"] == ["large_machines"]
+
+    as_guest = admin_client.patch(url, json={"person_type": "guest"}).json()
+    assert as_guest["role"] == "visitor"
+    assert as_guest["subteam"] is None and as_guest["clearances"] == []
+    assert admin_client.patch(url, json={"role": "student"}).json()["code"] == "role_mismatch"
+
+
+# ------------------------------------------------------------ site status
+def test_mentor_needed_until_a_mentor_signs_in(admin_client):
+    register(admin_client, RED, full_name="Student")
+    mentor = register(admin_client, GREEN, full_name="Mentor").json()["person"]
+    admin_client.patch(f"/api/admin/people/{mentor['id']}", json={"role": "mentor"})
+
+    first = scan(admin_client, RED).json()
+    assert first["site"]["students_inside"] == 1 and first["site"]["mentor_needed"] is True
+    assert admin_client.get("/api/kiosk/status").json()["mentor_needed"] is True
+
+    scan(admin_client, GREEN)
+    status = admin_client.get("/api/kiosk/status").json()
+    assert status == {**status, "students_inside": 1, "mentors_inside": 1, "mentor_needed": False}
+    assert admin_client.get("/api/admin/stats").json()["site"]["mentors_inside"] == 1
+
+
+def test_manual_presence_change_is_logged(admin_client):
+    person = register(admin_client, RED).json()["person"]
+    admin_client.patch(f"/api/admin/people/{person['id']}", json={"is_inside": True})
+    event = admin_client.get("/api/admin/events").json()["items"][0]
+    assert event["source"] == "admin" and event["direction"] == "in" and event["granted"]
+
+
+# ------------------------------------------------------------------ hours
+def _event(person, direction, at, granted=True):
+    return AccessEvent(
+        person_id=person.id,
+        person_name=person.full_name,
+        person_type=person.person_type,
+        direction=direction,
+        granted=granted,
+        created_at=at,
+    )
+
+
+def test_visits_pair_entries_and_exits():
+    events = [
+        AccessEvent(direction=Direction.OUT, granted=True, created_at=utc("2026-12-01 15:00")),
+        AccessEvent(direction=Direction.IN, granted=True, created_at=utc("2026-12-01 16:00")),
+        AccessEvent(direction=Direction.IN, granted=True, created_at=utc("2026-12-01 16:05")),
+        AccessEvent(direction=Direction.IN, granted=False, created_at=utc("2026-12-01 16:30")),
+        AccessEvent(direction=Direction.OUT, granted=True, created_at=utc("2026-12-01 18:00")),
+        AccessEvent(direction=Direction.IN, granted=True, created_at=utc("2026-12-01 19:00")),
+    ]
+    visits = visits_from_events(events, open_until=utc("2026-12-01 20:30"))
+    assert visits == [
+        Visit(utc("2026-12-01 16:00"), utc("2026-12-01 18:00")),
+        Visit(utc("2026-12-01 19:00"), utc("2026-12-01 20:30")),
+    ]
+    assert len(visits_from_events(events, open_until=None)) == 1
+
+
+def test_hours_today_week_and_season(client):
+    register(client, RED, full_name="林怡君")
+    settings = client.app.state.settings
+    with client.app.state.session_factory() as db:
+        person = db.query(Person).one()
+        db.add_all(
+            [
+                _event(person, Direction.IN, utc("2026-11-23 16:00")),  # previous week: 3 h
+                _event(person, Direction.OUT, utc("2026-11-23 19:00")),
+                _event(person, Direction.IN, utc("2026-11-30 16:30")),  # Monday this week: 4.5 h
+                _event(person, Direction.OUT, utc("2026-11-30 21:00")),
+                _event(person, Direction.IN, utc("2026-12-01 16:00")),  # today, still inside
+            ]
+        )
+        person.is_inside = True
+        db.commit()
+
+        attendance = Attendance(db, settings)
+        now = utc("2026-12-01 18:15")
+        hours = attendance.summary(person, now)
+        assert (hours.today, hours.week, hours.season) == (8100, 8100 + 16200, 8100 + 16200 + 10800)
+
+        report = attendance.report(now)
+        assert report.season_start == "2026-09-01" and report.week_start == "2026-11-30"
+        assert report.items[0].days == 3 and report.items[0].season == hours.season
+
+
+def test_hours_report_endpoint_lists_members_only(admin_client):
+    register(admin_client, RED, full_name="Student")
+    register(admin_client, GREEN, person_type="guest", full_name="Guest")
+    scan(admin_client, RED)
+    report = admin_client.get("/api/admin/hours").json()
+    assert [row["full_name"] for row in report["items"]] == ["Student"]
+    assert report["timezone"] == "Asia/Taipei"
+
+
+def test_scan_shows_hours_for_members_not_guests(client):
+    register(client, RED, full_name="Member")
+    register(client, GREEN, person_type="guest", full_name="Guest")
+    assert scan(client, RED).json()["hours"] == {"today": 0, "week": 0, "season": 0}
+    assert scan(client, GREEN).json()["hours"] is None
+
+
+# --------------------------------------------------------------- closing
+def test_auto_sign_out_after_closing_with_grace(client):
+    register(client, RED, full_name="Late leaver")
+    with client.app.state.session_factory() as db:
+        person = db.query(Person).one()
+        db.add(_event(person, Direction.IN, utc("2026-12-01 19:00")))
+        person.is_inside = True
+        db.commit()
+
+        attendance = Attendance(db, client.app.state.settings)
+        assert attendance.auto_sign_out(utc("2026-12-01 21:10")) == []  # within the grace period
+        assert attendance.auto_sign_out(utc("2026-12-01 21:20")) == ["Late leaver"]
+        assert attendance.auto_sign_out(utc("2026-12-01 21:30")) == []  # nothing left to do
+
+        last = db.query(AccessEvent).order_by(AccessEvent.id.desc()).first()
+        assert last.direction == Direction.OUT and last.source == "auto"
+        assert last.created_at == utc("2026-12-01 21:00") and last.reason_code == "closing"
+        assert db.get(Person, person.id).is_inside is False
+
+
+def test_entering_after_closing_lasts_until_midnight(client):
+    register(client, RED, full_name="Build night")
+    with client.app.state.session_factory() as db:
+        attendance = Attendance(db, client.app.state.settings)
+        assert attendance.sign_out_deadline(utc("2026-12-01 21:30")) == utc("2026-12-02 00:00")
+        assert attendance.sign_out_deadline(utc("2026-12-01 08:00")) == utc("2026-12-01 21:00")
+
+
+def test_auto_sign_out_can_be_turned_off(client):
+    client.app.state.settings.auto_sign_out = False
+    register(client, RED)
+    with client.app.state.session_factory() as db:
+        person = db.query(Person).one()
+        person.is_inside = True
+        db.commit()
+        assert (
+            Attendance(db, client.app.state.settings).auto_sign_out(utc("2026-12-02 03:00")) == []
+        )
+
+
+def test_sign_everyone_out(admin_client):
+    register(admin_client, RED)
+    register(admin_client, GREEN, person_type="guest")
+    scan(admin_client, RED)
+    scan(admin_client, GREEN)
+    result = admin_client.post("/api/admin/maintenance/sign-out-everyone").json()
+    assert result["count"] == 2
+    assert admin_client.get("/api/kiosk/status").json()["students_inside"] == 0
+
+
+def test_mentor_property():
+    assert Person(person_type=PersonType.USER, role=Role.MENTOR).is_mentor
+    assert not Person(person_type=PersonType.GUEST, role=Role.VISITOR).is_mentor
+
+
+# --------------------------------------------------------------- settings
+def test_env_template_values_parse(monkeypatch):
+    import pytest
+
+    from app.config import Settings
+
+    monkeypatch.setenv("FC_SEASON_START", "")
+    monkeypatch.setenv("FC_CLOSING_TIME", "20:30")
+    settings = Settings(_env_file=None)
+    assert settings.season_start is None and settings.closing_time.strftime("%H:%M") == "20:30"
+    with pytest.raises(ValueError, match="Unknown time zone"):
+        Settings(_env_file=None, timezone="Mars/Olympus")

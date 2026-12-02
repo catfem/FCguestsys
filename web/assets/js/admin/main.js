@@ -2,16 +2,21 @@
 //
 // Routes look like  #/people?view=guests&q=jensen . Each page gets an AbortSignal that is
 // cancelled when the user navigates away, so slow responses can never paint over a newer page.
+// Switching language re-renders the current page in place.
 import { api, isAbort } from '../lib/api.js';
-import { $, $$ } from '../lib/dom.js';
+import { $, $$, h } from '../lib/dom.js';
+import {
+  applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t, tNodes,
+} from '../lib/i18n.js';
 import { hydrateIcons, toast } from '../lib/ui.js';
 import log from './log.js';
 import overview from './overview.js';
 import people from './people.js';
+import hours from './hours.js';
 import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { overview, people, log, system };
+const ROUTES = { overview, people, hours, log, system };
 const DEFAULT_ROUTE = 'overview';
 
 const els = {
@@ -31,6 +36,12 @@ const els = {
 };
 
 const current = { controller: null, cleanup: null, name: null };
+const session = { username: null, notice: null, config: { location_name: '', location_name_zh: '' } };
+
+/** The workshop's name in the current language. */
+const locationName = () => (getLanguage() === 'zh-Hant' && session.config.location_name_zh
+  ? session.config.location_name_zh
+  : session.config.location_name);
 
 /* ------------------------------------------------------------------ routing */
 
@@ -70,12 +81,13 @@ async function route() {
     if (link.dataset.route === name) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  els.kicker.textContent = `${String(index).padStart(2, '0')} / ${page.title}`;
-  els.title.textContent = page.heading ?? page.title;
-  els.lede.textContent = page.lede ?? '';
+  const title = t(page.titleKey);
+  els.kicker.textContent = `${String(index).padStart(2, '0')} / ${title}`;
+  els.title.textContent = t(page.headingKey ?? page.titleKey);
+  els.lede.textContent = page.ledeKey ? t(page.ledeKey) : '';
   els.actions.replaceChildren();
   els.view.replaceChildren(loadingState());
-  document.title = `${page.title} · Admin · FCguestsys`;
+  document.title = `${t('admin.pageTitle', { page: title })} · FCguestsys`;
 
   const ctx = {
     signal: controller.signal,
@@ -90,27 +102,41 @@ async function route() {
     else current.cleanup = cleanup ?? null;
   } catch (err) {
     if (isAbort(err) || controller.signal.aborted || err.status === 401) return;
-    els.view.replaceChildren(errorState(err, route));
+    els.view.replaceChildren(errorState(err, errorText(err), route));
   }
 }
 
 /* ---------------------------------------------------------------- session */
 
-function showLogin(notice = '') {
+function renderLoginCopy() {
+  $('#login-lede').replaceChildren(...tNodes('admin.login.lede', {
+    location: h('span', {}, locationName() || '—'),
+  }));
+  els.loginNotice.textContent = session.notice ? t(session.notice) : '';
+  els.loginNotice.hidden = !session.notice;
+}
+
+function showLogin(noticeKey = null) {
   teardown();
+  session.notice = noticeKey;
   els.app.hidden = true;
   els.login.hidden = false;
-  els.loginNotice.textContent = notice;
-  els.loginNotice.hidden = !notice;
+  renderLoginCopy();
   els.loginForm.elements.username.focus();
 }
 
 function showApp(username) {
+  session.username = username;
   els.login.hidden = true;
   els.app.hidden = false;
-  $('#account-name').textContent = username;
+  renderAccount();
   route();
 }
+
+const renderAccount = () => {
+  $('#account-line').textContent = t('admin.nav.signedInAs', { name: session.username ?? '' });
+  $('#sidebar-location').textContent = locationName() || t('kiosk.workshop');
+};
 
 async function submitLogin(event) {
   event.preventDefault();
@@ -118,17 +144,17 @@ async function submitLogin(event) {
   const button = $('button[type="submit"]', els.loginForm);
   els.loginError.hidden = true;
   if (!username || !password) {
-    els.loginError.textContent = 'Enter both your username and password.';
+    els.loginError.textContent = t('admin.login.missing');
     els.loginError.hidden = false;
     return;
   }
   button.disabled = true;
   try {
-    const session = await api.post('/api/auth/login', { username, password });
+    const result = await api.post('/api/auth/login', { username, password });
     els.loginForm.reset();
-    showApp(session.username);
+    showApp(result.username);
   } catch (err) {
-    els.loginError.textContent = err.status === 401 ? 'That username and password do not match.' : err.message;
+    els.loginError.textContent = errorText(err);
     els.loginError.hidden = false;
     els.loginForm.elements.password.select();
   } finally {
@@ -138,7 +164,7 @@ async function submitLogin(event) {
 
 async function logout() {
   await api.post('/api/auth/logout').catch(() => {});
-  showLogin('You have signed out.');
+  showLogin('admin.login.signedOut');
 }
 
 /* ----------------------------------------------------------------- chrome */
@@ -155,17 +181,31 @@ function closeMenu() {
   els.menuToggle.setAttribute('aria-expanded', 'false');
 }
 
-async function loadSiteNames() {
+async function loadSiteConfig() {
   try {
-    const config = await api.get('/api/kiosk/config');
-    $$('[data-config]').forEach((el) => { el.textContent = config[el.dataset.config] ?? el.textContent; });
+    session.config = await api.get('/api/kiosk/config');
+    $$('[data-config]').forEach((el) => { el.textContent = session.config[el.dataset.config] ?? el.textContent; });
+    applyServerDefault(session.config.default_language);
+    if (!els.login.hidden) renderLoginCopy();
+    if (!els.app.hidden) renderAccount();
   } catch { /* cosmetic only */ }
 }
 
 /* ------------------------------------------------------------------- boot */
 
 async function init() {
+  initLanguage();
   hydrateIcons();
+  $('#login-lang-slot').replaceWith(languageSwitch());
+  $('#sidebar-lang-slot').replaceWith(languageSwitch());
+  onLanguageChange(() => {
+    if (!els.login.hidden) renderLoginCopy();
+    if (!els.app.hidden) {
+      renderAccount();
+      route(); // re-render the current page in the new language
+    }
+  });
+
   els.loginForm.addEventListener('submit', submitLogin);
   $('#logout').addEventListener('click', logout);
   els.menuToggle.addEventListener('click', openMenu);
@@ -173,17 +213,17 @@ async function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
   window.addEventListener('hashchange', route);
   window.addEventListener('fc:unauthorized', () => {
-    if (!els.app.hidden) showLogin('Your session ended. Sign in again to continue where you left off.');
+    if (!els.app.hidden) showLogin('admin.login.expired');
   });
-  loadSiteNames();
+  loadSiteConfig();
 
   try {
-    const session = await api.get('/api/auth/session');
-    if (session.authenticated) showApp(session.username);
+    const result = await api.get('/api/auth/session');
+    if (result.authenticated) showApp(result.username);
     else showLogin();
   } catch (err) {
     showLogin();
-    toast(err.message, 'error');
+    toast(errorText(err), 'error');
   }
 }
 

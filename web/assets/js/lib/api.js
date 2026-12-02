@@ -6,11 +6,15 @@ export class ApiError extends Error {
   /**
    * @param {string} message  Human-readable message, safe to show.
    * @param {number} status   HTTP status, 0 for network failures, -1 for timeouts.
+   * @param {string} [code]    Stable error code from the server (see errors.* in the catalogs).
+   * @param {object} [params]  Values used in the message, e.g. { name } for face_registered.
    */
-  constructor(message, status) {
+  constructor(message, status, code = null, params = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
+    this.params = params ?? {};
   }
 
   get offline() {
@@ -66,8 +70,8 @@ export async function request(method, url, { json, form, query, signal, timeout 
       response = await fetch(withQuery(url, query), init);
     } catch (err) {
       if (signal?.aborted) throw err; // caller cancelled: propagate AbortError untouched
-      if (timedOut) throw new ApiError('The server took too long to answer.', -1);
-      throw new ApiError('Cannot reach the server.', 0);
+      if (timedOut) throw new ApiError('The server took too long to answer.', -1, 'timeout');
+      throw new ApiError('Cannot reach the server.', 0, 'offline');
     }
 
     if (response.status === 401 && !url.startsWith('/api/auth/')) {
@@ -77,7 +81,8 @@ export async function request(method, url, { json, form, query, signal, timeout 
 
     const body = await response.json().catch(() => null);
     if (!response.ok) {
-      throw new ApiError(describe(body?.detail, `Request failed (${response.status}).`), response.status);
+      const message = describe(body?.detail, `Request failed (${response.status}).`);
+      throw new ApiError(message, response.status, body?.code ?? null, body?.params);
     }
     return body;
   } finally {
@@ -86,11 +91,12 @@ export async function request(method, url, { json, form, query, signal, timeout 
   }
 }
 
-/** Multipart form from plain fields (empty values skipped) plus image blobs. */
+/** Multipart form from plain fields (empty values skipped; arrays repeat the field) plus images. */
 export function buildForm(fields = {}, images = [], imageField = 'images') {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined && value !== null && value !== '') form.append(key, value);
+    if (Array.isArray(value)) value.forEach((item) => form.append(key, item));
+    else if (value !== undefined && value !== null && value !== '') form.append(key, value);
   }
   images.forEach((blob, i) => form.append(imageField, blob, `face-${String(i + 1).padStart(2, '0')}.jpg`));
   return form;

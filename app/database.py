@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
@@ -33,6 +33,37 @@ def create_db_engine(url: str) -> Engine:
             cursor.close()
 
     return engine
+
+
+def upgrade_schema(engine: Engine) -> list[str]:
+    """Create missing tables and add new nullable columns to existing ones.
+
+    ``create_all`` never alters an existing table, so a database made by an older version would
+    lack columns added since. This adds them (additive changes only) and returns what it added.
+    """
+    Base.metadata.create_all(engine)
+    inspector = inspect(engine)
+    quote = engine.dialect.identifier_preparer.quote
+    added: list[str] = []
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            existing = {column["name"] for column in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in existing:
+                    continue
+                if not column.nullable:
+                    raise RuntimeError(
+                        f"Cannot add required column {table.name}.{column.name} automatically."
+                    )
+                column_type = column.type.compile(engine.dialect)
+                conn.execute(
+                    text(
+                        f"ALTER TABLE {quote(table.name)} "
+                        f"ADD COLUMN {quote(column.name)} {column_type}"
+                    )
+                )
+                added.append(f"{table.name}.{column.name}")
+    return added
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:

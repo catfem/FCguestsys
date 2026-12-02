@@ -12,6 +12,8 @@ from app.config import Settings
 from app.core import FaceService
 from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
 from app.schemas import AccessCode, AccessResult, FaceBox, PersonPublic, ScanResult
+from app.services.attendance import Attendance
+from app.services.team import site_status
 
 DirectionMode = Literal["auto", "in", "out"]
 
@@ -49,12 +51,17 @@ class AccessService:
 
         similarity = result.match.similarity
         access = self._record_passage(person, mode, similarity)
+        hours = None
+        if person.person_type == PersonType.USER:
+            hours = Attendance(self.db, self.settings).summary(person)
         return ScanResult(
             status="recognized",
             face=face,
             person=PersonPublic.model_validate(person),
             similarity=round(similarity, 4),
             access=access,
+            hours=hours,
+            site=site_status(self.db, self.settings),
         )
 
     def _record_passage(
@@ -96,6 +103,7 @@ class AccessService:
             direction=direction,
             granted=granted,
             reason=reason,
+            reason_code=None if granted else code,
             similarity=round(similarity, 4),
             created_at=now,
         )

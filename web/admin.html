@@ -3,70 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FAF9F6">
-  <title>Admin · FCguestsys</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#121316">
+  <title>Admin · 8806 Workshop</title>
+  <link rel="icon" href="/assets/img/brand/favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/img/brand/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/css/base.css">
   <link rel="stylesheet" href="/assets/css/admin.css">
   <script type="module" src="/assets/js/admin/main.js"></script>
 </head>
 <body class="admin">
+  <!-- English fallback text; data-i18n elements are replaced from assets/js/i18n/ on load. -->
+
   <!-- ================================ Sign in ================================ -->
   <div class="login" id="login" hidden>
+    <span class="login-lang" id="login-lang-slot"></span>
     <section class="login-copy">
-      <p class="eyebrow"><span data-config="app_name">FCguestsys</span> · Administration</p>
-      <h1 class="display login-title">Front desk administration.</h1>
-      <p class="lede">Approve new profiles, change who can enter, and read every entry and exit recorded at <span data-config="location_name">the main entrance</span>.</p>
+      <img class="crest login-crest" src="/assets/img/brand/crest-640.webp" width="128" height="128" alt="OLPDL scorpion crest">
+      <p class="eyebrow"><span data-config="team_number">8806</span> · <span data-config="team_name">OLPDL</span> · <span data-i18n="admin.appSection">Administration</span></p>
+      <h1 class="display login-title" data-i18n="admin.login.title">Front desk administration.</h1>
+      <p class="lede" id="login-lede">Approve new profiles, change who can enter, and read every entry and exit recorded at the workshop.</p>
       <dl class="login-facts">
-        <div><dt>Session</dt><dd>Signs out after 8 hours</dd></div>
-        <div><dt>Lockout</dt><dd>5 wrong passwords pause sign-in for 5 minutes</dd></div>
-        <div><dt>Kiosk</dt><dd><a href="/">Back to the sign-in screen</a></dd></div>
+        <div><dt data-i18n="admin.login.session">Session</dt><dd data-i18n="admin.login.sessionText">Signs out after 8 hours</dd></div>
+        <div><dt data-i18n="admin.login.lockout">Lockout</dt><dd data-i18n="admin.login.lockoutText">5 wrong passwords pause sign-in for 5 minutes</dd></div>
+        <div><dt data-i18n="admin.login.kiosk">Kiosk</dt><dd><a href="/" data-i18n="admin.login.kioskLink">Back to the sign-in screen</a></dd></div>
       </dl>
     </section>
 
     <form class="login-form" id="login-form" novalidate>
-      <p class="eyebrow">Sign in</p>
+      <p class="eyebrow" data-i18n="admin.login.signIn">Sign in</p>
       <p class="login-notice" id="login-notice" hidden></p>
       <label class="field">
-        <span class="field-label">Username</span>
+        <span class="field-label" data-i18n="admin.login.username">Username</span>
         <input class="input" name="username" autocomplete="username" required>
       </label>
       <label class="field">
-        <span class="field-label">Password</span>
+        <span class="field-label" data-i18n="admin.login.password">Password</span>
         <input class="input" name="password" type="password" autocomplete="current-password" required>
       </label>
       <p class="login-error" id="login-error" role="alert" hidden></p>
-      <button class="btn btn-primary btn-lg" type="submit">Sign in</button>
+      <button class="btn btn-primary btn-lg" type="submit" data-i18n="admin.login.signIn">Sign in</button>
     </form>
   </div>
 
   <!-- ================================= Shell ================================= -->
   <div class="shell" id="app" hidden>
-    <aside class="sidebar" id="sidebar" aria-label="Sections">
+    <aside class="sidebar" id="sidebar" aria-label="Sections" data-i18n-aria-label="admin.nav.sections">
       <div class="sidebar-id">
-        <a class="wordmark" href="#/overview" data-config="app_name">FCguestsys</a>
-        <p class="eyebrow" data-config="location_name">Main entrance</p>
+        <img class="crest" src="/assets/img/brand/crest-160.webp" width="44" height="44" alt="">
+        <a class="wordmark" href="#/overview" data-config="team_number">8806</a>
+        <p class="eyebrow" id="sidebar-location">Workshop</p>
       </div>
       <nav class="nav">
-        <a href="#/overview" data-route="overview"><span class="mono">01</span>Overview</a>
-        <a href="#/people" data-route="people"><span class="mono">02</span>People</a>
-        <a href="#/log" data-route="log"><span class="mono">03</span>Access log</a>
-        <a href="#/system" data-route="system"><span class="mono">04</span>System</a>
+        <a href="#/overview" data-route="overview"><span class="mono">01</span><span data-i18n="admin.nav.overview">Overview</span></a>
+        <a href="#/people" data-route="people"><span class="mono">02</span><span data-i18n="admin.nav.people">People</span></a>
+        <a href="#/hours" data-route="hours"><span class="mono">03</span><span data-i18n="admin.nav.hours">Hours</span></a>
+        <a href="#/log" data-route="log"><span class="mono">04</span><span data-i18n="admin.nav.log">Access log</span></a>
+        <a href="#/system" data-route="system"><span class="mono">05</span><span data-i18n="admin.nav.system">System</span></a>
       </nav>
       <div class="sidebar-foot">
-        <a class="sidebar-link" href="/" target="_blank" rel="noopener">Open the kiosk <i data-icon="external"></i></a>
-        <p class="small muted">Signed in as <strong id="account-name">admin</strong></p>
-        <button class="link-action" id="logout" type="button">Sign out</button>
+        <span id="sidebar-lang-slot"></span>
+        <a class="sidebar-link" href="/" target="_blank" rel="noopener"><span data-i18n="admin.nav.openKiosk">Open the kiosk</span> <i data-icon="external"></i></a>
+        <p class="small muted" id="account-line">Signed in as admin</p>
+        <button class="link-action" id="logout" type="button" data-i18n="admin.nav.signOut">Sign out</button>
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
 
     <div class="content">
       <div class="mobile-bar">
-        <button class="btn btn-icon" id="menu-toggle" type="button" aria-label="Open sections" aria-expanded="false"><i data-icon="menu"></i></button>
-        <span class="wordmark" data-config="app_name">FCguestsys</span>
+        <button class="btn btn-icon" id="menu-toggle" type="button" aria-label="Open sections" data-i18n-aria-label="admin.nav.openMenu" aria-expanded="false"><i data-icon="menu"></i></button>
+        <img class="crest" src="/assets/img/brand/crest-160.webp" width="28" height="28" alt="">
+        <span class="wordmark" data-config="team_number">8806</span>
       </div>
       <header class="page-head">
         <div>

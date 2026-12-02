@@ -6,16 +6,23 @@
 //
 // Every phase owns its timers; leaving a phase clears them, so stale timers can never
 // navigate away from a screen someone is using.
+//
+// Status texts (caption, camera state, connection) are kept as message keys, so a language
+// switch can re-render them instead of leaving stale text behind.
 import { api, buildForm } from '../lib/api.js';
 import { Camera } from '../lib/camera.js';
 import { $, $$ } from '../lib/dom.js';
 import { formatLongDay, formatTime, percent } from '../lib/format.js';
+import {
+  applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t,
+} from '../lib/i18n.js';
 import { startClock } from '../lib/ui.js';
 import { keepScreenAwake } from '../lib/wakelock.js';
 import { drawSnapshot, FaceOverlay } from './overlay.js';
 import { Scanner } from './scanner.js';
 import {
-  applyType, idleView, registerView, resultView, setFieldError, showFormError, successView, unknownView,
+  applyType, chosenRole, idleView, registerView, renderSite, resultView, setFieldError, showFormError,
+  successView, unknownView,
 } from './views.js';
 
 const TIMING = {
@@ -25,6 +32,7 @@ const TIMING = {
   registerIdle: 120000,
   successIdle: 15000,
   cameraRetry: 5000,
+  statusPoll: 20000,
 };
 const UNKNOWN_CONFIRMATIONS = 2; // consecutive unknown frames before offering registration
 const MODES = ['auto', 'in', 'out'];
@@ -44,12 +52,20 @@ const els = {
   cameraErrorText: $('#camera-error-text'),
   connection: $('#connection'),
   connectionText: $('#connection-text'),
+  location: $('#location'),
+  openNote: $('#open-note'),
 };
 
 const state = {
   config: {
-    app_name: 'FCguestsys',
-    location_name: 'Main entrance',
+    app_name: '8806 Workshop',
+    team_number: '8806',
+    team_name: 'OLPDL',
+    location_name: 'Our Lady of Providence High School · Robotics workshop',
+    location_name_zh: '崇光高中 · 機器人工作室',
+    default_language: 'auto',
+    closing_time: '21:00',
+    require_mentor: true,
     registration_samples: 5,
     guest_pass_hours: 24,
     require_user_approval: false,
@@ -60,6 +76,12 @@ const state = {
   unknownStreak: 0,
   timers: [],
   objectUrls: [],
+  site: null, // who is in the workshop: from /api/kiosk/status and every scan
+  // Last status messages as [key, vars], re-rendered on language change.
+  caption: ['kiosk.caption.starting', {}],
+  cameraState: ['kiosk.cameraStarting', {}],
+  cameraError: null,
+  connection: null,
 };
 
 const camera = new Camera(els.video, { onLost: (err) => cameraFailed(err) });
@@ -92,7 +114,7 @@ function countdownToIdle(el, ms) {
   const ends = Date.now() + ms;
   const tick = () => {
     const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
-    if (el) el.textContent = `Returning to the start in ${left} s`;
+    if (el) el.textContent = t('kiosk.returning', { s: left });
     if (left === 0) goIdle();
   };
   tick();
@@ -102,24 +124,29 @@ function countdownToIdle(el, ms) {
 function goIdle() {
   state.unknownStreak = 0;
   overlay.clear();
-  enter('idle', idleView());
-  setCaption(camera.active ? 'Looking for a face.' : els.caption.textContent);
+  enter('idle', idleView(state.config, state.site));
+  if (camera.active) setCaption('kiosk.caption.looking');
 }
 
 function goResult(result, frame) {
+  if (result.site) state.site = result.site;
   const refused = !result.access.granted;
   const duration = refused ? TIMING.resultRefused : TIMING.resultGranted;
   const view = resultView(result, { duration });
   enter('result', view);
   drawSnapshot($('[data-slot="snapshot"] canvas', view), frame.blob, result.face.box);
-  setCaption(`${result.person.full_name}, matched at ${percent(result.similarity)} on ${formatTime(result.access.at)}.`);
+  setCaption('kiosk.caption.matched', {
+    name: result.person.full_name,
+    percent: percent(result.similarity),
+    time: formatTime(result.access.at),
+  });
   later(duration, goIdle);
 }
 
 function goUnknown() {
   const view = unknownView(state.config);
   enter('unknown', view);
-  setCaption('Face found, but not on file.');
+  setCaption('kiosk.caption.notOnFile');
   countdownToIdle($('[data-field="timeout"]', view), TIMING.unknownIdle);
 }
 
@@ -127,7 +154,7 @@ function goRegister(type) {
   const form = registerView(state.config, type);
   enter('register', form);
   overlay.clear();
-  setCaption('Registration. Fill in your details, then look at the camera.');
+  setCaption('kiosk.caption.registering');
   const keepAlive = () => {
     state.timers.forEach(clearTimeout);
     state.timers = [];
@@ -154,7 +181,7 @@ function goSuccess(person, blobs) {
   const view = successView({ person, samples: blobs.length, photoUrl, config: state.config });
   enter('success', view);
   if (photoUrl) state.objectUrls.push(photoUrl);
-  setCaption(`Registered ${person.full_name} with ${blobs.length} photos.`);
+  setCaption('kiosk.caption.registered', { name: person.full_name, count: blobs.length });
   countdownToIdle($('[data-field="timeout"]', view), TIMING.successIdle);
 }
 
@@ -166,14 +193,14 @@ function handleScan(result, frame) {
   if (result.status === 'no_face') {
     state.unknownStreak = 0;
     overlay.clear();
-    setCaption('Looking for a face.');
+    setCaption('kiosk.caption.looking');
     return;
   }
 
   if (result.status === 'unknown') {
     state.unknownStreak += 1;
-    overlay.draw(result.face, 'unknown', 'NOT ON FILE');
-    setCaption('Face found. Hold still for a moment.');
+    overlay.draw(result.face, 'unknown', t('kiosk.labelUnknown'));
+    setCaption('kiosk.caption.holdStill');
     if (state.unknownStreak >= UNKNOWN_CONFIRMATIONS) goUnknown();
     return;
   }
@@ -187,6 +214,12 @@ function handleScan(result, frame) {
 
 /* ============================================================ registration */
 
+function registrationErrorText(err) {
+  if (err.code === 'face_registered') return t('kiosk.register.alreadyYou', { message: errorText(err) });
+  if (err.code === 'no_face') return t('kiosk.register.unclear');
+  return errorText(err);
+}
+
 async function submitRegistration(form) {
   const submit = $('button[type="submit"]', form);
   if (submit.disabled) return;
@@ -195,43 +228,44 @@ async function submitRegistration(form) {
   const fields = Object.fromEntries(new FormData(form)); // disabled (hidden) fields are excluded
   fields.full_name = (fields.full_name ?? '').trim();
   fields.person_type = form.dataset.type;
+  fields.role = chosenRole(form);
   setFieldError(form, 'full_name', !fields.full_name);
   if (!fields.full_name) {
     form.elements.full_name.focus();
     return;
   }
   if (!camera.active) {
-    showFormError(form, 'The camera is not working, so we cannot take your photos. Please ask reception for help.');
+    showFormError(form, t('kiosk.register.cameraDown'));
     return;
   }
 
   enter('capturing');
   setFormDisabled(form, true);
-  submit.textContent = 'Taking photos…';
-  let blobs = [];
+  submit.textContent = t('kiosk.register.taking');
   try {
-    blobs = await captureWithProgress(state.config.registration_samples);
-    if (!blobs.length) throw new Error('The camera did not return any photos. Please try again.');
-    submit.textContent = 'Saving…';
-    setCaption('Saving your profile.');
+    const blobs = await captureWithProgress(state.config.registration_samples);
+    if (!blobs.length) {
+      backToForm(form, t('kiosk.register.noPhotos'));
+      return;
+    }
+    submit.textContent = t('kiosk.register.saving');
+    setCaption('kiosk.caption.saving');
     const result = await api.postForm('/api/kiosk/register', buildForm(fields, blobs));
     goSuccess(result.person, blobs);
   } catch (err) {
-    let message = err.message;
-    if (err.status === 409 && /already registered/i.test(message)) {
-      message = `${message} If that is you, press Cancel and look at the camera to sign in.`;
-    } else if (err.status === 422 && /face/i.test(message)) {
-      message = 'We could not see your face clearly in the photos. Face the camera in good light and try again.';
-    }
-    state.phase = 'register';
-    setFormDisabled(form, false);
-    submit.textContent = 'Take photos and register';
-    showFormError(form, message);
-    setCaption('Registration. Fill in your details, then look at the camera.');
-    later(TIMING.registerIdle, goIdle);
+    backToForm(form, registrationErrorText(err));
   } finally {
     els.capture.hidden = true;
   }
+}
+
+function backToForm(form, message) {
+  state.phase = 'register';
+  setFormDisabled(form, false);
+  $('button[type="submit"]', form).textContent = t('kiosk.register.submit');
+  showFormError(form, message);
+  setCaption('kiosk.caption.registering');
+  later(TIMING.registerIdle, goIdle);
 }
 
 function setFormDisabled(form, disabled) {
@@ -250,7 +284,7 @@ async function captureWithProgress(count) {
   };
   update(0);
   els.capture.hidden = false;
-  setCaption('Taking photos. Turn your head slightly between photos.');
+  setCaption('kiosk.caption.capturing');
   await new Promise((r) => setTimeout(r, 700)); // a moment to look at the camera
   return camera.captureSeries(count, { interval: 450, onProgress: update });
 }
@@ -260,11 +294,12 @@ async function captureWithProgress(count) {
 async function startCamera() {
   els.cameraError.hidden = true;
   els.stage.classList.remove('no-video');
-  setCameraState('Starting', null);
+  state.cameraError = null;
+  setCameraState('kiosk.cameraStarting', null);
   try {
     await camera.start();
-    setCameraState('Live', 'live');
-    if (state.phase === 'idle') setCaption('Looking for a face.');
+    setCameraState('kiosk.cameraLive', 'live');
+    if (state.phase === 'idle') setCaption('kiosk.caption.looking');
   } catch (err) {
     cameraFailed(err);
   }
@@ -273,32 +308,51 @@ async function startCamera() {
 function cameraFailed(err) {
   els.stage.classList.add('no-video');
   overlay.clear();
-  setCameraState('Unavailable', 'error');
-  els.cameraErrorText.textContent = err.message;
+  setCameraState('kiosk.cameraUnavailable', 'error');
+  state.cameraError = err.code ?? 'unknown';
+  renderCameraError();
   els.cameraError.hidden = false;
-  setCaption('The camera is not available. Reception can help you sign in.');
+  setCaption('kiosk.caption.cameraDown');
   // Temporary problems (unplugged, busy) are retried automatically; permission problems are not.
   if (['lost', 'busy', 'missing', 'unknown'].includes(err.code)) {
     setTimeout(() => { if (!camera.active) startCamera(); }, TIMING.cameraRetry);
   }
 }
 
-function setCameraState(text, tone) {
-  els.cameraState.textContent = text;
+const renderCameraError = () => {
+  if (state.cameraError) els.cameraErrorText.textContent = t(`camera.errors.${state.cameraError}`);
+};
+
+function setCameraState(key, tone) {
+  state.cameraState = [key, {}];
+  els.cameraState.textContent = t(key);
   if (tone) els.cameraDot.dataset.tone = tone;
   else delete els.cameraDot.dataset.tone;
 }
 
-const setCaption = (text) => { els.caption.textContent = text; };
+function setCaption(key, vars = {}) {
+  state.caption = [key, vars];
+  els.caption.textContent = t(key, vars);
+}
 
 /* ============================================================== connection */
 
-function showConnection({ state: status, latency, retryIn }) {
-  els.connection.dataset.state = status;
-  if (status === 'ok') els.connectionText.textContent = `Server connected · ${latency} ms`;
-  else if (status === 'retrying') els.connectionText.textContent = `Server not answering · retrying in ${Math.round(retryIn / 1000)} s`;
-  else els.connectionText.textContent = `Server offline · retrying every ${Math.round(retryIn / 1000)} s`;
-  if (status !== 'ok' && state.phase === 'idle') setCaption('Waiting for the server. Scanning resumes on its own.');
+function showConnection(status) {
+  state.connection = status;
+  renderConnection();
+  if (status.state !== 'ok' && state.phase === 'idle') setCaption('kiosk.caption.waitingServer');
+}
+
+function renderConnection() {
+  const status = state.connection;
+  if (!status) return;
+  const s = Math.round((status.retryIn ?? 0) / 1000);
+  els.connection.dataset.state = status.state;
+  els.connectionText.textContent = {
+    ok: () => t('kiosk.connected', { ms: status.latency }),
+    retrying: () => t('kiosk.retrying', { s }),
+    offline: () => t('kiosk.offline', { s }),
+  }[status.state]();
 }
 
 /* ===================================================================== mode */
@@ -322,13 +376,60 @@ function setupMode() {
   else select(MODES.includes(saved) ? saved : 'auto', false);
 }
 
+/* ========================================================== workshop status */
+
+async function pollStatus() {
+  try {
+    state.site = await api.get('/api/kiosk/status', null, { timeout: 8000 });
+    if (state.phase === 'idle') renderSite(els.panel, state.site);
+  } catch { /* the scan loop reports connection problems */ }
+}
+
+function renderLocation() {
+  const { location_name: en, location_name_zh: zh } = state.config;
+  els.location.textContent = getLanguage() === 'zh-Hant' && zh ? zh : en;
+}
+
+/** "Open until 21:00", or "Closed at 21:00" once closing time has passed (local time). */
+function renderOpenNote(now = new Date()) {
+  const closing = state.config.closing_time;
+  const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const closed = current >= closing;
+  els.openNote.textContent = t(closed ? 'kiosk.closedAt' : 'kiosk.openUntil', { time: closing });
+  els.openNote.toggleAttribute('data-closed', closed);
+}
+
+/* ================================================================ language */
+
+function onLanguage() {
+  // Static text (data-i18n) is already re-translated; refresh everything built from keys.
+  renderLocation();
+  renderOpenNote();
+  document.title = t('kiosk.pageTitle', { location: els.location.textContent });
+  const [captionKey, captionVars] = state.caption;
+  els.caption.textContent = t(captionKey, captionVars);
+  els.cameraState.textContent = t(state.cameraState[0]);
+  renderCameraError();
+  renderConnection();
+
+  if (state.phase === 'register') {
+    const form = $('form', els.panel);
+    applyType(form, state.config, form.dataset.type); // keeps what was typed
+  } else if (state.phase !== 'capturing') {
+    goIdle(); // other screens are short-lived; start over in the new language
+  }
+}
+
 /* ================================================================== config */
 
 async function loadConfig(attempt = 0) {
   try {
     state.config = { ...state.config, ...(await api.get('/api/kiosk/config')) };
     $$('[data-config]').forEach((el) => { el.textContent = state.config[el.dataset.config] ?? el.textContent; });
-    document.title = `Sign in · ${state.config.location_name}`;
+    renderLocation();
+    renderOpenNote();
+    document.title = t('kiosk.pageTitle', { location: els.location.textContent });
+    applyServerDefault(state.config.default_language);
   } catch {
     // Keep the defaults and try again; the scanner works without config.
     setTimeout(() => loadConfig(attempt + 1), Math.min(30000, 2000 * 2 ** attempt));
@@ -354,12 +455,19 @@ function bindPanelActions() {
 }
 
 function init() {
+  initLanguage();
+  $('#lang-slot').replaceWith(languageSwitch());
+  onLanguageChange(onLanguage);
+  setCaption('kiosk.caption.starting');
+
   const clock = $('#clock');
   const date = $('#date');
   startClock((now) => {
     clock.textContent = formatTime(now);
     date.textContent = formatLongDay(now);
+    renderOpenNote(now);
   });
+  renderLocation();
   setupMode();
   bindPanelActions();
   $('#camera-retry').addEventListener('click', startCamera);
@@ -371,6 +479,8 @@ function init() {
   goIdle();
   scanner.start();
   startCamera();
+  pollStatus();
+  setInterval(() => { if (!document.hidden) pollStatus(); }, TIMING.statusPoll);
 }
 
 init();

@@ -1,32 +1,63 @@
 // Presentational helpers shared by admin pages.
 import { h } from '../lib/dom.js';
+import { getLanguage, t } from '../lib/i18n.js';
 import { icon, portrait } from '../lib/ui.js';
 
-export const TYPE_LABEL = { user: 'User', guest: 'Guest' };
+export const typeTag = (type) => h('span', { class: type === 'guest' ? 'tag tag-quiet' : 'tag' }, t(`admin.type.${type}`));
 
-export const typeTag = (type) => h('span', { class: type === 'guest' ? 'tag tag-quiet' : 'tag' }, TYPE_LABEL[type] ?? type);
+/** Student / Mentor for members, the visit type for guests. Mentors are filled in 8806 blue. */
+export function roleTag(person) {
+  const role = person.role ?? (person.person_type === 'guest' ? 'visitor' : 'student');
+  const cls = role === 'mentor' ? 'tag tag-fill' : person.person_type === 'guest' ? 'tag tag-quiet' : 'tag';
+  return h('span', { class: cls }, t(`team.roles.${role}`));
+}
+
+export const subteamLabel = (subteam) => (subteam ? t(`team.subteams.${subteam}`) : null);
+export const clearanceList = (keys = []) => keys.map((key) => t(`team.clearances.${key}`)).join(' · ');
+
+/** "Auto" / "Admin" for entries the kiosk did not record itself. */
+export function sourceTag(event) {
+  if (event.source !== 'auto' && event.source !== 'admin') return null;
+  return h('span', { class: 'tag tag-quiet' }, t(`admin.source.${event.source}`));
+}
 
 export const isExpired = (person) =>
   person.person_type === 'guest' && Boolean(person.valid_until) && new Date(person.valid_until) < new Date();
 
 export function statusTag(person) {
-  if (isExpired(person)) return h('span', { class: 'tag tag-danger' }, 'Pass expired');
-  if (person.status === 'pending') return h('span', { class: 'tag tag-ink' }, 'Pending');
-  if (person.status === 'disabled') return h('span', { class: 'tag tag-danger' }, 'Disabled');
-  return h('span', { class: 'tag tag-accent' }, 'Active');
+  if (isExpired(person)) return h('span', { class: 'tag tag-danger' }, t('admin.status.expired'));
+  if (person.status === 'pending') return h('span', { class: 'tag tag-ink' }, t('admin.status.pending'));
+  if (person.status === 'disabled') return h('span', { class: 'tag tag-danger' }, t('admin.status.disabled'));
+  return h('span', { class: 'tag tag-accent' }, t('admin.status.active'));
 }
 
 export const presence = (inside) =>
-  h('span', { class: `presence${inside ? ' inside' : ''}` }, h('span', { class: 'sq' }), inside ? 'Inside' : 'Outside');
+  h('span', { class: `presence${inside ? ' inside' : ''}` }, h('span', { class: 'sq' }), t(inside ? 'admin.presence.inside' : 'admin.presence.outside'));
 
 export const sampleUrl = (id) => `/api/admin/samples/${id}/image`;
+
+/** The team number the admin shell shows (filled in from /api/kiosk/config at start-up). */
+export const teamNumber = () => document.querySelector('[data-config="team_number"]')?.textContent.trim() || '8806';
 
 export const personPortrait = (person, size = 36) =>
   portrait(person.full_name, { size, src: person.photo_sample_id ? sampleUrl(person.photo_sample_id) : null });
 
 export function eventKind(event) {
-  if (!event.granted) return { cls: 'refused', label: 'Refused' };
-  return event.direction === 'in' ? { cls: 'in', label: 'Entry' } : { cls: 'out', label: 'Exit' };
+  if (!event.granted) return { cls: 'refused', label: t('admin.event.refused') };
+  return event.direction === 'in'
+    ? { cls: 'in', label: t('admin.event.in') }
+    : { cls: 'out', label: t('admin.event.out') };
+}
+
+/**
+ * Why an entry was refused, in the current language. English keeps the stored reason (it
+ * includes the exact expiry time); other languages translate the reason code. Rows written
+ * before reason codes existed fall back to the stored text.
+ */
+export function eventReason(event) {
+  if (event.granted && !event.reason_code) return null;
+  if (getLanguage() !== 'en' && event.reason_code) return t(`reason.${event.reason_code}`);
+  return event.reason;
 }
 
 export const marker = (cls) => h('span', { class: `marker ${cls}`, 'aria-hidden': 'true' });
@@ -37,13 +68,14 @@ export function sectionHead(title, ...meta) {
 
 export const emptyLine = (text) => h('p', { class: 'empty-line' }, text);
 
-export const loadingState = () => h('div', { class: 'state', role: 'status' }, h('span', { class: 'spinner' }), h('span', {}, 'Loading'));
+export const loadingState = () =>
+  h('div', { class: 'state', role: 'status' }, h('span', { class: 'spinner' }), h('span', {}, t('common.loading')));
 
-export function errorState(err, retry) {
+export function errorState(err, message, retry) {
   return h('div', { class: 'state state-error', role: 'alert' },
-    h('h3', {}, err.offline ? 'The server is not answering.' : 'This page could not load.'),
-    h('p', {}, err.message),
-    retry && h('button', { class: 'btn btn-sm', type: 'button', onclick: retry }, icon('refresh'), 'Try again'));
+    h('h3', {}, t(err.offline ? 'admin.errorOffline' : 'admin.errorPage')),
+    h('p', {}, message),
+    retry && h('button', { class: 'btn btn-sm', type: 'button', onclick: retry }, icon('refresh'), t('common.tryAgain')));
 }
 
 export function debounce(fn, wait = 250) {
@@ -54,15 +86,15 @@ export function debounce(fn, wait = 250) {
   };
 }
 
-/** Text tabs with optional counts. `onSelect(value)` fires on click. */
-export function filterTabs(label, options, selected, onSelect) {
-  const group = h('div', { class: 'tabs', role: 'group', 'aria-label': label });
+/** Text tabs with optional counts. `options` are [value, messageKey]. */
+export function filterTabs(labelKey, options, selected, onSelect) {
+  const group = h('div', { class: 'tabs', role: 'group', 'aria-label': t(labelKey) });
   const render = (value, counts = {}) => {
-    group.replaceChildren(...options.map(([key, text]) => h('button', {
+    group.replaceChildren(...options.map(([key, messageKey]) => h('button', {
       type: 'button',
       'aria-pressed': String(key === value),
       onclick: () => onSelect(key),
-    }, text, counts[key] !== undefined && h('span', { class: 'count' }, String(counts[key])))));
+    }, t(messageKey), counts[key] !== undefined && h('span', { class: 'count' }, String(counts[key])))));
   };
   render(selected);
   return { el: group, render };
@@ -77,12 +109,15 @@ export function downloadText(filename, text, type = 'text/csv') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * CSV with a UTF-8 byte-order mark: without it, Excel opens the file as Big5/ANSI and Chinese
+ * names come out garbled. Cells that could break the format or run as formulas are quoted.
+ */
 export function toCsv(rows) {
   const cell = (value) => {
     const text = value === null || value === undefined ? '' : String(value);
-    // Quote everything that could break a cell, and neutralise spreadsheet formulas.
     const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
     return /[",\n\r]/.test(safe) || safe !== text ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
-  return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+  return `﻿${rows.map((row) => row.map(cell).join(',')).join('\r\n')}`;
 }

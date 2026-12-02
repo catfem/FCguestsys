@@ -16,9 +16,21 @@ from app.core.imaging import (
     embedding_to_bytes,
     encode_jpeg,
 )
-from app.models import AccessEvent, FaceSample, Person, PersonStatus, PersonType, utcnow
+from app.models import (
+    AccessEvent,
+    Clearance,
+    Direction,
+    FaceSample,
+    Person,
+    PersonStatus,
+    PersonType,
+    Role,
+    utcnow,
+)
 from app.schemas import PersonFields, PersonUpdate, Stats
+from app.services.attendance import Attendance
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.team import member_only, resolve_role, site_status
 
 MAX_IMAGES_PER_REQUEST = 20
 
@@ -33,7 +45,7 @@ class PeopleService:
     def get(self, person_id: int) -> Person:
         person = self.db.get(Person, person_id, options=[selectinload(Person.samples)])
         if person is None:
-            raise NotFoundError("Person not found")
+            raise NotFoundError("Person not found", "person_not_found")
         return person
 
     def list(
@@ -73,8 +85,11 @@ class PeopleService:
             stmt = select(func.count(AccessEvent.id)).where(AccessEvent.created_at >= since)
             return self.db.scalar(stmt.where(*conditions)) or 0
 
+        member = Person.person_type == PersonType.USER
         return Stats(
-            users=count(Person.person_type == PersonType.USER),
+            users=count(member),
+            students=count(member, or_(Person.role == Role.STUDENT, Person.role.is_(None))),
+            mentors=count(member, Person.role == Role.MENTOR),
             guests=count(Person.person_type == PersonType.GUEST),
             pending=count(Person.status == PersonStatus.PENDING),
             inside=count(Person.is_inside.is_(True)),
@@ -82,6 +97,8 @@ class PeopleService:
             events_24h=count_events(),
             granted_24h=count_events(AccessEvent.granted.is_(True)),
             denied_24h=count_events(AccessEvent.granted.is_(False)),
+            site=site_status(self.db, self.settings, now),
+            team_hours_week=Attendance(self.db, self.settings).team_week_total(now),
         )
 
     # ---------------------------------------------------------------- enrolment
@@ -92,8 +109,11 @@ class PeopleService:
         images: Sequence[bytes],
         status: PersonStatus = PersonStatus.ACTIVE,
         valid_until: datetime | None = None,
+        clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from profile fields plus one or more face images."""
+        role = resolve_role(person_type, fields.role)
+        subteam, cleared = member_only(person_type, fields.subteam, list(clearances))
         detected = self._extract_faces(images)
         self._ensure_not_registered(detected)
         self._ensure_member_id_free(fields.member_id)
@@ -101,17 +121,20 @@ class PeopleService:
         if person_type == PersonType.GUEST and valid_until is None:
             valid_until = utcnow() + timedelta(hours=self.settings.guest_pass_hours)
 
+        profile = fields.model_dump(include=set(PersonFields.model_fields) - {"role", "subteam"})
         person = Person(
             person_type=person_type,
             status=status,
             valid_until=valid_until,
-            **fields.model_dump(include=set(PersonFields.model_fields)),
+            role=role,
+            subteam=subteam,
+            clearances=cleared,
+            **profile,
         )
         self.db.add(person)
         self.db.flush()
         if not person.member_id:
-            prefix = "G" if person_type == PersonType.GUEST else "U"
-            person.member_id = f"{prefix}-{person.id:05d}"
+            person.member_id = self._next_member_id(person)
 
         samples = self._create_samples(person, detected)
         self.db.commit()
@@ -130,7 +153,7 @@ class PeopleService:
     def get_sample(self, sample_id: int) -> FaceSample:
         sample = self.db.get(FaceSample, sample_id)
         if sample is None:
-            raise NotFoundError("Face sample not found")
+            raise NotFoundError("Face sample not found", "sample_not_found")
         return sample
 
     def delete_sample(self, sample_id: int) -> None:
@@ -145,10 +168,49 @@ class PeopleService:
         data = changes.model_dump(exclude_unset=True)
         if "member_id" in data and data["member_id"] != person.member_id:
             self._ensure_member_id_free(data["member_id"])
+
+        person_type = data.get("person_type", person.person_type)
+        if "role" in data or "person_type" in data:
+            role = data.get("role", person.role)
+            if "role" not in data and role is not None:
+                # Type changed without a role: keep the role only if it still fits.
+                try:
+                    role = resolve_role(person_type, role)
+                except InvalidInputError:
+                    role = None
+            data["role"] = resolve_role(person_type, role)
+        subteam, clearances = member_only(
+            person_type,
+            data.get("subteam", person.subteam),
+            data.get("clearances", person.clearances),
+        )
+        data["subteam"], data["clearances"] = subteam, clearances
+
+        presence = data.pop("is_inside", None)
         for key, value in data.items():
             setattr(person, key, value)
+        if presence is not None and presence != person.is_inside:
+            self._record_manual_presence(person, presence)
         self.db.commit()
         return person
+
+    def _record_manual_presence(self, person: Person, inside: bool) -> None:
+        """An admin marking someone in or out is logged like a scan, so hours stay right."""
+        now = utcnow()
+        person.is_inside = inside
+        if inside:
+            person.last_seen_at = now
+        self.db.add(
+            AccessEvent(
+                person_id=person.id,
+                person_name=person.full_name,
+                person_type=person.person_type,
+                direction=Direction.IN if inside else Direction.OUT,
+                granted=True,
+                source="admin",
+                created_at=now,
+            )
+        )
 
     def delete(self, person_id: int) -> None:
         person = self.get(person_id)
@@ -179,9 +241,13 @@ class PeopleService:
     # ----------------------------------------------------------------- helpers
     def _extract_faces(self, images: Sequence[bytes]) -> list[DetectedFace]:
         if not images:
-            raise InvalidInputError("At least one face image is required.")
+            raise InvalidInputError("At least one face image is required.", "images_required")
         if len(images) > MAX_IMAGES_PER_REQUEST:
-            raise InvalidInputError(f"At most {MAX_IMAGES_PER_REQUEST} images per request.")
+            raise InvalidInputError(
+                f"At most {MAX_IMAGES_PER_REQUEST} images per request.",
+                "too_many_images",
+                max=MAX_IMAGES_PER_REQUEST,
+            )
 
         detected: list[DetectedFace] = []
         for data in images:
@@ -194,7 +260,8 @@ class PeopleService:
 
         if not detected:
             raise InvalidInputError(
-                "No clear face was found. Face the camera in good light and try again."
+                "No clear face was found. Face the camera in good light and try again.",
+                "no_face",
             )
         return detected
 
@@ -206,11 +273,31 @@ class PeopleService:
             if match and match.person_id != allow_person_id:
                 owner = self.db.get(Person, match.person_id)
                 name = owner.full_name if owner else "another person"
-                raise ConflictError(f"This face is already registered as {name}.")
+                raise ConflictError(
+                    f"This face is already registered as {name}.", "face_registered", name=name
+                )
+
+    def _next_member_id(self, person: Person) -> str:
+        """Team numbering: 8806-S07 for students, 8806-M03 for mentors, G-00042 for guests.
+
+        Called after the person's INSERT is flushed, so with SQLite the write lock is already held
+        and two kiosks registering at once cannot pick the same number.
+        """
+        if person.person_type == PersonType.GUEST:
+            return f"G-{person.id:05d}"
+        letter = "M" if person.role == Role.MENTOR else "S"
+        prefix = f"{self.settings.team_number}-{letter}"
+        taken = self.db.scalars(
+            select(Person.member_id).where(Person.member_id.startswith(prefix, autoescape=True))
+        )
+        numbers = [int(m[len(prefix) :]) for m in taken if m and m[len(prefix) :].isdigit()]
+        return f"{prefix}{max(numbers, default=0) + 1:02d}"
 
     def _ensure_member_id_free(self, member_id: str | None) -> None:
         if member_id and self.db.scalar(select(Person.id).where(Person.member_id == member_id)):
-            raise ConflictError(f"ID '{member_id}' is already in use.")
+            raise ConflictError(
+                f"ID '{member_id}' is already in use.", "member_id_taken", member_id=member_id
+            )
 
     def _create_samples(self, person: Person, detected: Sequence[DetectedFace]) -> list[FaceSample]:
         samples = [
