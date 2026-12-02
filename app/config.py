@@ -16,7 +16,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="FC_", env_file=".env", extra="ignore")
+    # .env is UTF-8 everywhere (it holds Chinese names); without this, Windows reads it in the
+    # local code page and the names come out garbled.
+    model_config = SettingsConfigDict(
+        env_prefix="FC_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
     app_name: str = "8806 Workshop"
     team_number: str = "8806"

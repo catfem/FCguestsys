@@ -6,7 +6,7 @@
 #
 # Steps: check Python 3.12+ → (clone) → virtualenv + packages → face models → .env with a
 # secret key and admin password → optional HTTPS certificate, demo data, systemd service.
-# Linux and macOS. On Windows use WSL, or the Dockerfile.
+# Linux and macOS. On Windows, use install.ps1 (PowerShell) instead.
 
 set -euo pipefail
 
@@ -33,9 +33,9 @@ MIN_PY_MINOR=12
 
 # -------------------------------------------------------------------- output
 if [[ -t 1 ]]; then
-  BOLD=$'\033[1m'; DIM=$'\033[2m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RESET=$'\033[0m'
+  BOLD=$'\033[1m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RESET=$'\033[0m'
 else
-  BOLD=""; DIM=""; RED=""; GREEN=""; YELLOW=""; RESET=""
+  BOLD=""; RED=""; GREEN=""; YELLOW=""; RESET=""
 fi
 STEP=0
 step() { STEP=$((STEP + 1)); printf '\n%s%02d  %s%s\n' "$BOLD" "$STEP" "$1" "$RESET"; }
@@ -132,6 +132,9 @@ ask() { # ask "Question" default → echoes the answer
 }
 
 OS="$(uname -s)"
+case "$OS" in
+  MINGW*|MSYS*|CYGWIN*) die "This installer is for Linux and macOS. On Windows, run in PowerShell: powershell -ExecutionPolicy Bypass -File .\install.ps1" ;;
+esac
 
 # ------------------------------------------------------------------- python
 step "Checking Python"
@@ -211,196 +214,27 @@ ok "$("$VPY" -c 'import cv2, fastapi; print(f"OpenCV {cv2.__version__}, FastAPI 
 step "Downloading face models"
 "$VPY" scripts/download_models.py | sed 's/^/    /'
 
-# --------------------------------------------------------------------- .env
-step "Writing settings to .env"
-[[ -f .env ]] || { cp .env.example .env; info "Created .env from .env.example"; }
-chmod 600 .env
+# ------------------------------------------------------------- shared steps
+# Settings, the self-check, the certificate and the summary are in scripts/install_helper.py,
+# which install.ps1 runs on Windows too. Values go in through the environment, unquoted.
+configure_args=()
+(( INTERACTIVE )) || configure_args+=(--no-input)
+STEP=$((STEP + 1))
+FC_INSTALL_LOCATION="$LOCATION" FC_INSTALL_LOCATION_ZH="$LOCATION_ZH" \
+FC_INSTALL_CLOSING_TIME="$CLOSING_TIME" FC_INSTALL_LANGUAGE="$LANGUAGE_CHOICE" \
+FC_INSTALL_ADMIN_USER="$ADMIN_USER" FC_INSTALL_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+  "$VPY" scripts/install_helper.py configure --step "$STEP" ${configure_args[@]+"${configure_args[@]}"} || exit 1
+unset ADMIN_PASSWORD
 
-env_get() { # env_get KEY → value or empty (via the same parser the app uses)
-  "$VPY" - "$1" <<'PY'
-import sys
-from dotenv import dotenv_values
-print(dotenv_values(".env").get(sys.argv[1]) or "", end="")
-PY
-}
-env_set() { # env_set KEY VALUE — replaces or appends, written single-quoted so $ " # stay literal
-  "$VPY" - "$1" "$2" <<'PY'
-import re, sys
-from pathlib import Path
-key, value = sys.argv[1], sys.argv[2]
-quoted = "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
-path = Path(".env")
-lines = path.read_text().splitlines()
-pattern = re.compile(rf"^\s*(export\s+)?{re.escape(key)}\s*=")
-for i, line in enumerate(lines):
-    if pattern.match(line):
-        lines[i] = f"{key}={quoted}"
-        break
-else:
-    lines.append(f"{key}={quoted}")
-path.write_text("\n".join(lines) + "\n")
-PY
-}
-random_token() { "$VPY" -c "import secrets, sys; print(secrets.token_urlsafe(int(sys.argv[1])), end='')" "$1"; }
-
-if [[ -z "$(env_get FC_SECRET_KEY)" ]]; then
-  env_set FC_SECRET_KEY "$(random_token 32)"
-  ok "Generated FC_SECRET_KEY (keeps admins signed in across restarts)"
-fi
-
-[[ -n "$ADMIN_USER" ]] && env_set FC_ADMIN_USERNAME "$ADMIN_USER"
-[[ -n "$(env_get FC_ADMIN_USERNAME)" ]] || env_set FC_ADMIN_USERNAME "admin"
-
-GENERATED_PASSWORD=""
-current_password="$(env_get FC_ADMIN_PASSWORD)"
-if [[ -n "$ADMIN_PASSWORD" ]]; then
-  env_set FC_ADMIN_PASSWORD "$ADMIN_PASSWORD"
-  ok "Admin password set from --admin-password"
-elif [[ -z "$current_password" || "$current_password" == "admin" || "$current_password" == "change-me" ]]; then
-  if (( INTERACTIVE )); then
-    while :; do
-      read -r -s -p "    Admin password (empty = generate one): " pw1 < /dev/tty; echo
-      if [[ -z "$pw1" ]]; then break; fi
-      if (( ${#pw1} < 10 )); then warn "Use at least 10 characters."; continue; fi
-      read -r -s -p "    Repeat the password: " pw2 < /dev/tty; echo
-      [[ "$pw1" == "$pw2" ]] && break
-      warn "The passwords did not match."
-    done
-    ADMIN_PASSWORD="${pw1:-}"
-  fi
-  if [[ -z "$ADMIN_PASSWORD" ]]; then
-    ADMIN_PASSWORD="$(random_token 15)"
-    GENERATED_PASSWORD="$ADMIN_PASSWORD"
-  fi
-  env_set FC_ADMIN_PASSWORD "$ADMIN_PASSWORD"
-  if [[ -n "$GENERATED_PASSWORD" ]]; then ok "Generated an admin password (shown at the end)"; else ok "Admin password saved"; fi
-else
-  ok "Keeping the existing admin password"
-fi
-unset pw1 pw2 current_password
-
-if [[ -n "$LOCATION" ]]; then
-  env_set FC_LOCATION_NAME "$LOCATION"
-elif (( INTERACTIVE )); then
-  existing="$(env_get FC_LOCATION_NAME)"
-  env_set FC_LOCATION_NAME "$(ask "Workshop name on the kiosk (English)" "${existing:-Robotics workshop}")"
-fi
-if [[ -n "$LOCATION_ZH" ]]; then
-  env_set FC_LOCATION_NAME_ZH "$LOCATION_ZH"
-elif (( INTERACTIVE )); then
-  existing="$(env_get FC_LOCATION_NAME_ZH)"
-  env_set FC_LOCATION_NAME_ZH "$(ask "Workshop name on the kiosk (中文)" "${existing:-機器人工作室}")"
-fi
-ok "Kiosk location: $(env_get FC_LOCATION_NAME) / $(env_get FC_LOCATION_NAME_ZH)"
-
-[[ -n "$CLOSING_TIME" ]] && env_set FC_CLOSING_TIME "$CLOSING_TIME"
-closing="$(env_get FC_CLOSING_TIME)"
-if [[ "$(env_get FC_AUTO_SIGN_OUT)" == false ]]; then
-  ok "Workshop closes at ${closing:-21:00}; automatic sign-out is off"
-else
-  ok "Workshop closes at ${closing:-21:00}; anyone still signed in is signed out 15 minutes later"
-fi
-
-if [[ -n "$LANGUAGE_CHOICE" ]]; then
-  env_set FC_DEFAULT_LANGUAGE "$LANGUAGE_CHOICE"
-elif (( INTERACTIVE )) && [[ -z "$(env_get FC_DEFAULT_LANGUAGE)" || "$(env_get FC_DEFAULT_LANGUAGE)" == auto ]]; then
-  while :; do
-    answer="$(ask "Interface language: auto, en or zh-Hant (繁體中文)" "auto")"
-    if chosen="$(normalize_language "$answer")"; then env_set FC_DEFAULT_LANGUAGE "$chosen"; break; fi
-    warn "Type auto, en or zh-Hant."
-  done
-fi
-case "$(env_get FC_DEFAULT_LANGUAGE)" in
-  en) ok "Interface language: English" ;;
-  zh-Hant) ok "Interface language: 繁體中文 (Traditional Chinese)" ;;
-  *) ok "Interface language: follows each browser (English or 繁體中文)" ;;
-esac
-
-# --------------------------------------------------------------- self-check
-step "Checking that the server can start"
-# Start the real server on a spare local port, ask for /api/health and the kiosk page, stop it.
-"$VPY" - <<'PY' || die "The server did not start (its output is above)."
-import json, socket, subprocess, sys, time, urllib.request
-
-sock = socket.socket()
-sock.bind(("127.0.0.1", 0))
-port = sock.getsockname()[1]
-sock.close()
-
-started = time.monotonic()
-proc = subprocess.Popen(
-    [sys.executable, "-m", "uvicorn", "app.main:create_app", "--factory",
-     "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
-    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-)
-direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never via a proxy
-base = f"http://127.0.0.1:{port}"
-try:
-    while True:
-        if proc.poll() is not None:
-            print(proc.stdout.read())
-            sys.exit(1)
-        try:
-            with direct.open(f"{base}/api/health", timeout=2) as response:
-                health = json.load(response)
-            break
-        except OSError:
-            if time.monotonic() - started > 60:
-                print("    No answer within 60 seconds.")
-                sys.exit(1)
-            time.sleep(0.5)
-    with direct.open(f"{base}/", timeout=5) as response:
-        assert response.status == 200, f"kiosk page returned {response.status}"
-    with direct.open(f"{base}/api/kiosk/config", timeout=5) as response:
-        json.load(response)["location_name"]
-    with direct.open(f"{base}/api/kiosk/status", timeout=5) as response:
-        json.load(response)["mentor_needed"]  # exercises the time zone and closing time
-    elapsed = time.monotonic() - started
-    print(f"    ✓ Version {health['version']} answered in {elapsed:.1f} s; kiosk page, config and status OK")
-finally:
-    proc.terminate()
-    try:
-        proc.wait(10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-PY
-
-# ------------------------------------------------------------------- extras
-lan_ip() {
-  "$VPY" - <<'PY' 2>/dev/null || true
-import socket
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-try:
-    s.connect(("192.0.2.1", 9))  # no packet is sent; this only picks the outgoing interface
-    print(s.getsockname()[0], end="")
-finally:
-    s.close()
-PY
-}
-LAN_IP="$(lan_ip)"
-TLS_DIR="$ROOT/data/tls"
-SCHEME="http"
-TLS_ARGS=()
+STEP=$((STEP + 1))
+"$VPY" scripts/install_helper.py self-check --step "$STEP" || exit 1
 
 if (( WANT_HTTPS )); then
-  step "Creating a self-signed HTTPS certificate"
-  command -v openssl >/dev/null 2>&1 || die "openssl is needed for --https."
-  mkdir -p "$TLS_DIR"
-  if [[ -f "$TLS_DIR/cert.pem" && -f "$TLS_DIR/key.pem" ]]; then
-    ok "Keeping the certificate in data/tls/"
-  else
-    san="DNS:localhost,DNS:$(hostname),IP:127.0.0.1${LAN_IP:+,IP:$LAN_IP}"
-    openssl req -x509 -newkey rsa:2048 -nodes -days 825 -sha256 \
-      -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cert.pem" \
-      -subj "/CN=FCguestsys" -addext "subjectAltName=$san" >/dev/null 2>&1 \
-      || die "openssl could not create the certificate (OpenSSL 1.1.1 or newer is needed)."
-    chmod 600 "$TLS_DIR/key.pem"
-    ok "Certificate for $san (valid 825 days)"
-    info "Browsers will warn once per device. Accept the warning, or install data/tls/cert.pem as trusted."
-  fi
+  STEP=$((STEP + 1))
+  "$VPY" scripts/install_helper.py cert --step "$STEP" || exit 1
 fi
-if [[ -f "$TLS_DIR/cert.pem" && -f "$TLS_DIR/key.pem" ]]; then
-  SCHEME="https"
+TLS_ARGS=()
+if [[ -f data/tls/cert.pem && -f data/tls/key.pem ]]; then
   TLS_ARGS=(--ssl-keyfile data/tls/key.pem --ssl-certfile data/tls/cert.pem)
 fi
 
@@ -448,24 +282,16 @@ EOF
   $SUDO systemctl daemon-reload
   $SUDO systemctl enable --now "$SERVICE_NAME" >/dev/null 2>&1 || die "systemd could not start the service. See: sudo journalctl -u $SERVICE_NAME"
   ok "Running as $RUN_AS; starts on boot. Logs: sudo journalctl -u $SERVICE_NAME -f"
+  "$VPY" scripts/install_helper.py wait --host "$HOST" --port "$PORT" --seconds 30 \
+    || warn "The service started but does not answer yet. See: sudo journalctl -u $SERVICE_NAME"
 fi
 
 # ------------------------------------------------------------------ summary
-display_host="localhost"
-step "Done"
-info "Kiosk:  $SCHEME://$display_host:$PORT/"
-info "Admin:  $SCHEME://$display_host:$PORT/admin   (user: $(env_get FC_ADMIN_USERNAME))"
-if [[ -n "$LAN_IP" && "$HOST" == "0.0.0.0" ]]; then
-  info "On other devices: $SCHEME://$LAN_IP:$PORT/"
-  [[ "$SCHEME" == "http" ]] && info "${DIM}Their camera only works over HTTPS — run again with --https.${RESET}"
-fi
-if [[ -n "$GENERATED_PASSWORD" ]]; then
-  printf '\n    %sAdmin password: %s%s\n' "$BOLD" "$GENERATED_PASSWORD" "$RESET"
-  info "Shown once. It is stored in $ROOT/.env (readable only by you)."
-fi
-if (( ! WANT_SERVICE && ! WANT_START )); then
-  printf '\n    Start the server with:\n      cd %q && %s\n' "$ROOT" "$(printf '%q ' "${RUN_CMD[@]}")"
-fi
+summary_args=(--host "$HOST" --port "$PORT")
+(( WANT_SERVICE )) && summary_args+=(--service)
+(( WANT_START )) && summary_args+=(--start)
+STEP=$((STEP + 1))
+"$VPY" scripts/install_helper.py summary --step "$STEP" "${summary_args[@]}"
 
 if (( WANT_START )); then
   printf '\n    Starting the server. Stop it with Ctrl+C.\n\n'

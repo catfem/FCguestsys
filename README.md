@@ -170,28 +170,48 @@ library, such as InsightFace or `face_recognition`, by implementing `analyze(ima
 
 ### One script
 
-`install.sh` does everything below in one go: checks for Python 3.12+, creates `.venv`, installs the
-packages, downloads and checksums the models, writes `.env` with a random `FC_SECRET_KEY` and an admin
-password (asked for, or generated and shown once), then starts the real server on a spare port to prove it
-works. Running it again is safe: it keeps your `.env`, certificate and database.
+There is one installer per system, and both do the same steps: check for Python 3.12+, create
+`.venv`, install the packages, download and checksum the models, write `.env` with a random
+`FC_SECRET_KEY` and an admin password (asked for, or generated and shown once), then start the real
+server on a spare port to prove it works. Running one again is safe: it keeps your `.env`,
+certificate and database. The settings, self-check, certificate and summary steps are shared code in
+`scripts/install_helper.py`.
+
+| | Windows 10/11 | Linux, macOS |
+| --- | --- | --- |
+| Installer | `install.ps1` (Windows PowerShell 5.1 or PowerShell 7) | `install.sh` (bash) |
+| Python | Uses the `py` launcher; offers to install Python 3.13 with `winget` if none is found | `python3.12` or newer from your package manager |
+| Download | `git clone` if git is installed, otherwise the GitHub zip | `git clone` |
+| Start at boot | `-Service`: a scheduled task that runs at start-up without anyone signed in, plus a firewall rule for private networks | `--service`: a systemd unit |
+| Start by hand | Double-click `data\run-server.cmd` | The command the installer prints |
+
+#### Windows
+
+Open PowerShell in the project folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+You can also right-click `install.ps1` and choose **Run with PowerShell**; the window stays open at the
+end so you can copy the admin password. On a PC without the code, this downloads it into
+`C:\fcguestsys` first:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/catfem/FCguestsys/main/install.ps1))) -Dir C:\fcguestsys -Https
+```
+
+For `-Service`, open PowerShell with **Run as administrator**: Windows only lets administrators
+register a task that runs before anyone signs in. The task runs as your account, logs to
+`data\server.log`, and is removed with `Unregister-ScheduledTask -TaskName FCguestsys`. Running the
+installer again stops the server while it updates the packages (Windows will not replace files that
+are in use) and starts it again afterwards.
+
+#### Linux and macOS
 
 ```bash
 ./install.sh
 ```
-
-Useful options (all of them: `./install.sh --help`):
-
-| Option | What it does |
-| --- | --- |
-| `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
-| `--location "Our Lady of Providence High School · Robotics workshop"` | English name on the kiosk masthead |
-| `--location-zh "崇光高中 · 機器人工作室"` | Chinese name on the kiosk masthead |
-| `--closing-time 21:30` | When the workshop closes; late leavers are signed out 15 minutes later |
-| `--language zh-Hant` | Interface language when a browser has not chosen one: `auto`, `en` or `zh-Hant` |
-| `--demo` | Adds a demo team and three weeks of workshop visits (only into an empty database) |
-| `--service` | Installs a systemd service that starts on boot (Linux; asks for sudo only for this step) |
-| `--start` | Starts the server when the install finishes |
-| `--yes` | Never asks; generates the admin password and prints it once |
 
 On a machine without the code, the script clones it first:
 
@@ -199,8 +219,23 @@ On a machine without the code, the script clones it first:
 curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh | bash -s -- --dir ~/fcguestsys --https
 ```
 
-It clones the `main` branch; add `--branch NAME` to install another branch, or `--repo URL` for a fork.
-Windows: use WSL or the Dockerfile.
+#### Options
+
+| Windows | Linux, macOS | What it does |
+| --- | --- | --- |
+| `-Https` | `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
+| `-Location "…"` | `--location "…"` | English name on the kiosk masthead, e.g. `"Our Lady of Providence High School · Robotics workshop"` |
+| `-LocationZh "…"` | `--location-zh "…"` | Chinese name on the kiosk masthead, e.g. `"崇光高中 · 機器人工作室"` |
+| `-ClosingTime 21:30` | `--closing-time 21:30` | When the workshop closes; late leavers are signed out 15 minutes later |
+| `-Language zh-Hant` | `--language zh-Hant` | Interface language when a browser has not chosen one: `auto`, `en` or `zh-Hant` |
+| `-Demo` | `--demo` | Adds a demo team and three weeks of workshop visits (only into an empty database) |
+| `-Service` | `--service` | Starts the server at boot (see the table above) |
+| `-Start` | `--start` | Starts the server when the install finishes |
+| `-Yes` | `--yes` | Never asks; generates the admin password and prints it once |
+| `-Dir`, `-Branch`, `-Repo` | `--dir`, `--branch`, `--repo` | Where to download to, and which branch or fork |
+
+All options: `.\install.ps1 -Help` or `./install.sh --help`. Both installers download the `main`
+branch when they are not run from inside the project.
 
 ### By hand
 
@@ -213,6 +248,8 @@ python -m venv .venv
 ```bash
 source .venv/bin/activate
 ```
+
+On Windows, in PowerShell, activate with `.venv\Scripts\Activate.ps1` instead, and use `copy .env.example .env` below.
 
 ```bash
 pip install -r requirements.txt
@@ -359,6 +396,8 @@ web/
   assets/js/lib/       api (timeouts, cancellation), camera, dom, format, i18n, ui, wakelock
   assets/js/kiosk/     main (state machine), scanner, overlay, views
   assets/js/admin/     main (router, session), overview, people, person-editor, hours, log, system
+install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
+scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/download_models.py   Fetch the ONNX models
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
