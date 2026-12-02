@@ -204,7 +204,7 @@ export function applyType(form, config, type) {
     'photo-note': t('kiosk.register.photoNote', { count: config.registration_samples, seconds }),
   });
   $('[data-field="id-hint"]', form).replaceChildren(
-    ...tNodes('kiosk.register.idHint', { example: h('span', { class: 'mono nobr' }, 'U-00012') }),
+    ...tNodes('kiosk.register.idHint', { example: h('span', { class: 'mono nobr' }, `${config.team_number}-S12`) }),
   );
 }
 

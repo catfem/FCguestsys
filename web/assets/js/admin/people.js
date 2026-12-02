@@ -105,7 +105,7 @@ export default {
           (guest ? p.department : p.job_title) ?? '—',
           guest
             ? h('span', {}, p.host_name ? t('admin.people.visitingHost', { host: p.host_name }) : '')
-            : p.clearances?.length && h('span', { class: 'clearance-list' }, clearanceList(p.clearances)))),
+            : p.clearances?.length ? h('span', { class: 'clearance-list' }, clearanceList(p.clearances)) : null)),
         h('td', {}, statusTag(p)),
         h('td', {}, presence(p.is_inside)),
         h('td', { class: 'r mono hide-md' }, p.sample_count === 0 ? h('span', { class: 'tone-danger' }, '0') : String(p.sample_count)),

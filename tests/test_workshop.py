@@ -28,6 +28,15 @@ def test_registration_defaults_and_validates_roles(client):
     assert wrong["code"] == "role_mismatch"
 
 
+def test_team_members_get_team_numbers(client):
+    def member_id(color, **fields):
+        return register(client, color, **fields).json()["person"]["member_id"]
+
+    assert member_id(RED, member_id="8806-S07") == "8806-S07"  # typed in: kept
+    assert member_id(GREEN) == "8806-S08"  # next after the highest student number
+    assert member_id(BLUE, role="mentor") == "8806-M01"
+
+
 def test_admin_sets_clearances_and_type_change_resets_member_fields(admin_client):
     files = [("images", ("a.png", make_image(RED), "image/png"))]
     data = {
@@ -198,3 +207,17 @@ def test_sign_everyone_out(admin_client):
 def test_mentor_property():
     assert Person(person_type=PersonType.USER, role=Role.MENTOR).is_mentor
     assert not Person(person_type=PersonType.GUEST, role=Role.VISITOR).is_mentor
+
+
+# --------------------------------------------------------------- settings
+def test_env_template_values_parse(monkeypatch):
+    import pytest
+
+    from app.config import Settings
+
+    monkeypatch.setenv("FC_SEASON_START", "")
+    monkeypatch.setenv("FC_CLOSING_TIME", "20:30")
+    settings = Settings(_env_file=None)
+    assert settings.season_start is None and settings.closing_time.strftime("%H:%M") == "20:30"
+    with pytest.raises(ValueError, match="Unknown time zone"):
+        Settings(_env_file=None, timezone="Mars/Olympus")

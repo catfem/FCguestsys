@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FCguestsys installer — one file, safe to run again.
+# FCguestsys installer for the Team 8806 workshop sign-in kiosk — one file, safe to run again.
 #
 # From a checkout:        ./install.sh
 # On a fresh machine:     curl -fsSL <raw url of this file> | bash -s -- --dir ~/fcguestsys
@@ -17,6 +17,8 @@ INSTALL_DIR=""
 HOST="0.0.0.0"
 PORT="8000"
 LOCATION=""
+LOCATION_ZH=""
+CLOSING_TIME=""
 LANGUAGE_CHOICE=""
 ADMIN_USER=""
 ADMIN_PASSWORD=""
@@ -53,7 +55,11 @@ Where to install
   --python PATH          Python 3.12+ interpreter to use (default: first one found)
 
 Settings written to .env (existing values are kept unless you pass the option)
-  --location TEXT        Name on the kiosk masthead, e.g. "Harbour Street office · Main entrance"
+  --location TEXT        Name on the kiosk masthead in English,
+                         e.g. "Our Lady of Providence High School · Robotics workshop"
+  --location-zh TEXT     The same in Chinese, e.g. "崇光高中 · 機器人工作室"
+  --closing-time HH:MM   When the workshop closes; anyone still signed in 15 minutes later
+                         is signed out automatically (default: 21:00)
   --language CODE        Interface language: auto (follow each browser), en, or zh-Hant
                          (Traditional Chinese; zh-TW and zh-HK are accepted too)
   --admin-user NAME      Admin username (default: admin)
@@ -64,7 +70,8 @@ Settings written to .env (existing values are kept unless you pass the option)
 Extras
   --https                Create a self-signed certificate, so tablets and other PCs on the
                          network can use their camera (browsers require HTTPS for that)
-  --demo                 Add 9 demo people and a morning of scans (only into an empty database)
+  --demo                 Add a demo team (13 people, three weeks of workshop visits; only into
+                         an empty database)
   --service              Install a systemd service that starts on boot (Linux, uses sudo)
   --start                Start the server in the foreground when the install finishes
   -y, --yes              Never ask questions; generate anything that is missing
@@ -81,6 +88,8 @@ while [[ $# -gt 0 ]]; do
     --branch) need_value "$@"; BRANCH="$2"; shift 2 ;;
     --python) need_value "$@"; PYTHON="$2"; shift 2 ;;
     --location) need_value "$@"; LOCATION="$2"; shift 2 ;;
+    --location-zh) need_value "$@"; LOCATION_ZH="$2"; shift 2 ;;
+    --closing-time) need_value "$@"; CLOSING_TIME="$2"; shift 2 ;;
     --language) need_value "$@"; LANGUAGE_CHOICE="$2"; shift 2 ;;
     --admin-user) need_value "$@"; ADMIN_USER="$2"; shift 2 ;;
     --admin-password) need_value "$@"; ADMIN_PASSWORD="$2"; shift 2 ;;
@@ -107,6 +116,9 @@ normalize_language() {
 }
 if [[ -n "$LANGUAGE_CHOICE" ]]; then
   LANGUAGE_CHOICE="$(normalize_language "$LANGUAGE_CHOICE")" || die "--language must be auto, en or zh-Hant."
+fi
+if [[ -n "$CLOSING_TIME" ]]; then
+  [[ "$CLOSING_TIME" =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--closing-time must look like 21:00 (24-hour clock)."
 fi
 (( WANT_SERVICE && WANT_START )) && die "Use either --service (runs in the background) or --start, not both."
 
@@ -271,9 +283,23 @@ if [[ -n "$LOCATION" ]]; then
   env_set FC_LOCATION_NAME "$LOCATION"
 elif (( INTERACTIVE )); then
   existing="$(env_get FC_LOCATION_NAME)"
-  env_set FC_LOCATION_NAME "$(ask "Location shown on the kiosk" "${existing:-Main entrance}")"
+  env_set FC_LOCATION_NAME "$(ask "Workshop name on the kiosk (English)" "${existing:-Robotics workshop}")"
 fi
-ok "Kiosk location: $(env_get FC_LOCATION_NAME)"
+if [[ -n "$LOCATION_ZH" ]]; then
+  env_set FC_LOCATION_NAME_ZH "$LOCATION_ZH"
+elif (( INTERACTIVE )); then
+  existing="$(env_get FC_LOCATION_NAME_ZH)"
+  env_set FC_LOCATION_NAME_ZH "$(ask "Workshop name on the kiosk (中文)" "${existing:-機器人工作室}")"
+fi
+ok "Kiosk location: $(env_get FC_LOCATION_NAME) / $(env_get FC_LOCATION_NAME_ZH)"
+
+[[ -n "$CLOSING_TIME" ]] && env_set FC_CLOSING_TIME "$CLOSING_TIME"
+closing="$(env_get FC_CLOSING_TIME)"
+if [[ "$(env_get FC_AUTO_SIGN_OUT)" == false ]]; then
+  ok "Workshop closes at ${closing:-21:00}; automatic sign-out is off"
+else
+  ok "Workshop closes at ${closing:-21:00}; anyone still signed in is signed out 15 minutes later"
+fi
 
 if [[ -n "$LANGUAGE_CHOICE" ]]; then
   env_set FC_DEFAULT_LANGUAGE "$LANGUAGE_CHOICE"
@@ -326,9 +352,11 @@ try:
     with direct.open(f"{base}/", timeout=5) as response:
         assert response.status == 200, f"kiosk page returned {response.status}"
     with direct.open(f"{base}/api/kiosk/config", timeout=5) as response:
-        location = json.load(response)["location_name"]
+        json.load(response)["location_name"]
+    with direct.open(f"{base}/api/kiosk/status", timeout=5) as response:
+        json.load(response)["mentor_needed"]  # exercises the time zone and closing time
     elapsed = time.monotonic() - started
-    print(f"    ✓ Version {health['version']} answered in {elapsed:.1f} s; kiosk page and config OK")
+    print(f"    ✓ Version {health['version']} answered in {elapsed:.1f} s; kiosk page, config and status OK")
 finally:
     proc.terminate()
     try:
@@ -402,7 +430,7 @@ if (( WANT_SERVICE )); then
   done
   $SUDO tee "$unit" >/dev/null <<EOF
 [Unit]
-Description=FCguestsys face-recognition access control
+Description=FCguestsys — Team 8806 workshop sign-in kiosk
 After=network-online.target
 Wants=network-online.target
 

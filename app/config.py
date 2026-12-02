@@ -7,9 +7,9 @@ from datetime import date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +65,22 @@ class Settings(BaseSettings):
     admin_password: str = "admin"
     secret_key: str = ""
     session_max_age_seconds: int = 8 * 60 * 60
+
+    @field_validator("season_start", mode="before")
+    @classmethod
+    def _blank_means_default(cls, value: object) -> object:
+        """`FC_SEASON_START=` (empty, as in .env.example) means "use 1 September"."""
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        """Fail at start-up with a clear message rather than on the first scan."""
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"Unknown time zone {value!r}; use a name like Asia/Taipei.") from exc
+        return value
 
     @property
     def tz(self) -> ZoneInfo:

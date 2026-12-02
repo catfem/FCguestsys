@@ -134,8 +134,7 @@ class PeopleService:
         self.db.add(person)
         self.db.flush()
         if not person.member_id:
-            prefix = "G" if person_type == PersonType.GUEST else "U"
-            person.member_id = f"{prefix}-{person.id:05d}"
+            person.member_id = self._next_member_id(person)
 
         samples = self._create_samples(person, detected)
         self.db.commit()
@@ -277,6 +276,22 @@ class PeopleService:
                 raise ConflictError(
                     f"This face is already registered as {name}.", "face_registered", name=name
                 )
+
+    def _next_member_id(self, person: Person) -> str:
+        """Team numbering: 8806-S07 for students, 8806-M03 for mentors, G-00042 for guests.
+
+        Called after the person's INSERT is flushed, so with SQLite the write lock is already held
+        and two kiosks registering at once cannot pick the same number.
+        """
+        if person.person_type == PersonType.GUEST:
+            return f"G-{person.id:05d}"
+        letter = "M" if person.role == Role.MENTOR else "S"
+        prefix = f"{self.settings.team_number}-{letter}"
+        taken = self.db.scalars(
+            select(Person.member_id).where(Person.member_id.startswith(prefix, autoescape=True))
+        )
+        numbers = [int(m[len(prefix) :]) for m in taken if m and m[len(prefix) :].isdigit()]
+        return f"{prefix}{max(numbers, default=0) + 1:02d}"
 
     def _ensure_member_id_free(self, member_id: str | None) -> None:
         if member_id and self.db.scalar(select(Person.id).where(Person.member_id == member_id)):

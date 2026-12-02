@@ -36,6 +36,9 @@ export const presence = (inside) =>
 
 export const sampleUrl = (id) => `/api/admin/samples/${id}/image`;
 
+/** The team number the admin shell shows (filled in from /api/kiosk/config at start-up). */
+export const teamNumber = () => document.querySelector('[data-config="team_number"]')?.textContent.trim() || '8806';
+
 export const personPortrait = (person, size = 36) =>
   portrait(person.full_name, { size, src: person.photo_sample_id ? sampleUrl(person.photo_sample_id) : null });
 

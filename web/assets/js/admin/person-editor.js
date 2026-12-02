@@ -10,7 +10,7 @@ import { $, $$, h } from '../lib/dom.js';
 import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
-import { sampleUrl, statusTag, typeTag } from './shared.js';
+import { sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
 const ROLES = {
@@ -98,7 +98,7 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
         typeTabs,
         h('div', { class: 'grid-2' },
           field('full_name', t('admin.editor.fullName'), { value: person?.full_name, required: true, wide: true, placeholder: t('admin.editor.phName') }),
-          field('member_id', t('admin.editor.idNumber'), { value: person?.member_id, mono: true, max: 40, placeholder: 'EMP-2041', hint: isNew ? t('admin.editor.idHint') : null }),
+          field('member_id', t('admin.editor.idNumber'), { value: person?.member_id, mono: true, max: 40, placeholder: `${teamNumber()}-S12`, hint: isNew ? t('admin.editor.idHint', { team: teamNumber() }) : null }),
           h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('admin.editor.status')), statusSelect),
           h('label', { class: 'field', dataset: { field: 'role' } }, h('span', { class: 'field-label' }, t('admin.editor.role')), roleSelect),
           h('label', { class: 'field', dataset: { field: 'subteam' } }, h('span', { class: 'field-label' }, t('admin.editor.subteam')), subteamSelect),

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Fill an empty database with realistic demo people and a day of access history.
+"""Fill an empty database with a demo Team 8806 roster and three weeks of workshop attendance.
 
-Two data sets with the same story: English names, or Traditional Chinese names for an office
-in Taiwan (``--lang zh-Hant``; the default follows FC_DEFAULT_LANGUAGE).
+Everyone here is fictional. Two versions with the same story: Traditional Chinese names
+(``--lang zh-Hant``) or their English spellings (``--lang en``); the default follows
+FC_DEFAULT_LANGUAGE.
+
+The schedule mirrors the team's real one: weekday evenings after school until 21:00, the
+Wednesday-night APCS class for 電控組, and Saturday build days for 工程組.
 
 Demo profiles have no face samples, so they cannot be recognized at the kiosk. Add photos for
 any of them from the admin panel (People -> open a person -> Use this camera), or register
@@ -14,9 +18,10 @@ Usage:  python scripts/seed_demo.py [--lang en|zh-Hant] [--force]
 from __future__ import annotations
 
 import argparse
+import random
 import sys
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -24,252 +29,376 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.database import create_db_engine, create_session_factory, upgrade_schema
-from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
+from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, Role, utcnow
 
-GUEST = PersonType.GUEST
-PENDING = PersonStatus.PENDING
-DISABLED = PersonStatus.DISABLED
+USER, GUEST = PersonType.USER, PersonType.GUEST
+ALL_MACHINES = ["cnc", "large_machines", "laser_cutter"]
 
 
 @dataclass(frozen=True)
 class Demo:
-    key: str  # shared by both languages, so the access history is the same
-    name: str
-    member_id: str | None
-    title: str | None
-    department: str | None
-    description: str | None = None
-    person_type: PersonType = PersonType.USER
+    key: str
+    name_zh: str
+    name_en: str
+    person_type: PersonType
+    role: Role
+    subteam: str | None = None
+    member_id: str | None = None
+    title: tuple[str, str] | None = None  # (zh, en)
+    unit: tuple[str, str] | None = None  # class / organisation (zh, en)
+    note: tuple[str, str] | None = None
+    clearances: list[str] = field(default_factory=list)
     status: PersonStatus = PersonStatus.ACTIVE
-    host: str | None = None
-    purpose: str | None = None
-    pass_hours: float | None = None  # guests: hours until the pass ends (negative = expired)
+    host: str | None = None  # key of the member they visit
+    purpose: tuple[str, str] | None = None
+    pass_hours: float | None = None  # guests: hours from now until the pass ends
+    weekdays: tuple[int, ...] = (0, 1, 2, 3, 4)  # regular workshop days (Mon=0)
+    attendance: float = 0.8  # chance of coming on a regular day
 
 
-PEOPLE_EN = [
+ROSTER = [
     Demo(
-        "priya",
-        "Priya Raman",
-        "EMP-2041",
-        "Facilities Manager",
-        "Operations",
-        "Keyholder for the loading bay. Ask her about parking permits.",
+        "captain",
+        "林怡君",
+        "Yi-Jun Lin",
+        USER,
+        Role.STUDENT,
+        "engineering",
+        "8806-S01",
+        ("隊長", "Captain"),
+        ("高二忠", "Class 201"),
+        ("工作室急救人員。", "First aider for the workshop."),
+        ALL_MACHINES,
+        weekdays=(0, 1, 2, 3, 4, 5),
+        attendance=0.95,
     ),
     Demo(
-        "daniel",
-        "Daniel Okafor",
-        "EMP-1187",
-        "Finance Lead",
-        "Finance",
-        "Hosts supplier reviews on Thursdays, room 3.12.",
-    ),
-    Demo("meilin", "Mei Lin Zhou", "EMP-2290", "Senior Backend Engineer", "Platform"),
-    Demo(
-        "tomas",
-        "Tomás Herrera",
-        "EMP-1832",
-        "Office Coordinator",
-        "Operations",
-        "First aider for Level 1.",
-    ),
-    Demo(
-        "hanna",
-        "Hanna Virtanen",
-        "EMP-2317",
-        "Product Designer",
-        "Design",
-        "Registered at the kiosk on her first day.",
-        status=PENDING,
-    ),
-    Demo(
-        "samuel",
-        "Samuel Adeyemi",
-        "EMP-0964",
-        "IT Support Specialist",
-        "IT",
-        "Contract ended 28 Nov.",
-        status=DISABLED,
-    ),
-    Demo(
-        "clara",
-        "Clara Jensen",
+        "prog_lead",
+        "陳品妤",
+        "Pin-Yu Chen",
+        USER,
+        Role.STUDENT,
+        "programming",
+        "8806-S02",
+        ("電控組長", "Programming & electrical lead"),
+        ("高二孝", "Class 202"),
         None,
-        None,
-        "Northwind Logistics",
-        person_type=GUEST,
-        host="Daniel Okafor",
-        purpose="Quarterly supplier review",
-        pass_hours=6,
+        ["laser_cutter"],
+        weekdays=(0, 1, 2, 3, 4),
+        attendance=0.9,
     ),
     Demo(
-        "rahul",
-        "Rahul Mehta",
+        "mkt_lead",
+        "張芷瑄",
+        "Chih-Hsuan Chang",
+        USER,
+        Role.STUDENT,
+        "marketing",
+        "8806-S03",
+        ("行銷組長", "Marketing lead"),
+        ("高二仁", "Class 203"),
+        ("贊助企劃書窗口。", "Owns the sponsorship proposal."),
+        [],
+        weekdays=(0, 2, 4),
+        attendance=0.85,
+    ),
+    Demo(
+        "cad",
+        "李宜蓁",
+        "Yi-Chen Lee",
+        USER,
+        Role.STUDENT,
+        "engineering",
+        "8806-S05",
+        ("CAD 負責人", "CAD lead"),
+        ("高三平", "Class 302"),
         None,
+        ["cnc", "laser_cutter"],
+        weekdays=(1, 3, 5),
+        attendance=0.8,
+    ),
+    Demo(
+        "builder",
+        "黃郁晴",
+        "Yu-Ching Huang",
+        USER,
+        Role.STUDENT,
+        "engineering",
+        "8806-S07",
         None,
+        ("高一愛", "Class 104"),
         None,
-        person_type=GUEST,
-        host="Mei Lin Zhou",
-        purpose="Backend engineer interview, round 2",
+        ["laser_cutter"],
+        weekdays=(0, 1, 3, 4, 5),
+        attendance=0.75,
+    ),
+    Demo(
+        "wiring",
+        "王若涵",
+        "Jo-Han Wang",
+        USER,
+        Role.STUDENT,
+        "programming",
+        "8806-S09",
+        None,
+        ("高一信", "Class 105"),
+        None,
+        [],
+        weekdays=(1, 2, 4),
+        attendance=0.7,
+    ),
+    Demo(
+        "rookie",
+        "吳思妤",
+        "Szu-Yu Wu",
+        USER,
+        Role.STUDENT,
+        "marketing",
+        "8806-S11",
+        None,
+        ("高一和", "Class 106"),
+        ("本週在報到機自行登錄。", "Registered at the kiosk this week."),
+        [],
+        status=PersonStatus.PENDING,
+        weekdays=(),
+        attendance=0,
+    ),
+    Demo(
+        "teacher",
+        "陳建宏",
+        "Chien-Hung Chen",
+        USER,
+        Role.MENTOR,
+        "engineering",
+        "8806-M01",
+        ("指導老師 · 物理科", "Teacher mentor · physics"),
+        ("天主教崇光高級中學", "Our Lady of Providence HS"),
+        ("大型機具鑰匙保管人。", "Keeps the key to the large machine tools."),
+        ALL_MACHINES,
+        weekdays=(0, 1, 2, 3, 4, 5),
+        attendance=0.9,
+    ),
+    Demo(
+        "industry",
+        "蔡雅雯",
+        "Ya-Wen Tsai",
+        USER,
+        Role.MENTOR,
+        "programming",
+        "8806-M02",
+        ("業師 · 軟體工程師", "Industry mentor · software engineer"),
+        None,
+        ("週三晚上 APCS 程式課講師。", "Teaches the Wednesday-night APCS class."),
+        [],
+        weekdays=(2,),
+        attendance=0.95,
+    ),
+    Demo(
+        "visiting",
+        "劉家瑋",
+        "Chia-Wei Liu",
+        GUEST,
+        Role.VISITING_TEAM,
+        unit=("明德高中機器人隊", "Mingde High School robotics"),
+        host="captain",
+        purpose=("交流：Swerve 底盤調校", "Team exchange: swerve drive tuning"),
+        pass_hours=4,
+    ),
+    Demo(
+        "sponsor",
+        "許文馨",
+        "Wen-Hsin Hsu",
+        GUEST,
+        Role.SPONSOR,
+        unit=("北風物流", "Northwind Logistics"),
+        host="mkt_lead",
+        purpose=("贊助夥伴期中進度報告", "Mid-season progress report for sponsors"),
+        pass_hours=-3,
+    ),
+    Demo(
+        "parent",
+        "黃美玲",
+        "Mei-Ling Huang",
+        GUEST,
+        Role.PARENT,
+        host="builder",
+        purpose=("參觀工作室並接送", "Visiting the workshop and picking up"),
+        pass_hours=2,
+    ),
+    Demo(
+        "alumni",
+        "鄭雅文",
+        "Ya-Wen Cheng",
+        GUEST,
+        Role.ALUMNI,
+        unit=("2023 屆校友", "Class of 2023"),
+        host="teacher",
+        purpose=("回來分享電路設計經驗", "Back to share circuit design tips"),
         pass_hours=3,
     ),
-    Demo(
-        "jonas",
-        "Jonas Weber",
-        None,
-        None,
-        "Kessler Elevator Service",
-        person_type=GUEST,
-        host="Priya Raman",
-        purpose="Lift 2 annual inspection",
-        pass_hours=-2,
-    ),
 ]
 
-PEOPLE_ZH = [
-    Demo("priya", "林怡君", "EMP-2041", "總務經理", "行政部", "卸貨區鑰匙由她保管，停車證請找她。"),
-    Demo(
-        "daniel", "陳志明", "EMP-1187", "財務主管", "財務部", "每週四在 3.12 會議室與供應商開會。"
-    ),
-    Demo("meilin", "張雅婷", "EMP-2290", "資深後端工程師", "平台部"),
-    Demo("tomas", "黃冠宇", "EMP-1832", "行政專員", "行政部", "一樓急救人員。"),
-    Demo(
-        "hanna",
-        "吳佩珊",
-        "EMP-2317",
-        "產品設計師",
-        "設計部",
-        "到職第一天在報到機自行登錄。",
-        status=PENDING,
-    ),
-    Demo(
-        "samuel",
-        "劉家豪",
-        "EMP-0964",
-        "資訊支援專員",
-        "資訊部",
-        "合約已於 11 月 28 日結束。",
-        status=DISABLED,
-    ),
-    Demo(
-        "clara",
-        "王雅雯",
-        None,
-        None,
-        "北風物流",
-        person_type=GUEST,
-        host="陳志明",
-        purpose="季度供應商檢討會議",
-        pass_hours=6,
-    ),
-    Demo(
-        "rahul",
-        "李承恩",
-        None,
-        None,
-        None,
-        person_type=GUEST,
-        host="張雅婷",
-        purpose="後端工程師第二輪面試",
-        pass_hours=3,
-    ),
-    Demo(
-        "jonas",
-        "蔡明哲",
-        None,
-        None,
-        "凱斯勒電梯維修",
-        person_type=GUEST,
-        host="林怡君",
-        purpose="二號電梯年度檢查",
-        pass_hours=-2,
-    ),
-]
-
-DATASETS = {"en": PEOPLE_EN, "zh-Hant": PEOPLE_ZH}
-PEOPLE = PEOPLE_EN  # backwards-compatible name
-
-# (minutes ago, person key, direction, admitted)
-EVENTS = [
-    (512, "priya", Direction.IN, True),
-    (478, "tomas", Direction.IN, True),
-    (455, "meilin", Direction.IN, True),
-    (431, "daniel", Direction.IN, True),
-    (390, "jonas", Direction.IN, True),
-    (301, "samuel", Direction.IN, False),
-    (248, "rahul", Direction.IN, True),
-    (176, "rahul", Direction.OUT, True),
-    (122, "jonas", Direction.OUT, True),
-    (95, "clara", Direction.IN, True),
-    (64, "hanna", Direction.IN, False),
-    (41, "meilin", Direction.OUT, True),
-    (12, "jonas", Direction.IN, False),
-]
+# Kept for older callers and tests: the keys and names of the default (English) data.
+PEOPLE = ROSTER
 
 
-def _on_file_for(demo: Demo) -> timedelta:
-    """How long ago the profile was created: staff for weeks, newcomers and guests today."""
-    if demo.person_type == GUEST or demo.status == PENDING:
-        return timedelta(hours=9)
-    return timedelta(days=30 + len(demo.key))
+class Clock:
+    """Local workshop time ↔ naive UTC, as stored in the database."""
+
+    def __init__(self, settings: Settings, now: datetime) -> None:
+        self.tz = settings.tz
+        self.closing = settings.closing_time
+        self.now = now
+        self.today = now.replace(tzinfo=UTC).astimezone(self.tz).date()
+
+    def at(self, day: date, clock: time) -> datetime:
+        return datetime.combine(day, clock, tzinfo=self.tz).astimezone(UTC).replace(tzinfo=None)
 
 
-def _refusal(person: Person) -> tuple[str, str]:
-    """(reason_code, log text) matching what the kiosk would record."""
-    if person.status == DISABLED:
-        return "disabled", "Access disabled by an administrator."
-    if person.status == PENDING:
-        return "pending", "Profile awaiting administrator approval."
-    return "expired", f"Guest pass expired {person.valid_until:%d %b %Y %H:%M} UTC."
+def _visits(
+    demo: Demo, clock: Clock, rng: random.Random
+) -> list[tuple[datetime, datetime | None, bool]]:
+    """(entered, left or None if still inside, left_automatically) for the last three weeks."""
+    if demo.person_type != USER or not demo.weekdays:
+        return []
+    visits = []
+    for back in range(21, -1, -1):
+        day = clock.today - timedelta(days=back)
+        # The builder forgot to sign out yesterday: always present, so the demo shows one
+        # automatic sign-out at closing time.
+        forgot = demo.key == "builder" and back == 1
+        if not forgot and (day.weekday() not in demo.weekdays or rng.random() > demo.attendance):
+            continue
+        if day.weekday() == 5:  # Saturday build day
+            start = time(9, rng.choice((0, 10, 20, 30)))
+            end = time(rng.choice((15, 16, 17)), rng.choice((0, 15, 30, 45)))
+        elif day.weekday() == 2 and demo.subteam == "programming":  # Wednesday APCS class
+            start, end = time(18, rng.choice((15, 25))), time(21, 0)
+        else:
+            start = time(16, rng.choice((20, 30, 40, 50)))
+            end = time(rng.choice((19, 20, 20, 21)), rng.choice((0, 10, 30, 45)))
+        end = min(end, clock.closing)
+        entered = clock.at(day, start)
+        left = clock.at(day, end)
+        if back == 0:
+            if entered >= clock.now:
+                continue
+            visits.append((entered, None if left > clock.now else left, False))
+        elif back == 1 and demo.key == "builder":
+            visits.append((entered, clock.at(day, clock.closing), True))  # forgot to sign out
+        else:
+            visits.append((entered, left, False))
+    return visits
 
 
-def seed(db: Session, lang: str = "en") -> tuple[int, int]:
-    now = utcnow()
+def seed(
+    db: Session, lang: str = "en", now: datetime | None = None, settings: Settings | None = None
+):
+    settings = settings or get_settings()
+    now = now or utcnow()
+    clock = Clock(settings, now)
+    rng = random.Random(8806)  # same demo every time
+    zh = lang == "zh-Hant"
+
+    def pick(pair: tuple[str, str]) -> str:
+        return pair[0] if zh else pair[1]
+
     people: dict[str, Person] = {}
-    for demo in DATASETS[lang]:
+    for demo in ROSTER:
+        name = demo.name_zh if zh else demo.name_en
         person = Person(
             person_type=demo.person_type,
+            role=demo.role,
+            subteam=demo.subteam,
+            clearances=sorted(demo.clearances) if demo.person_type == USER else None,
             status=demo.status,
-            full_name=demo.name,
+            full_name=name,
             member_id=demo.member_id,
-            job_title=demo.title,
-            department=demo.department,
-            description=demo.description,
-            host_name=demo.host,
-            visit_purpose=demo.purpose,
+            job_title=pick(demo.title) if demo.title else None,
+            department=pick(demo.unit) if demo.unit else None,
+            description=pick(demo.note) if demo.note else None,
+            visit_purpose=pick(demo.purpose) if demo.purpose else None,
             valid_until=now + timedelta(hours=demo.pass_hours) if demo.pass_hours else None,
-            created_at=now - _on_file_for(demo),
+            created_at=now
+            - (timedelta(days=4) if demo.status == PersonStatus.PENDING else timedelta(days=60)),
         )
         db.add(person)
         db.flush()
         if not person.member_id:
             person.member_id = f"G-{person.id:05d}"
         people[demo.key] = person
+    for demo in ROSTER:
+        if demo.host:
+            people[demo.key].host_name = people[demo.host].full_name
 
-    for minutes, key, direction, granted in EVENTS:
-        person = people[key]
-        at = now - timedelta(minutes=minutes)
-        reason_code, reason = (None, None) if granted else _refusal(person)
-        db.add(
+    events: list[AccessEvent] = []
+
+    def log(person: Person, direction: Direction, at: datetime, **extra) -> None:
+        events.append(
             AccessEvent(
                 person_id=person.id,
                 person_name=person.full_name,
                 person_type=person.person_type,
                 direction=direction,
-                granted=granted,
-                reason=reason,
-                reason_code=reason_code,
-                similarity=round(0.71 + (minutes % 23) / 100, 2),
+                granted=extra.pop("granted", True),
+                similarity=round(rng.uniform(0.74, 0.97), 2),
                 created_at=at,
+                **extra,
             )
         )
-        if granted:
-            person.is_inside = direction == Direction.IN
-            person.last_seen_at = at
 
+    for demo in ROSTER:
+        person = people[demo.key]
+        for entered, left, automatic in _visits(demo, clock, rng):
+            log(person, Direction.IN, entered)
+            if left is None:
+                person.is_inside = True
+                person.last_seen_at = entered
+                continue
+            if automatic:
+                log(
+                    person,
+                    Direction.OUT,
+                    left,
+                    source="auto",
+                    reason_code="closing",
+                    reason=f"Signed out automatically at closing time ({clock.closing:%H:%M}).",
+                )
+            else:
+                log(person, Direction.OUT, left)
+            person.last_seen_at = left
+
+    # Guests today, and two refusals the admin panel should explain.
+    today = clock.today
+    for key, start in (
+        ("visiting", time(16, 40)),
+        ("parent", time(18, 50)),
+        ("alumni", time(17, 5)),
+    ):
+        at = clock.at(today, start)
+        if at < now:
+            log(people[key], Direction.IN, at)
+            people[key].is_inside = True
+            people[key].last_seen_at = at
+    sponsor_at = clock.at(today - timedelta(days=1), time(19, 30))
+    log(people["sponsor"], Direction.IN, sponsor_at)
+    log(people["sponsor"], Direction.OUT, sponsor_at + timedelta(minutes=55))
+    people["sponsor"].last_seen_at = sponsor_at + timedelta(minutes=55)
+    rookie_at = clock.at(today - timedelta(days=1), time(16, 45))
+    log(
+        people["rookie"],
+        Direction.IN,
+        rookie_at,
+        granted=False,
+        reason_code="pending",
+        reason="Profile awaiting administrator approval.",
+    )
+
+    db.add_all(events)
     db.commit()
-    return len(people), len(EVENTS)
+    return len(people), len(events)
 
 
 def main() -> int:
@@ -278,9 +407,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--lang",
-        choices=sorted(DATASETS),
+        choices=["en", "zh-Hant"],
         default=default_lang,
-        help=f"names and job titles to use (default: {default_lang})",
+        help=f"names and labels to use (default: {default_lang})",
     )
     parser.add_argument("--force", action="store_true", help="seed even if people already exist")
     args = parser.parse_args()
@@ -294,11 +423,11 @@ def main() -> int:
                 f"The database already has {existing} people. Use --force to add demo data anyway."
             )
             return 1
-        names = {p.name for p in DATASETS[args.lang]}
-        if db.scalar(select(func.count(Person.id)).where(Person.full_name.in_(names))):
+        ids = [d.member_id for d in ROSTER if d.member_id]
+        if db.scalar(select(func.count(Person.id)).where(Person.member_id.in_(ids))):
             print("Demo people are already present; nothing to do.")
             return 1
-        people, events = seed(db, args.lang)
+        people, events = seed(db, args.lang, settings=settings)
     print(
         f"Added {people} demo people ({args.lang}) and {events} access events "
         f"to {settings.database_url}"
