@@ -11,16 +11,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import AccessEvent, Direction, Person, PersonType, utcnow
 from app.schemas import HoursReport, HoursSummary, MemberHours
-
-# People still signed in this long after closing time are signed out automatically, with the
-# exit recorded at closing time. The margin lets someone leaving at 21:05 sign out themselves.
-AUTO_SIGN_OUT_GRACE = timedelta(minutes=15)
 
 
 @dataclass(frozen=True)
@@ -153,7 +149,8 @@ class Attendance:
 
     # ------------------------------------------------------------ closing
     def sign_out_deadline(self, entered: datetime) -> datetime:
-        """When someone who entered at `entered` (UTC) is considered to have left."""
+        """When someone who entered at `entered` (UTC) and never signed out is taken to have
+        left: closing time that day, or midnight if they came in after closing."""
         local = self._local(entered)
         closing = datetime.combine(
             local.date(), self.settings.closing_time, tzinfo=self.settings.tz
@@ -163,6 +160,32 @@ class Attendance:
                 local.date() + timedelta(days=1), time(0), tzinfo=self.settings.tz
             )
         return closing.astimezone(UTC).replace(tzinfo=None)
+
+    def auto_sign_out_at(self, entered: datetime) -> datetime:
+        """When that sign-out actually happens: the first FC_AUTO_SIGN_OUT_TIME after the
+        deadline (06:00 the next morning by default), so a late stay is visible first."""
+        deadline = self._local(self.sign_out_deadline(entered))
+        due = datetime.combine(
+            deadline.date(), self.settings.auto_sign_out_time, tzinfo=self.settings.tz
+        )
+        if due <= deadline:
+            due += timedelta(days=1)
+        return due.astimezone(UTC).replace(tzinfo=None)
+
+    def last_entries(self, person_ids: list[int]) -> dict[int, datetime]:
+        """Each person's latest granted entry (UTC)."""
+        if not person_ids:
+            return {}
+        rows = self.db.execute(
+            select(AccessEvent.person_id, func.max(AccessEvent.created_at))
+            .where(
+                AccessEvent.person_id.in_(person_ids),
+                AccessEvent.direction == Direction.IN,
+                AccessEvent.granted.is_(True),
+            )
+            .group_by(AccessEvent.person_id)
+        )
+        return {person_id: entered for person_id, entered in rows}
 
     def sign_out_everyone(self, now: datetime | None = None) -> int:
         """Record an exit now for everyone inside (an admin closing the workshop early)."""
@@ -187,25 +210,22 @@ class Attendance:
         return len(people)
 
     def auto_sign_out(self, now: datetime | None = None) -> list[str]:
-        """Sign out everyone still inside after closing time. Returns their names."""
+        """Sign out everyone who never signed out, once their auto sign-out time has come.
+
+        The exit is recorded at the deadline (closing time), not now, so a forgotten sign-out
+        does not add a night of hours. Returns their names.
+        """
         if not self.settings.auto_sign_out:
             return []
         now = now or utcnow()
         signed_out = []
-        for person in self.db.scalars(select(Person).where(Person.is_inside.is_(True))):
-            entered = self.db.scalar(
-                select(AccessEvent.created_at)
-                .where(
-                    AccessEvent.person_id == person.id,
-                    AccessEvent.direction == Direction.IN,
-                    AccessEvent.granted.is_(True),
-                )
-                .order_by(AccessEvent.created_at.desc())
-                .limit(1)
-            ) or (person.last_seen_at or now)
-            deadline = self.sign_out_deadline(entered)
-            if now < deadline + AUTO_SIGN_OUT_GRACE:
+        inside = list(self.db.scalars(select(Person).where(Person.is_inside.is_(True))))
+        entries = self.last_entries([p.id for p in inside])
+        for person in inside:
+            entered = entries.get(person.id) or person.last_seen_at or now
+            if now < self.auto_sign_out_at(entered):
                 continue
+            deadline = self.sign_out_deadline(entered)
             closing = self.settings.closing_time.strftime("%H:%M")
             self.db.add(
                 AccessEvent(
@@ -214,7 +234,7 @@ class Attendance:
                     person_type=person.person_type,
                     direction=Direction.OUT,
                     granted=True,
-                    reason=f"Signed out automatically at closing time ({closing}).",
+                    reason=f"Never signed out; counted until closing time ({closing}).",
                     reason_code="closing",
                     source="auto",
                     created_at=deadline,

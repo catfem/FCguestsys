@@ -9,14 +9,17 @@ import {
   applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t, tNodes,
 } from '../lib/i18n.js';
 import { hydrateIcons, toast } from '../lib/ui.js';
+import calendar from './calendar.js';
+import hours from './hours.js';
 import log from './log.js';
 import overview from './overview.js';
 import people from './people.js';
-import hours from './hours.js';
+import points from './points.js';
+import presence from './presence.js';
 import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { overview, people, hours, log, system };
+const ROUTES = { overview, presence, people, calendar, points, hours, log, system };
 const DEFAULT_ROUTE = 'overview';
 
 const els = {

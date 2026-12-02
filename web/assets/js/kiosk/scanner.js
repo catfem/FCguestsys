@@ -9,12 +9,13 @@ export class Scanner {
    * @param {object} opts
    * @param {import('../lib/camera.js').Camera} opts.camera
    * @param {() => string} opts.getMode                 'auto' | 'in' | 'out'
+   * @param {() => boolean} [opts.getCapture]          save the face if it is not recognised
    * @param {(result: object, frame: object) => void} opts.onResult
    * @param {(status: {state: string, latency?: number, retryIn?: number, message?: string}) => void} opts.onConnection
    * @param {number} [opts.interval]                    pause between scans, ms
    */
-  constructor({ camera, getMode, onResult, onConnection, interval = 650 }) {
-    Object.assign(this, { camera, getMode, onResult, onConnection, interval });
+  constructor({ camera, getMode, getCapture = () => false, onResult, onConnection, interval = 650 }) {
+    Object.assign(this, { camera, getMode, getCapture, onResult, onConnection, interval });
     this.paused = true;
     this.running = false;
     this.controller = null;
@@ -54,6 +55,7 @@ export class Scanner {
     const form = new FormData();
     form.append('image', frame.blob, 'frame.jpg');
     form.append('mode', this.getMode());
+    form.append('capture', String(Boolean(this.getCapture())));
 
     this.controller = new AbortController();
     const started = performance.now();

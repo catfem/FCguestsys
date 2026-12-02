@@ -28,7 +28,10 @@ class FaceService:
         max_image_side: int | None = None,
     ) -> None:
         self.engine = engine
-        self.index = FaceIndex()
+        self.index = FaceIndex()  # registered people: entry id = sample id, "person" = person id
+        # Unrecognised faces saved at the kiosk: entry id = unknown sample id, "person" = its
+        # unknown face id. Keeps the same stranger from being saved twice.
+        self.unknown_index = FaceIndex()
         self.match_threshold = match_threshold
         self.min_face_size = min_face_size
         self.max_image_side = max_image_side

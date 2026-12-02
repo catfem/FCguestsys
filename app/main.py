@@ -22,8 +22,10 @@ from app.core.imaging import InvalidImageError
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
 from app.services.attendance import Attendance
+from app.services.captures import CaptureService
 from app.services.errors import ServiceError
 from app.services.people import PeopleService
+from app.services.presence import Presence
 
 logger = logging.getLogger("fcguestsys")
 
@@ -65,6 +67,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         )
         with session_factory() as db:
             PeopleService(db, faces, settings).reload_index()
+            CaptureService(db, faces, settings).reload_index()
 
         app.state.settings = settings
         app.state.session_factory = session_factory
@@ -74,7 +77,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         if settings.admin_password == "admin":
             logger.warning("Using the default admin password. Set FC_ADMIN_PASSWORD!")
         logger.info("Loaded %d face samples using %s", len(faces.index), face_engine.name)
-        watcher = asyncio.create_task(_closing_watch(session_factory, settings))
+        watcher = asyncio.create_task(_closing_watch(session_factory, faces, settings))
         yield
         watcher.cancel()
         db_engine.dispose()
@@ -127,24 +130,33 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
 CLOSING_CHECK_SECONDS = 60
 
 
-async def _closing_watch(session_factory, settings: Settings) -> None:
-    """Sign out anyone still in the workshop after closing time.
+async def _closing_watch(session_factory, faces: FaceService, settings: Settings) -> None:
+    """Every minute: note who is still in after midnight, sign out who never signed out (at the
+    end of the night), and delete unregistered faces past their retention period.
 
-    Runs once at start-up (catches a server that was off at closing time), then every minute.
+    Runs once at start-up (catches a server that was off at the time), then every minute.
     A failure is logged and retried next round; it never stops the server.
     """
 
-    def run_once() -> list[str]:
+    def run_once() -> tuple[list[str], list[str], int]:
         with session_factory() as db:
-            return Attendance(db, settings).auto_sign_out()
+            # Late nights first, so someone signed out at the end of the night was noted.
+            late = Presence(db, settings).note_late_nights()
+            signed_out = Attendance(db, settings).auto_sign_out()
+            purged = CaptureService(db, faces, settings).purge()
+            return late, signed_out, purged
 
     while True:
         try:
-            names = await run_in_threadpool(run_once)
-            if names:
-                logger.info("Closing time: signed out %s", ", ".join(names))
+            late, signed_out, purged = await run_in_threadpool(run_once)
+            if late:
+                logger.warning("Still signed in after midnight: %s", ", ".join(late))
+            if signed_out:
+                logger.info("Signed out (never signed out): %s", ", ".join(signed_out))
+            if purged:
+                logger.info("Deleted %d unregistered face(s) past retention", purged)
         except Exception:
-            logger.exception("Automatic sign-out failed; will retry")
+            logger.exception("Workshop watcher failed; will retry")
         await asyncio.sleep(CLOSING_CHECK_SECONDS)
 
 

@@ -58,8 +58,8 @@ Settings written to .env (existing values are kept unless you pass the option)
   --location TEXT        Name on the kiosk masthead in English,
                          e.g. "Our Lady of Providence High School · Robotics workshop"
   --location-zh TEXT     The same in Chinese, e.g. "崇光高中 · 機器人工作室"
-  --closing-time HH:MM   When the workshop closes; anyone still signed in 15 minutes later
-                         is signed out automatically (default: 21:00)
+  --closing-time HH:MM   When the workshop closes (default: 21:00). Hours of people who never
+                         sign out stop there; anyone in after midnight is shown as a late night
   --language CODE        Interface language: auto (follow each browser), en, or zh-Hant
                          (Traditional Chinese; zh-TW and zh-HK are accepted too)
   --admin-user NAME      Admin username (default: admin)

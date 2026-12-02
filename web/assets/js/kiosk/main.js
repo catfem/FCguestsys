@@ -22,8 +22,8 @@ import { drawSnapshot, FaceOverlay } from './overlay.js';
 import { Scanner } from './scanner.js';
 import { FaceTracker } from './tracker.js';
 import {
-  applyType, chosenRole, idleView, registerView, renderSite, resultView, setFieldError, showFormError,
-  successView, unknownView,
+  applyType, capturePhotoUrl, chosenRole, idleView, photoSource, registerView, renderSite, resultView,
+  setFieldError, showFormError, successView, unknownView,
 } from './views.js';
 
 const TIMING = {
@@ -71,10 +71,12 @@ const state = {
     guest_pass_hours: 24,
     require_user_approval: false,
     scan_cooldown_seconds: 15,
+    unknown_retention_days: 30,
   },
   mode: 'auto',
   phase: 'boot',
   unknownStreak: 0,
+  capture: null, // the unrecognised face the server saved for this visitor
   timers: [],
   objectUrls: [],
   site: null, // who is in the workshop: from /api/kiosk/status and every scan
@@ -90,6 +92,8 @@ const overlay = new FaceOverlay($('#overlay'), els.video, els.stage);
 const scanner = new Scanner({
   camera,
   getMode: () => state.mode,
+  // Save the face on the scan that brings up "guest or team member?" (not on a passer-by).
+  getCapture: () => state.unknownStreak + 1 >= UNKNOWN_CONFIRMATIONS,
   onResult: handleScan,
   onConnection: showConnection,
 });
@@ -126,6 +130,7 @@ function countdownToIdle(el, ms) {
 
 function goIdle() {
   state.unknownStreak = 0;
+  state.capture = null;
   overlay.clear();
   enter('idle', idleView(state.config, state.site));
   if (camera.active) setCaption('kiosk.caption.looking');
@@ -147,14 +152,14 @@ function goResult(result, frame) {
 }
 
 function goUnknown() {
-  const view = unknownView(state.config);
+  const view = unknownView(state.config, state.capture);
   enter('unknown', view);
   setCaption('kiosk.caption.notOnFile');
   countdownToIdle($('[data-field="timeout"]', view), TIMING.unknownIdle);
 }
 
 function goRegister(type) {
-  const form = registerView(state.config, type);
+  const form = registerView(state.config, type, state.capture);
   enter('register', form);
   overlay.clear();
   setCaption('kiosk.caption.registering');
@@ -179,12 +184,12 @@ function goRegister(type) {
   form.elements.full_name.focus({ preventScroll: true });
 }
 
-function goSuccess(person, blobs) {
-  const photoUrl = blobs[0] ? URL.createObjectURL(blobs[0]) : null;
-  const view = successView({ person, samples: blobs.length, photoUrl, config: state.config });
+function goSuccess(person, blobs, { savedPhotoUrl = null, samples = blobs.length, access = null } = {}) {
+  const photoUrl = savedPhotoUrl ?? (blobs[0] ? URL.createObjectURL(blobs[0]) : null);
+  const view = successView({ person, samples, photoUrl, config: state.config, access });
   enter('success', view);
-  if (photoUrl) state.objectUrls.push(photoUrl);
-  setCaption('kiosk.caption.registered', { name: person.full_name, count: blobs.length });
+  if (photoUrl && !savedPhotoUrl) state.objectUrls.push(photoUrl);
+  setCaption('kiosk.caption.registered', { name: person.full_name, count: samples });
   countdownToIdle($('[data-field="timeout"]', view), TIMING.successIdle);
 }
 
@@ -202,6 +207,7 @@ function handleScan(result, frame) {
 
   if (result.status === 'unknown') {
     state.unknownStreak += 1;
+    if (result.capture) state.capture = result.capture;
     overlay.draw(result.face, 'unknown', t('kiosk.labelUnknown'));
     setCaption('kiosk.caption.holdStill');
     if (state.unknownStreak >= UNKNOWN_CONFIRMATIONS) goUnknown();
@@ -237,6 +243,10 @@ async function submitRegistration(form) {
     form.elements.full_name.focus();
     return;
   }
+  if (state.capture && photoSource(form) === 'saved') {
+    await registerSavedFace(form, fields);
+    return;
+  }
   if (!camera.active) {
     showFormError(form, t('kiosk.register.cameraDown'));
     return;
@@ -259,6 +269,23 @@ async function submitRegistration(form) {
     backToForm(form, registrationErrorText(err));
   } finally {
     els.capture.hidden = true;
+  }
+}
+
+/** Register with the face saved at "guest or team member?": no camera needed. */
+async function registerSavedFace(form, fields) {
+  const submit = $('button[type="submit"]', form);
+  enter('capturing');
+  setFormDisabled(form, true);
+  submit.textContent = t('kiosk.register.saving');
+  setCaption('kiosk.caption.saving');
+  try {
+    const capture = state.capture;
+    const result = await api.postForm('/api/kiosk/register', buildForm({ ...fields, capture_token: capture.token }, []));
+    goSuccess(result.person, [], { savedPhotoUrl: capturePhotoUrl(capture), samples: result.samples_saved, access: result.access });
+  } catch (err) {
+    backToForm(form, registrationErrorText(err));
+    submit.textContent = t('kiosk.register.submitSaved');
   }
 }
 

@@ -1,13 +1,14 @@
-"""ORM models: people, their face samples, and access events."""
+"""ORM models: people, face samples, access events, unregistered faces, team days and points."""
 
 from __future__ import annotations
 
 import enum
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -151,3 +153,89 @@ class AccessEvent(Base):
     similarity: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(String(20), default="kiosk")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class UnknownFace(Base):
+    """A face the kiosk did not recognise, saved when it asked "guest or team member?".
+
+    One row per face: later sightings of the same face update it instead of adding another.
+    Registering from it turns its samples into the new person's; unregistered rows are deleted
+    after FC_UNKNOWN_RETENTION_DAYS.
+    """
+
+    __tablename__ = "unknown_faces"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Unguessable handle for the public kiosk; admins use the id.
+    token: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    sightings: Mapped[int] = mapped_column(Integer, default=1)
+
+    samples: Mapped[list[UnknownSample]] = relationship(
+        back_populates="face", cascade="all, delete-orphan", order_by="UnknownSample.id"
+    )
+
+    @property
+    def sample_count(self) -> int:
+        return len(self.samples)
+
+
+class UnknownSample(Base):
+    __tablename__ = "unknown_samples"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    unknown_face_id: Mapped[int] = mapped_column(
+        ForeignKey("unknown_faces.id", ondelete="CASCADE"), index=True
+    )
+    embedding: Mapped[bytes] = mapped_column(LargeBinary)
+    thumbnail: Mapped[bytes] = mapped_column(LargeBinary)
+    detection_score: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    face: Mapped[UnknownFace] = relationship(back_populates="samples")
+
+
+class TeamDay(Base):
+    """A day the team is expected in the workshop (build day, meeting). Local date."""
+
+    __tablename__ = "team_days"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PointAdjustment(Base):
+    """Points a mentor awards or deducts by hand, on top of the automatic attendance points."""
+
+    __tablename__ = "point_adjustments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    points: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(160))
+    awarded_by: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+    person: Mapped[Person] = relationship()
+
+
+class LateNight(Base):
+    """Someone was still signed in after midnight. One row per person per night.
+
+    `night` is the local date of the evening (signed in at 00:40 on 3 Dec -> night of 2 Dec).
+    """
+
+    __tablename__ = "late_nights"
+    __table_args__ = (UniqueConstraint("person_id", "night"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="SET NULL"), index=True
+    )
+    person_name: Mapped[str] = mapped_column(String(120))
+    night: Mapped[date] = mapped_column(Date, index=True)
+    entered_at: Mapped[datetime | None] = mapped_column(DateTime)
+    noted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

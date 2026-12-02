@@ -10,7 +10,7 @@ import { $, $$, h } from '../lib/dom.js';
 import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
-import { sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
+import { captureUrl, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
 const ROLES = {
@@ -37,10 +37,12 @@ function section(number, title, ...content) {
 }
 
 /**
- * @param {{person?: object|null, onChange?: () => void}} options
+ * @param {{person?: object|null, capture?: object|null, onChange?: () => void}} options
  *   person: full detail from GET /api/admin/people/{id}, or null to add someone new.
+ *   capture: an unregistered face from GET /api/admin/captures, to register with its saved
+ *            photos instead of new ones.
  */
-export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
+export function openPersonEditor({ person = null, capture = null, onChange = () => {} } = {}) {
   const isNew = !person;
   let current = person;
   let changed = false; // something was saved; refresh the list on close
@@ -124,9 +126,9 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
         h('label', { class: 'toggle' }, h('input', { type: 'checkbox', name: 'is_inside', checked: person.is_inside }), t('admin.editor.insideToggle')),
         h('p', { class: 'small muted' }, t('admin.editor.seenAdded', { last: formatStamp(person.last_seen_at), added: formatStamp(person.created_at) }))),
       section(isNew ? '02' : '03', t('admin.editor.photos'),
-        h('p', { class: 'small muted' }, t('admin.editor.photosHelp')),
+        h('p', { class: 'small muted' }, t(capture ? 'admin.editor.capturePhotosHelp' : 'admin.editor.photosHelp')),
         photosGrid,
-        h('div', { class: 'photo-actions' },
+        h('div', { class: 'photo-actions', hidden: Boolean(capture) },
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'open-camera' } }, icon('camera'), t('admin.editor.useCamera')),
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'upload' } }, icon('upload'), t('admin.editor.upload')),
           fileInput),
@@ -160,7 +162,7 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
   function renderHead() {
     $('.drawer-kicker', form).replaceChildren(...(current
       ? [typeTag(current.person_type), ' ', statusTag(current), ' ', h('span', { class: 'mono' }, current.member_id ?? '')]
-      : [t('admin.editor.newProfile')]));
+      : [t(capture ? 'admin.captures.registerKicker' : 'admin.editor.newProfile', { n: capture?.id })]));
     $('.drawer-title', form).textContent = current?.full_name ?? t('admin.editor.addTitle');
     const portraitSlot = $('.drawer-portrait', form);
     portraitSlot.replaceChildren();
@@ -171,6 +173,12 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
   }
 
   function renderPhotos() {
+    if (capture) {
+      photosGrid.replaceChildren(h('figure', { class: 'photo' },
+        h('div', { class: 'photo-frame' }, h('img', { src: captureUrl(capture.id), alt: t('admin.captures.photoAlt', { n: capture.id }) })),
+        h('figcaption', {}, h('span', {}, t('admin.captures.savedPhotos', { count: capture.sample_count })))));
+      return;
+    }
     const saved = (current?.samples ?? []).map((s, i) => h('figure', { class: 'photo' },
       h('div', { class: 'photo-frame' }, h('img', { src: sampleUrl(s.id), alt: t('admin.editor.photoAlt', { n: i + 1 }), loading: 'lazy' })),
       h('figcaption', {},
@@ -297,7 +305,7 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
       nameInput.focus();
       return;
     }
-    if (isNew && !queued.length) {
+    if (isNew && !capture && !queued.length) {
       toast(t('admin.editor.needPhoto'), 'error');
       return;
     }
@@ -305,8 +313,10 @@ export function openPersonEditor({ person = null, onChange = () => {} } = {}) {
       try {
         if (isNew) {
           const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null));
-          const created = await api.postForm('/api/admin/people', buildForm(fields, queued.map((q) => q.blob)));
-          const skipped = queued.length - created.sample_count;
+          const created = capture
+            ? await api.postForm(`/api/admin/captures/${capture.id}/register`, buildForm(fields, []))
+            : await api.postForm('/api/admin/people', buildForm(fields, queued.map((q) => q.blob)));
+          const skipped = capture ? 0 : queued.length - created.sample_count;
           toast(t('admin.editor.created', { name: created.full_name, count: created.sample_count, skipped }), 'success', 6000);
         } else {
           const patch = changedFields(values);

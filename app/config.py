@@ -37,6 +37,13 @@ class Settings(BaseSettings):
         time(21, 0), description="Workshop closes; late leavers are signed out"
     )
     auto_sign_out: bool = True
+    # When people who never signed out are signed out (their exit is still recorded at closing
+    # time, so hours are not inflated). The end of the night, so that anyone still signed in
+    # after midnight shows up as a late night first. An earlier time such as 21:15 signs people
+    # out soon after closing instead, and late nights are then rarely seen.
+    auto_sign_out_time: time = time(6, 0)
+    # Unrecognised faces saved at the kiosk are deleted after this many days unless registered.
+    unknown_retention_days: int = Field(30, ge=1, le=365)
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None

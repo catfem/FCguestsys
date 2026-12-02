@@ -36,11 +36,39 @@ reminder. `GET /api/kiosk/status` returns the same counts (no names) for a hallw
 Members see their own three numbers on the kiosk after signing in or out. The admin *Hours* page lists every
 member with a bar for the season, tabs per subteam and for mentors, the team total, and a CSV export.
 
-**Closing time.** Anyone still signed in 15 minutes after `FC_CLOSING_TIME` (21:00 by default) is signed out
-automatically, with the exit recorded at closing time and marked *auto* in the log, so a forgotten
-sign-out does not add a night of hours. Someone who signs in after closing (a late build night) is signed
-out at midnight. Admins also have **Sign everyone out** on the overview, and every manual change of
-"inside" in the person editor is logged with the source *admin*.
+**In & out, and late nights.** The admin *In & out* page shows who is in the workshop right now (since when,
+for how long), which team members are not, and the faces the kiosk did not recognise today. Anyone still
+signed in after **00:00** (local time, `Asia/Taipei` = GMT+8) turns the page and the overview red: *"After
+midnight: 2 people are still signed in"*, with a **Sign out** button per person. A watcher notes each late
+night once per person, and the page keeps the last 30 days of them; the calendar marks those nights too.
+
+**Closing time.** People who never sign out stay on the In & out page through the night, so a late stay is
+visible, and are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00 by default). Their exit is recorded at
+`FC_CLOSING_TIME` (21:00), or at midnight if they came in after closing, and marked *auto* in the log, so a
+forgotten sign-out does not add a night of hours. Admins also have **Sign everyone out** on the overview,
+and every manual change of "inside" is logged with the source *admin*.
+
+**Unregistered faces.** When the kiosk asks someone it does not recognise *"guest or team member?"*, it
+saves that face once, shows the person the photo it kept, and logs a refused entry, so mentors know who came
+in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
+or later in the admin panel - can use the saved photos, so in a crowded doorway nobody has to point the
+camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
+faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
+
+**Calendar and points (prototype).** The *Calendar* shows each day of the month with how many team members
+came in (and a bar), team days, and late nights; pick a day to see who came, when, for how long and the
+points they earned, and who did not come. Mark a day as a **team day** (build day, kickoff, robot reveal).
+*Points* is a leaderboard for the season, month or week, with the rules on the page:
+
+| Points | For |
+| --- | --- |
+| +10 | each day in the workshop for at least 30 minutes |
+| +2 | each full hour that day |
+| +5 | extra on a team day |
+| -5 | each time someone left without signing out |
+| ± | awarded or deducted by a mentor, with a reason |
+
+Members also see their season points on the kiosk after signing in or out.
 
 **Approval.** In `.env.example` new team members who register at the kiosk wait for a mentor's approval
 (`FC_REQUIRE_USER_APPROVAL=true`); until then the kiosk recognises them and says so. Guests get a pass for
@@ -234,7 +262,7 @@ curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh |
 | `-Https` | `--https` | Creates a self-signed certificate in `data/tls/` so tablets and other PCs can use their camera |
 | `-Location "…"` | `--location "…"` | English name on the kiosk masthead, e.g. `"Our Lady of Providence High School · Robotics workshop"` |
 | `-LocationZh "…"` | `--location-zh "…"` | Chinese name on the kiosk masthead, e.g. `"崇光高中 · 機器人工作室"` |
-| `-ClosingTime 21:30` | `--closing-time 21:30` | When the workshop closes; late leavers are signed out 15 minutes later |
+| `-ClosingTime 21:30` | `--closing-time 21:30` | When the workshop closes; forgotten sign-outs count until then |
 | `-Language zh-Hant` | `--language zh-Hant` | Interface language when a browser has not chosen one: `auto`, `en` or `zh-Hant` |
 | `-Demo` | `--demo` | Adds a demo team and three weeks of workshop visits (only into an empty database) |
 | `-Service` | `--service` | Starts the server at boot (see the table above) |
@@ -326,7 +354,9 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_DEFAULT_LANGUAGE` | `auto` | `auto` follows each browser; `en` or `zh-Hant` sets the default (see [Languages](#languages)) |
 | `FC_TIMEZONE` | `Asia/Taipei` | Time zone for closing time, "today" and "this week". Checked at start-up |
 | `FC_CLOSING_TIME` | `21:00` | Workshop closing time (24-hour, local) |
-| `FC_AUTO_SIGN_OUT` | `true` | Sign out anyone still in 15 minutes after closing, recorded at closing time |
+| `FC_AUTO_SIGN_OUT` | `true` | Sign out people who never signed out, recorded at closing time |
+| `FC_AUTO_SIGN_OUT_TIME` | `06:00` | When that happens: the end of the night, so late nights show first |
+| `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
 | `FC_REQUIRE_MENTOR` | `true` | Warn on the kiosk and in the admin panel when students are in and no mentor is |
 
@@ -359,11 +389,19 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
 | `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
-| `POST` | `/api/kiosk/scan` | – | `image` (file) + `mode` (`auto`/`in`/`out`) → recognition, decision, member hours, workshop status |
-| `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]` → new guest or team member |
+| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → recognition, decision, member hours and points, workshop status; with `capture`, an unrecognised face is saved once |
+| `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
+| `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
 | `POST` | `/api/auth/login` · `/logout` | – | Admin session |
 | `GET` | `/api/admin/stats` · `/system` | admin | Overview numbers (incl. workshop status, team hours this week), engine and policy info |
 | `GET` | `/api/admin/hours` | admin | Today, this week and this season per team member, with days attended |
+| `GET` | `/api/admin/presence` | admin | Who is in now, members not in, unregistered faces today, late nights |
+| `GET/DELETE` | `/api/admin/captures[/{id}]` · `/{id}/photo` | admin | Unregistered faces |
+| `POST` | `/api/admin/captures/{id}/register` | admin | Create a person from a saved face |
+| `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not |
+| `PUT/DELETE` | `/api/admin/calendar/{date}/team-day` | admin | Mark or unmark a team day |
+| `GET` | `/api/admin/points?period=` | admin | Leaderboard for `season`, `month` or `week`, with rules |
+| `POST/DELETE` | `/api/admin/points/adjustments[/{id}]` | admin | Award or deduct points by hand |
 | `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam, clearances |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
@@ -392,7 +430,10 @@ app/
     people.py          Enrolment, duplicate checks, CRUD, purge, stats
     access.py          Access rules, direction, cooldown, access log
     team.py            Roles per kind, member-only fields, who is in the workshop
-    attendance.py      Visits from events, hours per day/week/season, closing-time sign-out
+    attendance.py      Visits from events, hours per day/week/season, end-of-night sign-out
+    captures.py        Unrecognised faces saved at the kiosk; register from them
+    presence.py        Who is in now and who is not; late nights after 00:00
+    ledger.py          Calendar (per-day attendance, team days) and points
   api/                 ── HTTP routers
     kiosk.py  auth.py  admin.py  deps.py
 web/
@@ -404,7 +445,8 @@ web/
   assets/js/i18n/      en.js, zh-Hant.js — every interface string
   assets/js/lib/       api (timeouts, cancellation), camera, dom, format, i18n, ui, wakelock
   assets/js/kiosk/     main (state machine), scanner, tracker (live face box), overlay, views
-  assets/js/admin/     main (router, session), overview, people, person-editor, hours, log, system
+  assets/js/admin/     main (router, session), overview, presence, people, person-editor, calendar,
+                       points, hours, log, system
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/download_models.py   Fetch the ONNX models
@@ -443,6 +485,9 @@ models are not downloaded.
 - The kiosk endpoints are public by design (anyone at the kiosk can register). Keep
   `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted, and keep the server on the school
   network. `/api/kiosk/status` returns counts only, never names.
+- **Unregistered faces:** the kiosk saves the face of anyone it does not recognise when it asks "guest or
+  team member?", shows them the photo, and says it is deleted after `FC_UNKNOWN_RETENTION_DAYS` days unless
+  they register. Only admins can see older ones. Shorten the period if your school asks.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.

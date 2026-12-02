@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core import FaceService
 from app.services.access import AccessService
+from app.services.captures import CaptureService
 from app.services.errors import AuthenticationError, PayloadTooLargeError
 from app.services.people import PeopleService
 
@@ -44,8 +45,13 @@ def get_access_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> Acc
     return AccessService(db, faces, settings)
 
 
+def get_capture_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> CaptureService:
+    return CaptureService(db, faces, settings)
+
+
 PeopleDep = Annotated[PeopleService, Depends(get_people_service)]
 AccessDep = Annotated[AccessService, Depends(get_access_service)]
+CapturesDep = Annotated[CaptureService, Depends(get_capture_service)]
 
 
 def require_admin(request: Request) -> str:

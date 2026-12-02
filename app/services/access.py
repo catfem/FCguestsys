@@ -11,11 +11,14 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core import FaceService
 from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
-from app.schemas import AccessCode, AccessResult, FaceBox, PersonPublic, ScanResult
+from app.schemas import AccessCode, AccessResult, CaptureInfo, FaceBox, PersonPublic, ScanResult
 from app.services.attendance import Attendance
+from app.services.captures import CaptureService
+from app.services.ledger import Points
 from app.services.team import site_status
 
 DirectionMode = Literal["auto", "in", "out"]
+REGISTER_GRACE = timedelta(seconds=90)
 
 
 def evaluate_access(person: Person) -> tuple[AccessCode, str | None]:
@@ -39,7 +42,12 @@ class AccessService:
         self.faces = faces
         self.settings = settings
 
-    def scan(self, image: bytes, mode: DirectionMode = "auto") -> ScanResult:
+    def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
+        """Recognise the face in a frame and record the passage.
+
+        With `capture`, an unrecognised face is saved (once per face; see CaptureService). The
+        kiosk asks for that on the scan that leads to its "guest or team member?" screen.
+        """
         result = self.faces.identify(image)
         if result.face is None:
             return ScanResult(status="no_face")
@@ -47,13 +55,26 @@ class AccessService:
         face = FaceBox(box=result.face.box, score=result.face.score, image_size=result.image_size)
         person = self.db.get(Person, result.match.person_id) if result.match else None
         if person is None:
-            return ScanResult(status="unknown", face=face)
+            info = None
+            if capture:
+                unknown, created = CaptureService(self.db, self.faces, self.settings).capture(
+                    result.face
+                )
+                info = CaptureInfo(
+                    token=unknown.token,
+                    new=created,
+                    sightings=unknown.sightings,
+                    samples=unknown.sample_count,
+                    first_seen_at=unknown.first_seen_at,
+                )
+            return ScanResult(status="unknown", face=face, capture=info)
 
         similarity = result.match.similarity
         access = self._record_passage(person, mode, similarity)
-        hours = None
+        hours = points = None
         if person.person_type == PersonType.USER:
             hours = Attendance(self.db, self.settings).summary(person)
+            points = Points(self.db, self.settings).season_total(person)
         return ScanResult(
             status="recognized",
             face=face,
@@ -61,7 +82,34 @@ class AccessService:
             similarity=round(similarity, 4),
             access=access,
             hours=hours,
+            points=points,
             site=site_status(self.db, self.settings),
+        )
+
+    def sign_in_new(self, person: Person) -> AccessResult:
+        """Someone who just registered at the kiosk is at the door: sign them in (if allowed)."""
+        now = utcnow()
+        code, reason = evaluate_access(person)
+        granted = code == "ok"
+        if granted:
+            person.is_inside = True
+            person.last_seen_at = now
+        self.db.add(
+            AccessEvent(
+                person_id=person.id,
+                person_name=person.full_name,
+                person_type=person.person_type,
+                direction=Direction.IN,
+                granted=granted,
+                reason=reason,
+                reason_code=None if granted else code,
+                source="register",
+                created_at=now,
+            )
+        )
+        self.db.commit()
+        return AccessResult(
+            granted=granted, code=code, direction=Direction.IN, reason=reason, at=now, repeat=False
         )
 
     def _record_passage(
@@ -78,6 +126,9 @@ class AccessService:
         # outcome (e.g. reception just approved or disabled them) is always recorded at once.
         last = self._last_event(person.id)
         cooldown = timedelta(seconds=self.settings.scan_cooldown_seconds)
+        if last and last.source == "register":
+            # Just registered and signed in at the kiosk: don't sign them out if they linger.
+            cooldown = max(cooldown, REGISTER_GRACE)
         if (
             last
             and now - last.created_at < cooldown

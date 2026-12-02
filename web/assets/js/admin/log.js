@@ -5,7 +5,7 @@ import { formatStamp, percent } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
-  debounce, downloadText, emptyLine, eventKind, eventReason, filterTabs, marker, sourceTag, toCsv, typeTag,
+  debounce, downloadText, emptyLine, eventKind, eventName, eventReason, filterTabs, marker, sourceTag, toCsv, typeTag,
 } from './shared.js';
 
 const PAGE_SIZE = 25;
@@ -46,8 +46,10 @@ export default {
       const kind = eventKind(e);
       return h('tr', {},
         h('td', { class: 'mono nowrap' }, formatStamp(e.created_at)),
-        h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, e.person_name),
-          h('span', {}, e.person_id ? t('admin.log.profileId', { id: e.person_id }) : t('admin.log.profileDeleted')))),
+        h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, eventName(e)),
+          h('span', {}, e.person_id
+            ? t('admin.log.profileId', { id: e.person_id })
+            : t(e.reason_code === 'unregistered' ? 'admin.log.notRegistered' : 'admin.log.profileDeleted')))),
         h('td', { class: 'hide-md' }, typeTag(e.person_type)),
         h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label, sourceTag(e) && ' ', sourceTag(e)),
         h('td', { class: 'hide-md muted' }, eventReason(e) ?? '—'),
@@ -95,7 +97,7 @@ export default {
         const page = await api.get('/api/admin/events', { ...apiFilters(state), limit: 500, offset }, { signal });
         for (const e of page.items) {
           rows.push([
-            e.created_at, e.person_name, e.person_id ?? '', t(`admin.type.${e.person_type}`),
+            e.created_at, eventName(e), e.person_id ?? '', t(`admin.type.${e.person_type}`),
             c(e.direction), c(e.granted ? 'yes' : 'no'), eventReason(e) ?? '', e.similarity ?? '',
           ]);
         }

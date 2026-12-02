@@ -62,7 +62,7 @@ const REFUSALS = {
 };
 
 /** The greeting after a successful match (granted or refused). */
-export function resultView({ person, access, similarity, hours, site }, { duration }) {
+export function resultView({ person, access, similarity, hours, points, site }, { duration }) {
   const node = view('view-result');
   const time = formatTime(access.at);
   const member = isMember(person);
@@ -125,6 +125,11 @@ export function resultView({ person, access, similarity, hours, site }, { durati
       'hours-week': formatDuration(hours.week),
       'hours-season': formatHours(hours.season),
     });
+    if (points !== null && points !== undefined) {
+      $('[data-slot="points"]', node).hidden = false;
+      fill(node, { 'hours-points': String(points) });
+      $('[data-slot="hours"]', node).classList.add('with-points');
+    }
   }
 
   $('[data-slot="kicker-mark"]', node).dataset.tone = tone;
@@ -137,19 +142,44 @@ export function resultView({ person, access, similarity, hours, site }, { durati
 
 /* ------------------------------------------------------------- unknown */
 
-export function unknownView(config) {
+/** Where the kiosk serves a face it just saved (only for a short while after saving it). */
+export const capturePhotoUrl = (capture) => `/api/kiosk/captures/${encodeURIComponent(capture.token)}/photo`;
+
+export function unknownView(config, capture = null) {
   const node = view('view-unknown');
   fill(node, {
     'guest-option': t('kiosk.unknown.guestText', { hours: config.guest_pass_hours }),
     'user-option': t(config.require_user_approval ? 'kiosk.unknown.userTextApproval' : 'kiosk.unknown.userText', { team: config.team_number }),
   });
+  if (capture) {
+    // The face the kiosk saved: so the person sees which photo is kept, and so a
+    // registration can use it.
+    $('[data-slot="capture"]', node).hidden = false;
+    $('[data-field="capture-photo"]', node).src = capturePhotoUrl(capture);
+    fill(node, {
+      'capture-text': capture.new
+        ? t('kiosk.unknown.savedNew')
+        : t('kiosk.unknown.savedAgain', { when: formatWhen(capture.first_seen_at) }),
+      'capture-retention': t('kiosk.unknown.retention', { days: config.unknown_retention_days }),
+    });
+  }
   return node;
 }
 
 /* ------------------------------------------------------------ register */
 
-export function registerView(config, type) {
+export function registerView(config, type, capture = null) {
   const form = view('view-register');
+  if (capture) {
+    const source = $('[data-slot="photo-source"]', form);
+    source.hidden = false;
+    $('[data-field="saved-photo"]', form).src = capturePhotoUrl(capture);
+    source.addEventListener('click', (event) => {
+      const option = event.target.closest('.photo-option');
+      if (option) setPhotoSource(form, config, option.dataset.source);
+    });
+    form.dataset.source = 'saved';
+  }
   $$('.choice-row', form).forEach((row) => {
     row.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-value]');
@@ -174,6 +204,15 @@ function selectChoice(form, row, value) {
   }
 }
 
+/** 'saved' (register with the face the kiosk saved) or 'camera' (take new photos). */
+export const photoSource = (form) => form.dataset.source ?? 'camera';
+
+function setPhotoSource(form, config, source) {
+  form.dataset.source = source;
+  $$('.photo-option', form).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.source === source)));
+  applyType(form, config, form.dataset.type);
+}
+
 /** The role picked in the visible section of the form. */
 export const chosenRole = (form) =>
   $('[data-for]:not([hidden]) .choice-row button[aria-pressed="true"]', form)?.dataset.value ?? null;
@@ -196,13 +235,21 @@ export function applyType(form, config, type) {
 
   const seconds = Math.max(2, Math.round((config.registration_samples * 450 + 600) / 1000));
   const passEnds = new Date(Date.now() + config.guest_pass_hours * 3600 * 1000);
+  const photoNote = t('kiosk.register.photoNote', { count: config.registration_samples, seconds });
+  const choosing = !$('[data-slot="photo-source"]', form).hidden;
+  const saved = photoSource(form) === 'saved';
   fill(form, {
     title: t(type === 'guest' ? 'kiosk.register.guestTitle' : 'kiosk.register.userTitle'),
     subtitle: type === 'guest'
       ? t('kiosk.register.guestSubtitle', { when: formatWhen(passEnds) })
       : t(config.require_user_approval ? 'kiosk.register.userSubtitleApproval' : 'kiosk.register.userSubtitle'),
-    'photo-note': t('kiosk.register.photoNote', { count: config.registration_samples, seconds }),
+    // With a saved face the choice says it all; otherwise explain the photos.
+    'photo-note': choosing ? null : photoNote,
+    'photo-note-option': photoNote,
   });
+  const submit = $('button[type="submit"]', form);
+  submit.dataset.i18n = saved ? 'kiosk.register.submitSaved' : 'kiosk.register.submit';
+  submit.textContent = t(submit.dataset.i18n);
   $('[data-field="id-hint"]', form).replaceChildren(
     ...tNodes('kiosk.register.idHint', { example: h('span', { class: 'mono nobr' }, `${config.team_number}-S12`) }),
   );
@@ -224,13 +271,18 @@ export function showFormError(form, message) {
 
 /* ------------------------------------------------------------- success */
 
-export function successView({ person, samples, photoUrl, config }) {
+export function successView({ person, samples, photoUrl, config, access = null }) {
   const node = view('view-success');
   const member = isMember(person);
   const pending = person.status === 'pending';
 
   let message;
-  if (!member) message = t('kiosk.success.guestMessage', { when: formatWhen(person.valid_until) });
+  if (access?.granted) {
+    // Registered from the saved face at the door: already signed in.
+    message = member
+      ? t('kiosk.success.signedIn', { time: formatTime(access.at) })
+      : t('kiosk.success.signedInGuest', { time: formatTime(access.at), when: formatWhen(person.valid_until) });
+  } else if (!member) message = t('kiosk.success.guestMessage', { when: formatWhen(person.valid_until) });
   else if (pending) message = t('kiosk.success.pendingMessage');
   else message = t('kiosk.success.activeMessage');
 

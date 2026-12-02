@@ -79,6 +79,8 @@ class RegistrationForm(PersonFields):
     """Self-service registration from the kiosk."""
 
     person_type: PersonType = PersonType.GUEST
+    # Register with the face the kiosk saved at "guest or team member?" instead of new photos.
+    capture_token: Annotated[str | None, Field(default=None, max_length=64)] = None
 
 
 class AdminCreateForm(PersonFields):
@@ -267,6 +269,16 @@ class SiteStatus(BaseModel):
     closes_at: str  # "21:00", local time
 
 
+class CaptureInfo(BaseModel):
+    """An unrecognised face the kiosk saved (or had already saved) at "guest or team member?"."""
+
+    token: str
+    new: bool  # False: the same face was saved before, so nothing new was stored
+    sightings: int
+    samples: int
+    first_seen_at: UTCDateTime
+
+
 class ScanResult(BaseModel):
     status: Literal["recognized", "unknown", "no_face"]
     face: FaceBox | None = None
@@ -274,13 +286,16 @@ class ScanResult(BaseModel):
     similarity: float | None = None
     access: AccessResult | None = None
     hours: HoursSummary | None = None
+    points: int | None = None  # season points, team members only
     site: SiteStatus | None = None
+    capture: CaptureInfo | None = None
 
 
 class RegistrationResult(BaseModel):
     person: PersonPublic
     samples_saved: int
     message: str
+    access: AccessResult | None = None  # set when registering a saved face signs them in
 
 
 class KioskConfig(BaseModel):
@@ -296,6 +311,7 @@ class KioskConfig(BaseModel):
     guest_pass_hours: int
     require_user_approval: bool
     scan_cooldown_seconds: int
+    unknown_retention_days: int
 
 
 class LoginRequest(BaseModel):
@@ -321,6 +337,8 @@ class Stats(BaseModel):
     denied_24h: int
     site: SiteStatus
     team_hours_week: int  # seconds, all members together
+    late_night_names: list[str] = Field(default_factory=list)  # signed in after midnight, now
+    unregistered_today: int = 0
 
 
 class MemberHours(BaseModel):
@@ -363,10 +381,156 @@ class SystemInfo(BaseModel):
     timezone: str
     closing_time: str
     auto_sign_out: bool
+    auto_sign_out_time: str
     season_start: str
     require_mentor: bool
+    unknown_retention_days: int
 
 
 class Message(BaseModel):
     message: str
     count: int | None = None
+
+
+# ------------------------------------------------------------ unregistered faces
+class UnknownFaceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    first_seen_at: UTCDateTime
+    last_seen_at: UTCDateTime
+    sightings: int
+    sample_count: int
+
+
+# ------------------------------------------------------------------- presence
+class MemberBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    member_id: str | None
+    person_type: PersonType
+    role: Role | None
+    subteam: Subteam | None
+    photo_sample_id: int | None
+    last_seen_at: UTCDateTime | None
+
+
+class InsideEntry(MemberBrief):
+    since: UTCDateTime | None  # their last entry
+    after_closing: bool  # still in after closing time today
+    late_night: bool  # still in after midnight
+
+
+class LateNightOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    person_id: int | None
+    person_name: str
+    night: str  # local date of the evening, YYYY-MM-DD
+    entered_at: UTCDateTime | None
+    noted_at: UTCDateTime
+
+
+class PresenceReport(BaseModel):
+    now: UTCDateTime
+    timezone: str
+    closing_time: str
+    is_night: bool  # between midnight and the auto sign-out time
+    after_closing: bool
+    inside: list[InsideEntry]
+    members_out: list[MemberBrief]
+    unregistered_today: list[UnknownFaceOut]
+    late_nights: list[LateNightOut]
+
+
+# ------------------------------------------------------------- calendar & points
+class CalendarDay(BaseModel):
+    date: str
+    present: int
+    seconds: int
+    team_day: str | None
+    late_nights: int
+
+
+class CalendarMonth(BaseModel):
+    month: str  # YYYY-MM
+    today: str
+    members: int
+    days: list[CalendarDay]
+
+
+class DayMember(MemberBrief):
+    first_in: UTCDateTime | None
+    last_out: UTCDateTime | None  # None while still inside
+    seconds: int
+    points: int
+    late_night: bool
+    auto_signed_out: bool
+
+
+class CalendarDayDetail(BaseModel):
+    date: str
+    team_day: str | None
+    is_future: bool
+    present: list[DayMember]
+    absent: list[MemberBrief]
+    guests: int
+
+
+class TeamDayIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+
+
+class PointRules(BaseModel):
+    day: int
+    hour: int
+    team_day: int
+    no_sign_out: int
+    min_minutes: int
+
+
+class PointsRow(MemberBrief):
+    rank: int
+    days: int
+    hours: int
+    attendance: int  # day points + hour points
+    team_days: int  # bonus points for scheduled team days
+    penalties: int  # negative: left without signing out
+    adjustments: int
+    total: int
+
+
+class PointAdjustmentIn(BaseModel):
+    person_id: int
+    points: int = Field(ge=-500, le=500)
+    reason: str = Field(min_length=1, max_length=160)
+
+    @field_validator("points")
+    @classmethod
+    def _not_zero(cls, value: int) -> int:
+        if value == 0:
+            raise ValueError("Points must not be zero.")
+        return value
+
+
+class PointAdjustmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    person_id: int
+    person_name: str
+    points: int
+    reason: str
+    awarded_by: str | None
+    created_at: UTCDateTime
+
+
+class PointsReport(BaseModel):
+    period: Literal["week", "month", "season"]
+    since: str
+    rules: PointRules
+    items: list[PointsRow]
+    adjustments: list[PointAdjustmentOut]

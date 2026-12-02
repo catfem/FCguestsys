@@ -68,8 +68,8 @@ Where to install
 Settings written to .env (existing values are kept unless you pass the option)
   -Location TEXT         Name on the kiosk masthead in English
   -LocationZh TEXT       The same in Chinese
-  -ClosingTime HH:MM     When the workshop closes; anyone still signed in 15 minutes later
-                         is signed out automatically (default: 21:00)
+  -ClosingTime HH:MM     When the workshop closes (default: 21:00). Hours of people who never
+                         sign out stop there; anyone in after midnight is shown as a late night
   -Language CODE         Interface language: auto (follow each browser), en, or zh-Hant
   -AdminUser NAME        Admin username (default: admin)
   -AdminPassword PW      Admin password (default: ask, or generate one with -Yes)

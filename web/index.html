@@ -153,6 +153,7 @@
         <div><span class="eyebrow" data-i18n="kiosk.hoursToday">Today</span><span class="hours-value" data-field="hours-today"></span></div>
         <div><span class="eyebrow" data-i18n="kiosk.hoursWeek">This week</span><span class="hours-value" data-field="hours-week"></span></div>
         <div><span class="eyebrow" data-i18n="kiosk.hoursSeason">Season</span><span class="hours-value" data-field="hours-season"></span></div>
+        <div data-slot="points" hidden><span class="eyebrow" data-i18n="kiosk.hoursPoints">Points</span><span class="hours-value hours-points" data-field="hours-points"></span></div>
       </div>
 
       <div class="verdict" data-slot="verdict">
@@ -176,6 +177,15 @@
       <p class="eyebrow kicker"><span class="sq sq-hollow"></span> <span data-i18n="kiosk.unknown.kicker">Not recognized</span></p>
       <h1 class="display headline" data-i18n="kiosk.unknown.headline">We don't have your face on file yet.</h1>
       <p class="lede" data-i18n="kiosk.unknown.lede">Register once and the camera will sign you in by name from then on.</p>
+
+      <figure class="saved-face" data-slot="capture" hidden>
+        <div class="saved-face-photo"><img alt="" data-field="capture-photo"></div>
+        <figcaption>
+          <span class="eyebrow"><span class="sq tone-accent"></span> <span data-i18n="kiosk.unknown.savedKicker">Photo saved</span></span>
+          <span data-field="capture-text"></span>
+          <span class="small muted" data-field="capture-retention"></span>
+        </figcaption>
+      </figure>
 
       <ul class="options">
         <li>
@@ -288,6 +298,22 @@
 
       <fieldset class="step">
         <legend><span class="balloon">2</span> <span data-i18n="kiosk.register.step2">Photos</span></legend>
+        <div class="photo-source" data-slot="photo-source" hidden>
+          <button class="photo-option" type="button" data-source="saved" aria-pressed="true">
+            <span class="photo-option-thumb"><img alt="" data-field="saved-photo"></span>
+            <span class="option-body">
+              <strong data-i18n="kiosk.register.photoSaved">Use the photo saved just now</strong>
+              <span data-i18n="kiosk.register.photoSavedText">Best in a crowd: you don't have to face the camera again.</span>
+            </span>
+          </button>
+          <button class="photo-option" type="button" data-source="camera" aria-pressed="false">
+            <span class="photo-option-thumb photo-option-camera" aria-hidden="true"><i data-icon="camera"></i></span>
+            <span class="option-body">
+              <strong data-i18n="kiosk.register.photoNew">Take new photos</strong>
+              <span data-field="photo-note-option"></span>
+            </span>
+          </button>
+        </div>
         <p class="muted" data-field="photo-note"></p>
       </fieldset>
 

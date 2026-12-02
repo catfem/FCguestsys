@@ -239,7 +239,7 @@ def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> Non
     if env_get("FC_AUTO_SIGN_OUT").strip().lower() in {"0", "false", "no", "off"}:
         ok(f"Workshop closes at {closing}; automatic sign-out is off")
     else:
-        ok(f"Workshop closes at {closing}; anyone still signed in is signed out 15 minutes later")
+        ok(f"Workshop closes at {closing}; anyone still in after midnight shows as a late night")
 
     if args.language:
         env_set("FC_DEFAULT_LANGUAGE", args.language)

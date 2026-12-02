@@ -5,7 +5,7 @@ import { formatStamp, formatTime, timeAgo } from '../lib/format.js';
 import { errorText, t, tNodes } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
-  emptyLine, eventKind, eventReason, marker, personPortrait, roleTag, sectionHead, subteamLabel,
+  emptyLine, eventKind, eventName, eventReason, marker, personPortrait, roleTag, sectionHead, subteamLabel,
 } from './shared.js';
 
 const REFRESH_MS = 15000;
@@ -81,7 +81,7 @@ function latestSection(events) {
         return h('li', {},
           h('span', { class: 't' }, stamp),
           marker(kind.cls),
-          h('span', { class: 'what' }, h('strong', {}, e.person_name), reason && h('span', {}, ` — ${reason}`)),
+          h('span', { class: 'what' }, h('strong', {}, eventName(e)), reason && h('span', {}, ` — ${reason}`)),
           h('span', { class: `result ${kind.cls}` }, kind.label));
       }))
       : emptyLine(t('admin.overview.noScans')));
@@ -137,6 +137,11 @@ export default {
       };
 
       view.replaceChildren(...[
+        stats.late_night_names.length > 0 && h('div', { class: 'notice notice-night', role: 'alert' },
+          h('span', { class: 'sq' }),
+          h('p', {}, h('strong', {}, t('admin.inout.lateTitle', { count: stats.late_night_names.length })), ' ',
+            stats.late_night_names.join(t('common.listSeparator'))),
+          h('a', { class: 'btn btn-sm btn-danger', href: '#/presence' }, t('admin.inout.open'))),
         stats.site.mentor_needed && h('div', { class: 'notice', role: 'alert' },
           h('span', { class: 'sq' }),
           h('p', {}, h('strong', {}, t('admin.overview.noMentor')), ' ',
@@ -149,6 +154,11 @@ export default {
               b: h('code', {}, 'FC_SECRET_KEY'),
             })),
           h('a', { class: 'btn btn-sm btn-danger', href: '#/system' }, t('admin.overview.seeSettings'))),
+        stats.unregistered_today > 0 && h('div', { class: 'notice notice-info' },
+          h('span', { class: 'sq' }),
+          h('p', {}, h('strong', {}, t('admin.captures.todayTitle', { count: stats.unregistered_today })), ' ',
+            t('admin.captures.todayText')),
+          h('a', { class: 'btn btn-sm', href: '#/presence' }, t('admin.captures.review'))),
         figures(stats),
         h('div', { class: 'columns' },
           h('div', { class: 'stack' }, pendingSection(pending, approve), insideSection(inside, signOutAll)),

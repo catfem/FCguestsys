@@ -72,6 +72,8 @@ export default {
         facts([
           [t('admin.system.closing'), 'FC_CLOSING_TIME', info.closing_time],
           [t('admin.system.autoSignOut'), 'FC_AUTO_SIGN_OUT', t(info.auto_sign_out ? 'common.yes' : 'common.no')],
+          [t('admin.system.autoSignOutTime'), 'FC_AUTO_SIGN_OUT_TIME', info.auto_sign_out_time],
+          [t('admin.system.retention'), 'FC_UNKNOWN_RETENTION_DAYS', t('admin.system.retentionDays', { days: info.unknown_retention_days })],
           [t('admin.system.requireMentor'), 'FC_REQUIRE_MENTOR', t(info.require_mentor ? 'common.yes' : 'common.no')],
           [t('admin.system.seasonStart'), 'FC_SEASON_START', formatDate(info.season_start)],
           [t('admin.system.timezone'), 'FC_TIMEZONE', info.timezone],
