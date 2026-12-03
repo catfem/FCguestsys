@@ -41,6 +41,7 @@ public final class QrReaderTest {
 
     public static void main(String[] args) throws Exception {
         reedSolomon();
+        roundTrips();
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String line;
         int codes = 0;
@@ -48,13 +49,18 @@ public final class QrReaderTest {
             if (line.isEmpty()) continue;
             String[] parts = line.split(" ");
             String text = new String(Base64.getDecoder().decode(parts[0]), StandardCharsets.UTF_8);
-            String[] rows = parts[2].split(",");
+            int mask = Integer.parseInt(parts[1]);
+            boolean auto = "auto".equals(parts[2]);
+            String[] rows = parts[3].split(",");
             boolean[][] grid = new boolean[rows.length][rows.length];
             for (int y = 0; y < rows.length; y++) {
                 for (int x = 0; x < rows.length; x++) grid[y][x] = rows[y].charAt(x) == '1';
             }
             codes++;
             check("grid " + label(text), text, decodeGrid(grid), "");
+            // The app's encoder draws exactly what the admin panel draws.
+            checkSame("encoder, mask " + mask + " " + label(text), grid, QrEncoder.encode(text, mask));
+            if (auto) checkSame("encoder, its own mask " + label(text), grid, QrEncoder.encode(text));
             for (Shot shot : shots(grid.length)) {
                 byte[] picture = draw(grid, shot);
                 QrReader reader = new QrReader();
@@ -68,6 +74,28 @@ public final class QrReaderTest {
         }
         System.out.println(checks + " checks on " + codes + " codes, " + failures + " failed");
         if (failures > 0) System.exit(1);
+    }
+
+    private static void checkSame(String what, boolean[][] want, boolean[][] got) {
+        checks++;
+        if (!java.util.Arrays.deepEquals(want, got)) {
+            failures++;
+            System.out.println("FAIL " + what + ": different modules");
+        }
+    }
+
+    /** Every size, up to version 40: what the encoder makes, the decoder reads. */
+    private static void roundTrips() {
+        StringBuilder text = new StringBuilder();
+        for (int length : new int[] {1, 17, 100, 300, 700, 1200, 2000, 2331}) {
+            text.setLength(0);
+            for (int i = 0; i < length; i++) text.append((char) ('!' + RANDOM.nextInt(90)));
+            String want = text.toString();
+            boolean[][] grid = QrEncoder.encode(want);
+            check("round trip, version " + (grid.length - 17) / 4, want, decodeGrid(grid), "");
+        }
+        String mixed = "學生 · Ünïcödé · 🙂";
+        check("round trip " + label(mixed), mixed, decodeGrid(QrEncoder.encode(mixed)), "");
     }
 
     private static String decodeGrid(boolean[][] grid) {

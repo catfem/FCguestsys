@@ -124,6 +124,13 @@
     <string name="error_too_many_attempts">密碼錯誤次數過多，請等 5 分鐘後再試。</string>
     <string name="error_login_required">登入已逾時，請重新登入。</string>
     <string name="error_role_mismatch">這個身分不適用於此類人員。</string>
+    <string name="error_link_code_invalid">這個 QR 碼已經用過或已過期，請重新產生一個。</string>
+    <string name="error_link_code_not_found">這個 QR 碼已不存在。</string>
+    <string name="error_account_disabled">這個帳號已停用。</string>
+    <string name="error_not_a_student">這裡只能連結學生的手機；指導老師請連結自己的帳號。</string>
+    <string name="error_student_not_active">請先核准或啟用這位學生，再連結手機。</string>
+    <string name="error_phone_not_linked">這支手機沒有連結到任何學生。</string>
+    <string name="error_phone_not_found">這支手機已經取消連結。</string>
 
     <!-- 數值名稱 -->
     <string name="type_user">隊員</string>
@@ -494,6 +501,73 @@
     <string name="late_text">%1$s。請確認他們是否真的還在。</string>
 
     <!-- 數量 -->
+    <!-- 掃描後台的 QR 碼 -->
+    <string name="scan_qr">掃描 QR 碼</string>
+    <string name="scan_title">掃描 QR 碼</string>
+    <string name="scan_hint">把相機對準後台上的 QR 碼。</string>
+    <string name="scan_torch">手電筒</string>
+    <string name="scan_no_camera">這支手機沒有 App 可以使用的相機。</string>
+    <string name="scan_camera_denied">App 需要相機才能掃描 QR 碼，請在此 App 的設定中允許。</string>
+    <string name="scan_open_settings">開啟設定</string>
+    <string name="scan_not_ours">這不是 FCguestsys 的 QR 碼。請使用後台「連結我的手機」，或學生「手機」區塊中的 QR 碼。</string>
+    <string name="scan_setup_hint">也可以免輸入：在後台你的名字下方選「連結我的手機」，再掃描 QR 碼。</string>
+    <string name="camera_denied_photos">請在此 App 的設定中允許使用相機，才能拍照。</string>
+
+    <!-- 用 QR 碼連結這支手機 -->
+    <string name="link_kicker">連結這支手機</string>
+    <string name="link_title">使用這台伺服器？</string>
+    <string name="link_lede">這個 QR 碼會讓 App 連到這台工作室伺服器並登入。只有在 QR 碼來自你們隊上的後台時才繼續。</string>
+    <string name="link_switch">這支手機目前使用 %1$s。連結後會改用上面的伺服器，並登出原本的伺服器。</string>
+    <string name="link_go">連結</string>
+    <string name="link_working">連結中…</string>
+    <string name="link_bad">這不是完整的 FCguestsys QR 碼，請在後台重新產生。</string>
+    <string name="link_scan_again">重新掃描</string>
+    <string name="link_failed">無法連結這支手機</string>
+    <string name="link_cert">伺服器的憑證與 QR 碼不符。請在後台重新產生 QR 碼後再掃描。</string>
+    <string name="link_signed_in">已登入：%1$s。</string>
+
+    <!-- 學生模式（連結到學生的手機） -->
+    <string name="student_kicker">學生模式</string>
+    <string name="student_inside">在工作室內</string>
+    <string name="student_outside">不在工作室</string>
+    <string name="student_soon_title">學生功能即將推出</string>
+    <string name="student_soon_text">這支手機已連結到你。之後的版本會在這裡顯示你的時數、點數和出席天數。</string>
+    <string name="student_unlink">取消連結這支手機</string>
+    <string name="student_unlink_title">取消連結這支手機？</string>
+    <string name="student_unlink_text">App 會忘記你的身分。指導老師可以用新的 QR 碼再連結。</string>
+    <string name="student_unlinked">這支手機已取消連結。</string>
+    <string name="student_gone_title">這支手機已取消連結</string>
+    <string name="student_gone">指導老師已取消連結這支手機。請向指導老師索取新的 QR 碼再連結。</string>
+    <string name="student_off">你的資料目前已停用，請詢問指導老師。</string>
+    <string name="student_offline">無法連線到伺服器，以下是這支手機上次看到的資料。</string>
+
+    <!-- 學生頁面上的手機 -->
+    <string name="phones_title">手機</string>
+    <string name="phones_help">連結的手機會以學生模式為這位學生開啟 App。更多學生功能即將推出。</string>
+    <string name="phones_none">尚未連結手機。</string>
+    <string name="phones_link">連結手機</string>
+    <string name="phones_not_active">請先把這位學生設為「啟用」，再連結手機。</string>
+    <string name="phones_linked_by">由 %1$s 連結 · %2$s</string>
+    <string name="phones_linked_at">連結於 %1$s</string>
+    <string name="phones_last_seen">最後使用：%1$s</string>
+    <string name="phones_unlink">取消連結</string>
+    <string name="phones_unlink_title">取消連結 %1$s？</string>
+    <string name="phones_unlink_text">這支手機將不再以學生模式為 %1$s 開啟。之後可以用新的 QR 碼再連結。</string>
+    <string name="phones_unlinked">已取消連結 %1$s。</string>
+    <string name="a_phone">一支手機</string>
+
+    <!-- 指導老師給學生手機掃描的 QR 碼 -->
+    <string name="qr_title">連結 %1$s 的手機</string>
+    <string name="qr_step_open">在 %1$s 的手機上開啟 FCguestsys App。</string>
+    <string name="qr_step_scan">點「掃描 QR 碼」，把相機對準這個 QR 碼。</string>
+    <string name="qr_step_done">App 會以學生模式為 %1$s 開啟，無法進入後台。</string>
+    <string name="qr_label">連結手機用的 QR 碼</string>
+    <string name="qr_server">伺服器：%1$s</string>
+    <string name="qr_expires">只能用一次 · 剩 %1$s</string>
+    <string name="qr_expired">這個 QR 碼已過期，請產生新的。</string>
+    <string name="qr_new">產生新的</string>
+    <string name="qr_linked">%1$s 已連結到 %2$s。</string>
+
     <plurals name="late_title">
         <item quantity="other">午夜過後：仍有 %d 人簽到中</item>
     </plurals>

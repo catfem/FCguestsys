@@ -88,6 +88,12 @@ public class SetupActivity extends BaseActivity {
         connect.setOnClickListener(view -> startCheck());
         column.addView(connect, Ui.wrapTop(this, 16));
 
+        // The easy way: the admin panel's QR code has the address, certificate and sign-in.
+        column.addView(Ui.small(this, getString(R.string.scan_setup_hint)), Ui.top(this, 24));
+        TextView scan = Ui.button(this, getString(R.string.scan_qr), Ui.Tone.NEUTRAL);
+        scan.setOnClickListener(v -> startActivity(new Intent(this, ScanActivity.class)));
+        column.addView(scan, Ui.wrapTop(this, 10));
+
         if (current != null) account(column);
         alerts(column);
 

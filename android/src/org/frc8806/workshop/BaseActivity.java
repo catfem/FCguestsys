@@ -3,6 +3,7 @@ package org.frc8806.workshop;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -104,6 +105,33 @@ public abstract class BaseActivity extends Activity {
         box.addView(buttons, Ui.top(this, 24));
         Ui.padForSystemBars(box, true, true);
         setContentView(box);
+    }
+
+    /* --------------------------------------------------------------- permissions */
+
+    private static final int REQ_PERMISSION = 77;
+    private Runnable onGranted;
+    private Runnable onDenied;
+
+    /** Run {@code granted} with {@code permission}, asking for it first if needed; else {@code denied}. */
+    public void withPermission(String permission, Runnable granted, Runnable denied) {
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            granted.run();
+            return;
+        }
+        onGranted = granted;
+        onDenied = denied;
+        requestPermissions(new String[] {permission}, REQ_PERMISSION);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != REQ_PERMISSION) return;
+        Runnable next = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? onGranted : onDenied;
+        onGranted = null;
+        onDenied = null;
+        if (next != null) next.run();
     }
 
     /* --------------------------------------------------------------- server work */

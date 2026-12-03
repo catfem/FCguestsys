@@ -35,7 +35,8 @@ public class LateNightJob extends JobService {
     public static void schedule(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler == null) return;
-        if (!Server.alerts(context) || Server.url(context) == null) {
+        // The alerts read the admin pages: not for a student's phone.
+        if (!Server.alerts(context) || Server.url(context) == null || Server.student(context) != null) {
             scheduler.cancel(JOB_ID);
             return;
         }

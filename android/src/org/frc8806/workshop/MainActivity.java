@@ -49,6 +49,11 @@ public class MainActivity extends BaseActivity {
             finish();
             return;
         }
+        if (Server.student(this) != null) { // a student's phone never opens the admin screens
+            startActivity(new Intent(this, StudentActivity.class));
+            finish();
+            return;
+        }
         int tab = savedInstanceState != null ? savedInstanceState.getInt(EXTRA_TAB, 0) : getIntent().getIntExtra(EXTRA_TAB, 0);
         whenSignedIn(() -> build(tab));
     }

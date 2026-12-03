@@ -1,5 +1,5 @@
 // QR codes from the admin panel's encoder (web/assets/js/lib/qr.js), one per line:
-//   <text as base64> <mask> <rows, "1" for dark, separated by ",">
+//   <text as base64> <mask> <auto|forced> <rows, "1" for dark, separated by ",">
 // for android/test/QrReaderTest.java, so the app is tested on the codes the server's pages draw.
 import { qrCode } from '../../web/assets/js/lib/qr.js';
 
@@ -21,6 +21,6 @@ for (const text of texts) {
       for (let x = 0; x < code.size; x++) row += code.dark(x, y) ? '1' : '0';
       rows.push(row);
     }
-    console.log(`${Buffer.from(text).toString('base64')} ${code.mask} ${rows.join(',')}`);
+    console.log(`${Buffer.from(text).toString('base64')} ${code.mask} ${mask === null ? 'auto' : 'forced'} ${rows.join(',')}`);
   }
 }
