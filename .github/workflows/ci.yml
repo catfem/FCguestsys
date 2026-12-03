@@ -18,7 +18,7 @@ jobs:
     name: Python (lint, tests with the real face models)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -39,7 +39,7 @@ jobs:
     name: Web (translations, JavaScript syntax)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
@@ -52,7 +52,7 @@ jobs:
     name: Installers and Android build script
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: shellcheck install.sh android/build.sh android/ci_signing_key.sh
       - name: install.ps1 parses
         shell: pwsh
@@ -65,7 +65,7 @@ jobs:
     name: Windows installer (signature, execution policies)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: install.ps1 is signed with install-signing.cer
         shell: powershell
         run: |
