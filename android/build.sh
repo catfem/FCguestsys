@@ -60,7 +60,7 @@ if [[ ! -f "$KEYSTORE" ]]; then
   printf '%s\n' "$pass" > "$PASS_FILE"
   chmod 600 "$KEYSTORE" "$PASS_FILE"
 fi
-"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASS_FILE" --ks-key-alias workshop \
+"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASS_FILE" --ks-key-alias "${KEY_ALIAS:-workshop}" \
   --out "$OUT/8806-workshop.apk" "$OUT/aligned.apk"
 "$TOOLS/apksigner" verify "$OUT/8806-workshop.apk"
 echo "Built $OUT/8806-workshop.apk ($(du -k "$OUT/8806-workshop.apk" | cut -f1) KB)"
