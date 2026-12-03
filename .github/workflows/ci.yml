@@ -55,7 +55,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck install.sh tunnel.sh android/build.sh android/ci_signing_key.sh android/ci_release.sh
+      - run: shellcheck install.sh tunnel.sh android/build.sh android/ci_signing_key.sh android/ci_release.sh android/test/qr_test.sh
+      - name: The app's QR reader reads the admin panel's QR codes
+        run: android/test/qr_test.sh
       - name: install.ps1 parses
         shell: pwsh
         run: |
