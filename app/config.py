@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import date, datetime, time
 from functools import lru_cache
@@ -93,6 +94,30 @@ class Settings(BaseSettings):
     # "paired": only browsers a mentor set up as a kiosk, and the server's own screen. Use this
     # whenever the server is reachable from the internet: the kiosk shows names to any face.
     kiosk_access: Literal["open", "paired"] = "open"
+    # Other websites whose pages may call this API from the browser (CORS), comma-separated, e.g.
+    # "https://8806web.example.org", or "*" for any. Only what needs no sign-in (head counts,
+    # kiosk settings) works from there: the admin cookie is never sent to another site.
+    cors_origins: str = ""
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _origins(cls, value: str) -> str:
+        for origin in value.split(","):
+            origin = origin.strip()
+            if (
+                origin
+                and origin != "*"
+                and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", origin)
+            ):
+                raise ValueError(
+                    f"FC_CORS_ORIGINS: {origin!r} is not an origin like https://example.org "
+                    "(scheme and host, no path or trailing slash)."
+                )
+        return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @field_validator("season_start", mode="before")
     @classmethod

@@ -453,22 +453,43 @@ workshop (Windows, Linux or macOS). How people reach it is your choice:
 
 ### Cloudflare Tunnel, step by step
 
-You need a domain on Cloudflare; the free plan is enough.
+The workshop PC dials out to Cloudflare, so no port is opened on the router. `tunnel.sh` (Linux,
+macOS) and `tunnel.cmd` (Windows) do the work: they install `cloudflared` when it is missing (winget on
+Windows, Homebrew on macOS, otherwise Cloudflare's own build into `.tools/`, no admin rights needed),
+start the tunnel, and check that API `GET` and `POST` requests reach the server through it. Wrangler is
+not needed: it deploys Cloudflare Workers and Pages, not tunnels.
 
-1. Install on the workshop PC so the server starts at boot, with the public address:
+**Try it now, without an account.** With the server running:
 
-   ```bash
-   ./install.sh --service --public-url https://8806.example.org
-   ```
+```bash
+./tunnel.sh
+```
 
-   On Windows: `.\install.ps1 -Service -PublicUrl https://8806.example.org`. This sets
-   `FC_PUBLIC_URL` and `FC_KIOSK_ACCESS=paired`.
-2. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
-   *Cloudflared*, and run the install command it shows on the workshop PC. That installs
-   `cloudflared` as a service, with the tunnel's token.
-3. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
+On Windows, double-click `tunnel.cmd`. It prints a temporary address such as
+`https://brave-little-robot.trycloudflare.com`, which lasts until Ctrl+C (or until the window is
+closed) and changes every time. Add `--paired` and restart the server before you share it; otherwise
+anyone with the address can use the kiosk.
+
+**Your own address.** You need a domain on Cloudflare; the free plan is enough.
+
+1. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
+   *Cloudflared*, and copy the install command it shows. It ends with the tunnel's token, `eyJ…`.
+2. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
    `localhost:8000`. If you installed with `--https`, use **HTTPS** → `localhost:8000` and turn on
    *No TLS Verify* (the local certificate is self-signed).
+3. On the workshop PC (the whole install command from step 1 also works in place of the token):
+
+   ```bash
+   ./tunnel.sh --token eyJ... --url https://8806.example.org
+   ```
+
+   On Windows, in a Command Prompt run as administrator:
+   `tunnel.cmd --token eyJ... --url https://8806.example.org`. This installs `cloudflared` as a service
+   that starts at boot (with `sudo` on Linux and macOS), sets `FC_PUBLIC_URL` and
+   `FC_KIOSK_ACCESS=paired` in `.env`, and checks `GET` and `POST` through the address. Restart the
+   server so it reads `.env`. `--foreground` runs the tunnel in the window instead of as a service,
+   `--reinstall` replaces a tunnel installed before, and `--uninstall` removes it. (The installer's
+   `--public-url` sets the same two settings.)
 4. Open `https://8806.example.org/admin`, sign in, and add an account for every mentor under
    **Accounts**.
 5. On each kiosk tablet, open `https://8806.example.org/admin`, sign in as an admin, and pair it under
@@ -476,12 +497,25 @@ You need a domain on Cloudflare; the free plan is enough.
    the camera works without warnings. A screen that is not paired explains how to pair it instead of
    starting the camera.
 
+To check the address again at any time: `./tunnel.sh --check https://8806.example.org`.
+
+| The check says | Meaning | Fix |
+| --- | --- | --- |
+| `403` from Cloudflare ("Just a moment…") | Cloudflare's bot check or a firewall rule stopped the request. Browsers get through; the Android app and scripts cannot | Turn off **Security → Bots → Bot Fight Mode** for the domain, or add a WAF custom rule that skips it when the URI path starts with `/api/` |
+| `502` or `504` | The tunnel runs but cannot reach the server | Start the server; check the public hostname's service (`http://localhost:8000`) |
+| `530` | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+
+**The API from another website.** Pages on another site, such as the team website showing how many
+people are in the workshop, can call the public API from the browser once their origin is listed:
+`./tunnel.sh --allow-origin https://8806web.example.org` adds it to `FC_CORS_ORIGINS` (restart the
+server). Only what needs no sign-in works from there (`/api/kiosk/status`, `/api/kiosk/config`,
+`/api/health`): the admin cookie is never sent to another site. A server-side caller, such as a
+Cloudflare Worker or a script, needs no CORS.
+
 A second lock, optional: in **Zero Trust → Access → Applications**, add a self-hosted application for
 `8806.example.org/admin` and `8806.example.org/api/admin` that lets in only the mentors' e-mail
-addresses (one-time PIN). Leave the kiosk paths outside it.
-
-To try a tunnel without a domain, `cloudflared tunnel --url http://localhost:8000` prints a temporary
-`trycloudflare.com` address.
+addresses (one-time PIN). Leave the kiosk paths outside it. The Android app cannot answer Access's
+e-mail PIN, so use this only if nobody uses the app.
 
 **With Docker**, [`compose.yaml`](compose.yaml) runs the server and `cloudflared` together. Put
 `TUNNEL_TOKEN=…` (from step 2), `FC_SECRET_KEY`, `FC_ADMIN_PASSWORD` and `FC_PUBLIC_URL` in `.env`,
@@ -533,6 +567,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_ADMIN_PASSWORD` | `admin` | Its password. A placeholder or anything under 10 characters must be changed at first sign-in. Ignored once accounts exist |
 | `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer |
 | `FC_KIOSK_ACCESS` | `open` | `paired`: only screens an admin paired (System → Kiosk screens) and the server's own screen can run the kiosk. Use it whenever the server is reachable from the internet |
+| `FC_CORS_ORIGINS` | empty | Other websites whose pages may call the API from the browser, comma-separated (`https://…`, or `*`). Only what needs no sign-in works from there |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
 | `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
@@ -636,6 +671,7 @@ web/
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
 install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
 install-signing.cer          The certificate install.ps1 is signed with (public half only)
+tunnel.sh, tunnel.cmd        Publish through a Cloudflare Tunnel (installs cloudflared; scripts/tunnel.py)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Native Android admin app (Java, no libraries), build.sh, release scripts
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)

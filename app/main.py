@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -118,6 +119,16 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
             if not (api_docs and header == "Content-Security-Policy"):
                 response.headers.setdefault(header, value)
         return response
+
+    if settings.cors_origin_list:
+        # Last added runs first: answers preflight requests before the rest.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list,
+            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+            allow_headers=["Content-Type", "Accept", "Accept-Language"],
+            max_age=600,
+        )
 
     @app.exception_handler(ServiceError)
     async def service_error_handler(_request: Request, exc: ServiceError) -> JSONResponse:
