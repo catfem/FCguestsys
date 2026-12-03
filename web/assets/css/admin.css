@@ -339,6 +339,23 @@
 .dialog-form .field { display: grid; gap: 6px; }
 .form-error { padding: var(--s3) var(--s4); border-left: 3px solid var(--danger); background: var(--danger-wash); color: var(--danger-fg); font-size: 14px; }
 
+/* ------------------------------------------------------------- phone links */
+.dialog-qr { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.qr-steps { display: grid; gap: var(--s1); padding-left: 1.3em; list-style: decimal; color: var(--fg-2); }
+.qr-frame { display: grid; place-items: center; width: min(272px, 100%); aspect-ratio: 1; margin: var(--s2) auto 0; background: #fff; }
+.qr-frame svg { display: block; width: 100%; height: 100%; transition: opacity 0.2s var(--ease); }
+.qr-frame.spent svg { opacity: 0.08; }
+.qr-frame .spinner { border-color: rgb(0 0 0 / 0.15); border-top-color: #000; }
+.qr-meta { display: grid; gap: 2px; justify-items: center; text-align: center; }
+.qr-countdown { font-size: 14px; font-variant-numeric: tabular-nums; }
+.qr-server { overflow-wrap: anywhere; }
+.qr-result { display: flex; gap: var(--s2); align-items: center; padding: var(--s3) var(--s4); border-left: 3px solid var(--accent); background: var(--accent-wash); font-size: 14px; }
+.qr-result.qr-error { border-color: var(--danger); background: var(--danger-wash); color: var(--danger-fg); }
+.qr-result .icon { color: var(--accent-fg); }
+.phones { display: grid; gap: var(--s3); }
+.phone-list li:not(.empty-line) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-bottom: 1px solid var(--rule); }
+.phone-list .who { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+
 @media (max-width: 1200px) {
   .presence-board, .cal-layout, .points-layout { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
   .day-panel { position: static; }

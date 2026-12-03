@@ -357,6 +357,7 @@ class LinkCodeOut(BaseModel):
     payload: str  # fcguestsys://link?s=<server>&p=<certificate pin>&t=<one-time code>
     server: str
     expires_at: UTCDateTime
+    expires_in: int  # seconds left, so a countdown does not depend on the viewer's clock
     student: str | None = None  # whose phone, for a student's code
 
 

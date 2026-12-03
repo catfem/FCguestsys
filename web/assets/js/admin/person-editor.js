@@ -10,6 +10,7 @@ import { $, $$, h } from '../lib/dom.js';
 import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
+import { studentPhones } from './phone-link.js';
 import { captureUrl, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
@@ -123,7 +124,9 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'open-camera' } }, icon('camera'), t('admin.editor.useCamera')),
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'upload' } }, icon('upload'), t('admin.editor.upload')),
           fileInput),
-        cameraBox)),
+        cameraBox),
+      !isNew && person.person_type === 'user' && person.role === 'student'
+        && section('04', t('admin.phones.section'), studentPhones(person))),
     h('footer', { class: 'drawer-foot' },
       !isNew && h('button', { class: 'btn btn-danger', dataset: { requires: 'mentor' }, type: 'button', dataset: { act: 'delete' } }, t('common.delete')),
       h('span', { class: 'spacer' }),

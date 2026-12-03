@@ -45,6 +45,8 @@ jobs:
           node-version: "22"
       - name: Both language catalogs match each other and the code
         run: node scripts/check_i18n.mjs
+      - name: QR codes match a reference encoder
+        run: node scripts/check_qr.mjs
       - name: Every script parses
         run: git ls-files 'web/*.js' | xargs -n1 node --check
 

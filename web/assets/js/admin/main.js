@@ -16,6 +16,7 @@ import hours from './hours.js';
 import log from './log.js';
 import overview from './overview.js';
 import people from './people.js';
+import { linkMyPhone } from './phone-link.js';
 import points from './points.js';
 import presence from './presence.js';
 import { errorState, loadingState } from './shared.js';
@@ -224,6 +225,7 @@ async function init() {
   els.loginForm.addEventListener('submit', submitLogin);
   $('#logout').addEventListener('click', logout);
   $('#change-password').addEventListener('click', () => changePasswordDialog().then(() => renderAccount()));
+  $('#link-phone').addEventListener('click', () => { closeMenu(); linkMyPhone(); });
   els.menuToggle.addEventListener('click', openMenu);
   els.scrim.addEventListener('click', closeMenu);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });

@@ -37,6 +37,7 @@ def test_your_phone_signs_in_as_you_with_one_scan(admin_client):
     parsed = urlparse(link["payload"])
     assert (parsed.scheme, parsed.netloc) == ("fcguestsys", "link")
     assert unquote(parse_qs(parsed.query)["s"][0]) == link["server"] == "http://testserver"
+    assert 595 <= link["expires_in"] <= 600
     assert "p" not in parse_qs(parsed.query)  # plain http: no certificate to pin
 
     status = admin_client.get(f"/api/auth/link-code/{link['id']}").json()

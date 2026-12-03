@@ -39,6 +39,7 @@ def _code_out(
         payload=link_payload(base, pin, code),
         server=base,
         expires_at=row.expires_at,
+        expires_in=max(0, int((row.expires_at - utcnow()).total_seconds())),
         student=student,
     )
 
