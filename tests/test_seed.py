@@ -45,13 +45,13 @@ def test_seed_builds_a_consistent_team(db, lang):
     assert ("Yi-Jun Lin" in names) == (lang == "en")
 
     mentors = db.scalars(select(Person).where(Person.role == Role.MENTOR)).all()
-    assert len(mentors) == 2 and all(m.clearances is not None for m in mentors)
+    assert len(mentors) == 2
     pending = db.scalar(select(Person).where(Person.status == PersonStatus.PENDING))
     assert pending.member_id == "8806-S11"
 
     # Wednesday evening: the APCS class is on, a mentor is in, guests are visiting.
     site = site_status(db, settings, NOW)
-    assert site.students_inside >= 2 and site.mentors_inside >= 1 and not site.mentor_needed
+    assert site.students_inside >= 2 and site.mentors_inside >= 1
     assert site.guests_inside == 3
 
     # Every exit follows an entry, and refusals explain themselves.

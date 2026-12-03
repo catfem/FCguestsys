@@ -162,9 +162,8 @@ export class FaceTracks {
    * From the scanner: who the faces in a scanned frame are.
    * @param {object[]} faces  ScanFace objects from /api/kiosk/scan, largest first.
    * @param {{blob: Blob, at: number}} frame  The frame that was scanned, and when it was taken.
-   * @param {object|null} site  Who is in the workshop, from the same scan.
    */
-  scanned(faces, frame, site = null) {
+  scanned(faces, frame) {
     const now = performance.now();
     const items = faces.map((face) => ({ face, box: toUnits(face.face.box, face.face.image_size) }));
     const matched = pair(this.tracks, items, (track) => this.#boxAt(track, frame.at), (item) => item.box);
@@ -178,7 +177,7 @@ export class FaceTracks {
     for (const [track, { face, box }] of matched) {
       track.scanAt = Math.max(track.scanAt, frame.at);
       if (track.trackerAt < frame.at) this.#remember(track, box, frame.at);
-      if (face.status === 'recognized') this.#name(track, face, frame, site, now);
+      if (face.status === 'recognized') this.#name(track, face, frame, now);
       else if (!track.result) {
         // An unrecognised scan never takes the name off a face (one bad angle is enough to
         // miss someone); it only counts toward offering registration.
@@ -202,7 +201,6 @@ export class FaceTracks {
       scanAt: -Infinity,
       result: null, // the ScanFace that named this face
       frame: null, // the scanned frame behind `result`, for the snapshot
-      site: null,
       unknownScans: 0,
       capture: null, // an unrecognised face the server saved
       cardSince: 0,
@@ -212,7 +210,7 @@ export class FaceTracks {
     return track;
   }
 
-  #name(track, face, frame, site, now) {
+  #name(track, face, frame, now) {
     const same = track.result?.person.id === face.person.id;
     // Keep the decision made when this person arrived ("Signed in at 18:02") rather than the
     // repeats that follow while they stand there; a new decision (say, just approved) replaces it.
@@ -222,7 +220,6 @@ export class FaceTracks {
     Object.assign(track, {
       result: face,
       frame: { blob: frame.blob, box: face.face.box },
-      site,
       unknownScans: 0,
       capture: null,
     });

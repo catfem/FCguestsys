@@ -198,16 +198,6 @@ button { cursor: pointer; }
 .choice-row button:hover { color: var(--fg); background: var(--surface-2); }
 .choice-row button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
-/* Checkbox list (machine clearances) */
-.checks { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
-.check { display: inline-flex; align-items: center; gap: var(--s2); cursor: pointer; font-size: 14px; }
-.check input {
-  appearance: none; margin: 0; width: 18px; height: 18px; border: 1px solid var(--rule-3); background: var(--surface);
-  display: grid; place-items: center; cursor: pointer;
-}
-.check input:checked { background: var(--accent); border-color: var(--accent); }
-.check input:checked::after { content: ""; width: 8px; height: 8px; background: var(--on-accent); }
-
 /* Toggle */
 .toggle { display: inline-flex; align-items: center; gap: var(--s3); cursor: pointer; font-size: 14px; }
 .toggle input {

@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import random
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -53,7 +53,6 @@ from app.models import (
 )
 
 USER, GUEST = PersonType.USER, PersonType.GUEST
-ALL_MACHINES = ["cnc", "large_machines", "laser_cutter"]
 
 
 @dataclass(frozen=True)
@@ -68,7 +67,6 @@ class Demo:
     title: tuple[str, str] | None = None  # (zh, en)
     unit: tuple[str, str] | None = None  # class / organisation (zh, en)
     note: tuple[str, str] | None = None
-    clearances: list[str] = field(default_factory=list)
     status: PersonStatus = PersonStatus.ACTIVE
     host: str | None = None  # key of the member they visit
     purpose: tuple[str, str] | None = None
@@ -89,7 +87,6 @@ ROSTER = [
         ("隊長", "Captain"),
         ("高二忠", "Class 201"),
         ("工作室急救人員。", "First aider for the workshop."),
-        ALL_MACHINES,
         weekdays=(0, 1, 2, 3, 4, 5),
         attendance=0.95,
     ),
@@ -104,7 +101,6 @@ ROSTER = [
         ("電控組長", "Programming & electrical lead"),
         ("高二孝", "Class 202"),
         None,
-        ["laser_cutter"],
         weekdays=(0, 1, 2, 3, 4),
         attendance=0.9,
     ),
@@ -119,7 +115,6 @@ ROSTER = [
         ("行銷組長", "Marketing lead"),
         ("高二仁", "Class 203"),
         ("贊助企劃書窗口。", "Owns the sponsorship proposal."),
-        [],
         weekdays=(0, 2, 4),
         attendance=0.85,
     ),
@@ -134,7 +129,6 @@ ROSTER = [
         ("CAD 負責人", "CAD lead"),
         ("高三平", "Class 302"),
         None,
-        ["cnc", "laser_cutter"],
         weekdays=(1, 3, 5),
         attendance=0.8,
     ),
@@ -149,7 +143,6 @@ ROSTER = [
         None,
         ("高一愛", "Class 104"),
         None,
-        ["laser_cutter"],
         weekdays=(0, 1, 3, 4, 5),
         attendance=0.75,
     ),
@@ -164,7 +157,6 @@ ROSTER = [
         None,
         ("高一信", "Class 105"),
         None,
-        [],
         weekdays=(1, 2, 4),
         attendance=0.7,
     ),
@@ -179,7 +171,6 @@ ROSTER = [
         None,
         ("高一和", "Class 106"),
         ("本週在報到機自行登錄。", "Registered at the kiosk this week."),
-        [],
         status=PersonStatus.PENDING,
         weekdays=(),
         attendance=0,
@@ -195,7 +186,6 @@ ROSTER = [
         ("指導老師 · 物理科", "Teacher mentor · physics"),
         ("天主教崇光高級中學", "Our Lady of Providence HS"),
         ("大型機具鑰匙保管人。", "Keeps the key to the large machine tools."),
-        ALL_MACHINES,
         weekdays=(0, 1, 2, 3, 4, 5),
         attendance=0.9,
     ),
@@ -210,7 +200,6 @@ ROSTER = [
         ("業師 · 軟體工程師", "Industry mentor · software engineer"),
         None,
         ("週三晚上 APCS 程式課講師。", "Teaches the Wednesday-night APCS class."),
-        [],
         weekdays=(2,),
         attendance=0.95,
     ),
@@ -339,7 +328,6 @@ def seed(
             person_type=demo.person_type,
             role=demo.role,
             subteam=demo.subteam,
-            clearances=sorted(demo.clearances) if demo.person_type == USER else None,
             status=demo.status,
             full_name=name,
             member_id=demo.member_id,

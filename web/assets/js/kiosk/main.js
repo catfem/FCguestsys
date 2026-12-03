@@ -72,7 +72,6 @@ const state = {
     location_name_zh: '崇光高中 · 機器人工作室',
     default_language: 'auto',
     closing_time: '21:00',
-    require_mentor: true,
     registration_samples: 5,
     guest_pass_hours: 24,
     require_user_approval: false,
@@ -169,7 +168,7 @@ function renderLive() {
   let view;
   if (!cards.length) view = idleView(state.config, state.site);
   else if (cards.length > 1) view = groupView(cards);
-  else if (cards[0].result) view = resultView(cards[0].result, { site: cards[0].site });
+  else if (cards[0].result) view = resultView(cards[0].result);
   else view = unknownView(state.config, cards[0].capture);
   if (cards.length === 1) view.dataset.track = cards[0].id;
   els.panel.replaceChildren(view);
@@ -349,7 +348,7 @@ function handleScan(result, frame) {
   if (result.site) state.site = result.site;
   // `faces` lists everyone in the frame; an older server only describes the largest face.
   const faces = result.faces ?? (result.face ? [result] : []);
-  tracks.scanned(faces, frame, result.site ?? state.site);
+  tracks.scanned(faces, frame);
 }
 
 /* ============================================================ registration */

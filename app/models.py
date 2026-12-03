@@ -6,7 +6,6 @@ import enum
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
-    JSON,
     Boolean,
     Date,
     DateTime,
@@ -56,14 +55,6 @@ class Subteam(enum.StrEnum):
     PROGRAMMING = "programming"  # 電控組 (programming & electrical)
 
 
-class Clearance(enum.StrEnum):
-    """Machines a member has been trained and signed off on."""
-
-    LASER_CUTTER = "laser_cutter"
-    CNC = "cnc"
-    LARGE_MACHINES = "large_machines"
-
-
 class PersonStatus(enum.StrEnum):
     ACTIVE = "active"
     PENDING = "pending"
@@ -86,7 +77,6 @@ class Person(Base):
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[Role | None] = mapped_column(Enum(Role, native_enum=False, length=20), index=True)
     subteam: Mapped[Subteam | None] = mapped_column(Enum(Subteam, native_enum=False, length=20))
-    clearances: Mapped[list[str] | None] = mapped_column(JSON)
     member_id: Mapped[str | None] = mapped_column(String(40), unique=True, index=True)
     job_title: Mapped[str | None] = mapped_column(String(120))
     department: Mapped[str | None] = mapped_column(String(120))

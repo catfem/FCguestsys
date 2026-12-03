@@ -69,7 +69,7 @@
 
     <!-- Sign in and passwords -->
     <string name="login_title">Sign in</string>
-    <string name="login_lede">Approve new members, record machine training and see every scan at the workshop.</string>
+    <string name="login_lede">Approve new members, keep the roster up to date and see every scan at the workshop.</string>
     <string name="login_username">Username</string>
     <string name="login_password">Password</string>
     <string name="login_sign_in">Sign in</string>
@@ -146,9 +146,6 @@
     <string name="subteam_engineering">Engineering</string>
     <string name="subteam_programming">Programming</string>
     <string name="no_subteam">No subteam yet</string>
-    <string name="clearance_laser_cutter">Laser cutter</string>
-    <string name="clearance_cnc">CNC</string>
-    <string name="clearance_large_machines">Large machines</string>
     <string name="event_in">In</string>
     <string name="event_out">Out</string>
     <string name="event_refused">Refused</string>
@@ -175,7 +172,6 @@
     <string name="overview_waiting">Waiting for approval</string>
     <string name="overview_inside_now">Inside now</string>
     <string name="overview_latest">Latest scans</string>
-    <string name="no_mentor_title">No mentor in the workshop.</string>
     <string name="unregistered_today_text">Someone the kiosk did not know came in. Register them, or delete the photo.</string>
     <string name="late_text_short">Check they are really still there.</string>
     <string name="default_password_title">Someone still has a temporary password.</string>
@@ -257,8 +253,6 @@
     <string name="field_purpose">Reason for the visit</string>
     <string name="field_note">Note</string>
     <string name="note_hint">Only people who can sign in to the admin panel see this</string>
-    <string name="field_clearances">Machines</string>
-    <string name="not_cleared">Not cleared for any machine yet</string>
     <string name="field_valid_until">Pass valid until</string>
     <string name="never_expires">No end</string>
     <string name="field_last_seen">Last seen</string>
@@ -455,7 +449,6 @@
     <string name="system_auto_out">Sign out whoever is left</string>
     <string name="system_auto_out_at">At %1$s</string>
     <string name="system_season">Season starts</string>
-    <string name="system_mentor">Warn when no mentor is in</string>
     <string name="system_approval">New members need approval</string>
     <string name="system_guest_pass">Guest pass</string>
     <string name="system_cooldown">Repeat scans ignored for</string>
@@ -547,10 +540,6 @@
     <plurals name="passes_expired">
         <item quantity="one">%d pass expired</item>
         <item quantity="other">%d passes expired</item>
-    </plurals>
-    <plurals name="no_mentor_text">
-        <item quantity="one">%d student is signed in. Machines stay off until a mentor arrives.</item>
-        <item quantity="other">%d students are signed in. Machines stay off until a mentor arrives.</item>
     </plurals>
     <plurals name="unregistered_today">
         <item quantity="one">%d unregistered face today</item>

@@ -38,11 +38,11 @@ change nothing, mentors run the workshop, admins also get accounts, kiosk screen
 The server checks every request, so the app cannot do more than the account may.
 
 - **Overview**: how many are in, team hours this week, members and guests, the latest scans, and
-  the admin panel's notices (late night, no mentor in, unregistered faces today, the default admin
+  the admin panel's notices (late night, unregistered faces today, the default admin
   password). New members waiting for approval can be approved from here; **Sign out everyone**.
 - **In & out**: who is in now and since when, with **Sign out** for each; members who are not in;
   today's unregistered faces; late nights. Refreshes every 15 seconds while open.
-- **People**: search and filter; a person's page with hours, details, machine clearances, face
+- **People**: search and filter; a person's page with hours, details, face
   photos and recent scans; approve, sign in or out, edit, delete. **Add** a member or guest, with
   face photos from the camera or the gallery.
 - **More**: hours, the attendance calendar (mark team days), points (give or take points, the

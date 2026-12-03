@@ -22,9 +22,8 @@ function figures(stats) {
   const { site } = stats;
   const hours = Math.round(stats.team_hours_week / 3600);
   return h('section', { class: 'figures', 'aria-label': t('admin.overview.figures') },
-    figure(t('admin.overview.inWorkshop'), stats.inside, site.mentor_needed
-      ? h('span', { class: 'tone-danger' }, t('kiosk.site.noMentor'))
-      : t('team.counts', { students: site.students_inside, mentors: site.mentors_inside, guests: site.guests_inside })),
+    figure(t('admin.overview.inWorkshop'), stats.inside,
+      t('team.counts', { students: site.students_inside, mentors: site.mentors_inside, guests: site.guests_inside })),
     figure(t('admin.overview.members'), stats.users, stats.pending
       ? h('span', { class: 'tone-danger' }, t('admin.overview.awaiting', { count: stats.pending }))
       : t('admin.overview.membersNote', { students: stats.students, mentors: stats.mentors })),
@@ -154,10 +153,6 @@ export default {
           h('p', {}, h('strong', {}, t('admin.inout.lateTitle', { count: stats.late_night_names.length })), ' ',
             stats.late_night_names.join(t('common.listSeparator'))),
           h('a', { class: 'btn btn-sm btn-danger', href: '#/presence' }, t('admin.inout.open'))),
-        stats.site.mentor_needed && h('div', { class: 'notice', role: 'alert' },
-          h('span', { class: 'sq' }),
-          h('p', {}, h('strong', {}, t('admin.overview.noMentor')), ' ',
-            t('admin.overview.noMentorText', { count: stats.site.students_inside }))),
         system.default_admin_password && h('div', { class: 'notice', role: 'alert' },
           h('span', { class: 'sq' }),
           h('p', {}, h('strong', {}, t('admin.overview.defaultPassword')), ' ',

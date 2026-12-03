@@ -52,8 +52,6 @@ class Settings(BaseSettings):
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None
-    # Warn when students are signed in and no mentor is.
-    require_mentor: bool = True
 
     # Storage
     database_url: str = f"sqlite:///{PROJECT_ROOT / 'data' / 'fcguestsys.db'}"

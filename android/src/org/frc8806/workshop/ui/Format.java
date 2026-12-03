@@ -130,15 +130,6 @@ public final class Format {
         }
     }
 
-    public static String clearance(Context context, String clearance) {
-        switch (clearance) {
-            case "laser_cutter": return context.getString(R.string.clearance_laser_cutter);
-            case "cnc": return context.getString(R.string.clearance_cnc);
-            case "large_machines": return context.getString(R.string.clearance_large_machines);
-            default: return clearance;
-        }
-    }
-
     public static String status(Context context, String status) {
         if (status == null) return "";
         switch (status) {

@@ -142,7 +142,6 @@
 .table .mono { font-size: 13px; }
 .table-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); padding-top: var(--s4); font-size: 13px; color: var(--muted); }
 .table-foot .pager { display: flex; gap: var(--s2); }
-.clearance-list { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; color: var(--accent-fg); }
 
 /* ------------------------------------------------------------------ hours */
 .hours-table td.bar-cell { width: 28%; min-width: 160px; }

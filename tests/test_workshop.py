@@ -37,41 +37,43 @@ def test_team_members_get_team_numbers(client):
     assert member_id(BLUE, role="mentor") == "8806-M01"
 
 
-def test_admin_sets_clearances_and_type_change_resets_member_fields(admin_client):
+def test_admin_sets_role_and_type_change_resets_member_fields(admin_client):
     files = [("images", ("a.png", make_image(RED), "image/png"))]
     data = {
         "full_name": "黃冠宇",
         "person_type": "user",
         "role": "mentor",
         "subteam": "programming",
-        "clearances": ["cnc", "laser_cutter", "cnc"],
+        "clearances": ["cnc"],  # machine clearances were removed: ignored
     }
     person = admin_client.post("/api/admin/people", data=data, files=files).json()
-    assert person["role"] == "mentor" and person["clearances"] == ["cnc", "laser_cutter"]
+    assert person["role"] == "mentor" and person["subteam"] == "programming"
+    assert "clearances" not in person
 
+    # App 2.0 still sends clearances with every edit; the rest of the edit must still apply.
     url = f"/api/admin/people/{person['id']}"
-    updated = admin_client.patch(url, json={"clearances": ["large_machines"]}).json()
-    assert updated["clearances"] == ["large_machines"]
+    updated = admin_client.patch(url, json={"job_title": "Coach", "clearances": ["cnc"]}).json()
+    assert updated["job_title"] == "Coach" and "clearances" not in updated
 
     as_guest = admin_client.patch(url, json={"person_type": "guest"}).json()
-    assert as_guest["role"] == "visitor"
-    assert as_guest["subteam"] is None and as_guest["clearances"] == []
+    assert as_guest["role"] == "visitor" and as_guest["subteam"] is None
     assert admin_client.patch(url, json={"role": "student"}).json()["code"] == "role_mismatch"
 
 
 # ------------------------------------------------------------ site status
-def test_mentor_needed_until_a_mentor_signs_in(admin_client):
+def test_site_status_counts_who_is_in(admin_client):
     register(admin_client, RED, full_name="Student")
     mentor = register(admin_client, GREEN, full_name="Mentor").json()["person"]
     admin_client.patch(f"/api/admin/people/{mentor['id']}", json={"role": "mentor"})
 
     first = scan(admin_client, RED).json()
-    assert first["site"]["students_inside"] == 1 and first["site"]["mentor_needed"] is True
-    assert admin_client.get("/api/kiosk/status").json()["mentor_needed"] is True
+    assert first["site"]["students_inside"] == 1 and first["site"]["mentors_inside"] == 0
+    # Students may be in without a mentor: nothing warns about it.
+    assert "mentor_needed" not in first["site"]
 
     scan(admin_client, GREEN)
     status = admin_client.get("/api/kiosk/status").json()
-    assert status == {**status, "students_inside": 1, "mentors_inside": 1, "mentor_needed": False}
+    assert status == {**status, "students_inside": 1, "mentors_inside": 1}
     assert admin_client.get("/api/admin/stats").json()["site"]["mentors_inside"] == 1
 
 

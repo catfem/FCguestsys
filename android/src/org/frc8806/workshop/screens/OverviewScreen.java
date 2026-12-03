@@ -70,11 +70,10 @@ public final class OverviewScreen extends Screen<OverviewScreen.Data> {
 
         // Figures, two by two.
         int inside = stats.optInt("inside");
-        boolean mentorNeeded = site != null && site.optBoolean("mentor_needed");
         LinearLayout grid = Ui.column(activity);
         grid.addView(pair(
                 Ui.stat(activity, str(R.string.overview_in_workshop), Integer.toString(inside),
-                        site == null ? null : teamCounts(site), mentorNeeded),
+                        site == null ? null : teamCounts(site), false),
                 Ui.stat(activity, str(R.string.overview_members), Integer.toString(stats.optInt("users")),
                         stats.optInt("pending") > 0
                                 ? str(R.string.overview_awaiting, stats.optInt("pending"))
@@ -118,11 +117,6 @@ public final class OverviewScreen extends Screen<OverviewScreen.Data> {
             String names = String.join(str(R.string.list_separator), Json.strings(late));
             add(Rows.banner(activity, plural(R.plurals.late_title, late.length()), names + ". " + str(R.string.late_text_short), true,
                     str(R.string.see_who), v -> ((MainActivity) activity).select(MainActivity.TAB_PRESENCE)), top);
-            top = 10;
-        }
-        if (site != null && site.optBoolean("mentor_needed")) {
-            add(Rows.banner(activity, str(R.string.no_mentor_title),
-                    plural(R.plurals.no_mentor_text, site.optInt("students_inside")), true, null, null), top);
             top = 10;
         }
         int unregistered = data.stats.optInt("unregistered_today");

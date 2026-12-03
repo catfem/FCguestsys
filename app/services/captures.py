@@ -10,7 +10,6 @@ Unregistered faces are deleted after FC_UNKNOWN_RETENTION_DAYS.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
@@ -21,7 +20,6 @@ from app.core import DetectedFace, FaceService
 from app.core.imaging import decode_image, embedding_from_bytes, embedding_to_bytes, encode_jpeg
 from app.models import (
     AccessEvent,
-    Clearance,
     Direction,
     Person,
     PersonStatus,
@@ -150,7 +148,6 @@ class CaptureService:
         person_type: PersonType,
         status: PersonStatus = PersonStatus.ACTIVE,
         valid_until: datetime | None = None,
-        clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from the saved photos, then forget the unregistered face."""
         detected = [
@@ -170,7 +167,6 @@ class CaptureService:
             detected,
             status=status,
             valid_until=valid_until,
-            clearances=clearances,
         )
         # Their earlier "not on file" visits now belong to them in the access log.
         self.db.execute(

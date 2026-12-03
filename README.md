@@ -4,14 +4,12 @@
 
 The sign-in kiosk for the workshop of [FRC Team 8806](https://8806web.ctze.workers.dev/) (OLPDL, Our Lady of
 Providence High School, Taipei). Students, mentors and visitors sign **in** and **out** by looking at a
-webcam by the door. The kiosk greets them by name, shows which machine tools they are cleared for and
-how many hours they have put in this week, and warns when students are in the shop without a mentor.
-Mentors run the admin panel: approve new members, sign off machine training, read the hours per subteam,
-and correct the access log.
+webcam by the door. The kiosk greets them by name and shows how many hours they have put in this week.
+Mentors run the admin panel: approve new members, read the hours per subteam, and correct the access log.
 
 | Part | What it does | Where |
 | --- | --- | --- |
-| **Kiosk** | Live camera, recognition, greeting with role, clearances and hours, self-registration | `/` → `web/index.html` |
+| **Kiosk** | Live camera, recognition, greeting with role and hours, self-registration | `/` → `web/index.html` |
 | **Admin panel** | Today in the workshop, people and face photos, hours, access log, maintenance | `/admin` → `web/admin.html` |
 | **Core** | Open-source face detection and recognition, embedding index, access and workshop rules | `app/core`, `app/services` |
 
@@ -21,17 +19,13 @@ and correct the access log.
 
 | Kind | Roles | Extra fields |
 | --- | --- | --- |
-| Team member | Student, Mentor | Subteam (Marketing, Engineering, Programming & electrical), class or job, machine clearances |
+| Team member | Student, Mentor | Subteam (Marketing, Engineering, Programming & electrical), class or job |
 | Guest | Visiting team, Sponsor, Parent, Alumni, Other visitor | Team or organisation, who they are visiting, reason for the visit, pass end time |
 
-**Machine clearances.** A mentor ticks *Laser cutter*, *CNC* or *Large machine tools* in the person editor once
-a student has been trained. The kiosk greeting lists them; a student with none is told *"No machine tools
-yet. Ask a mentor about training."*
-
-**Mentor on site.** With `FC_REQUIRE_MENTOR=true` (the default) the kiosk strip and the admin overview turn
-hatched red while students are signed in and no mentor is. A student signing in at that moment sees *"No
-mentor is signed in yet. Stay off the machine tools until one arrives."* instead of the usual safety-glasses
-reminder. `GET /api/kiosk/status` returns the same counts (no names) for a hallway screen.
+**Who is in.** The kiosk strip shows how many students, mentors and guests are in the workshop right now.
+Everyone on the team is trained when they join, so nobody needs a mentor present to use the machines, and
+the kiosk does not ask for one. `GET /api/kiosk/status` returns the same counts (no names) for a hallway
+screen.
 
 **Hours.** Visits are paired from the sign-in and sign-out events and counted in the workshop's time zone
 (`Asia/Taipei`): today, this week (from Monday) and this season (from 1 September, or `FC_SEASON_START`).
@@ -137,7 +131,7 @@ The pages follow the team website: the scorpion crest on near-black, with a sing
 
 - **Palette:** charcoal `#121316` with panels `#17191D`/`#1D2025`, 1px rules `#2C2E33`–`#5C5F67`, text
   `#F2F2F3`. 8806 blue `#2A6DF4` means *live* or *signed in*; red `#E5534B` is only for refusals,
-  "no mentor" and destructive buttons, and comes with a diagonal hatch so it does not rely on colour alone.
+  late-night alerts and destructive buttons, and comes with a diagonal hatch so it does not rely on colour alone.
   No gradients, glows or shadows.
 - **Type:** Archivo (variable width) in its wide, heavy cuts for headlines, names and figures, as on the
   team site; Inter for text; JetBrains Mono for IDs, times and labels; Noto Sans TC for Chinese. All OFL
@@ -524,7 +518,6 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_EXPORT_DIR` | `./data/exports` | Where the daily exports are saved |
 | `FC_SESSION_MAX_AGE_SECONDS` | `28800` | How long an admin stays signed in (`.env.example`: a day, for the app's alerts) |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
-| `FC_REQUIRE_MENTOR` | `true` | Warn on the kiosk and in the admin panel when students are in and no mentor is |
 
 **Access and recognition**
 
@@ -557,7 +550,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | --- | --- | --- | --- |
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
-| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
+| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `open`, `closes_at` |
 | `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, each unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
@@ -581,7 +574,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST/DELETE` | `/api/admin/points/adjustments[/{id}]` | admin | Award or deduct points by hand |
 | `GET` | `/api/admin/export` | admin | Everything as CSV files in one ZIP |
 | `GET` | `/api/admin/exports` · `/exports/{name}` | admin | The automatic daily exports |
-| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam, clearances |
+| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
 | `GET/DELETE` | `/api/admin/samples/{id}[/image]` | admin | Sample thumbnail / delete sample |
@@ -602,7 +595,7 @@ app/
   main.py              App factory: wiring, middleware, static pages, closing-time watcher
   config.py            Settings (FC_* environment variables)
   database.py          SQLAlchemy engine / sessions, additive schema upgrades
-  models.py            Person (role, subteam, clearances), FaceSample, AccessEvent
+  models.py            Person (role, subteam), FaceSample, AccessEvent
   schemas.py           Pydantic request/response models
   security.py          Login throttling
   core/                ── Face recognition core (no web or DB code)

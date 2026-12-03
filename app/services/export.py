@@ -133,7 +133,6 @@ class DataExport:
                 p.role,
                 p.subteam,
                 p.status,
-                " ".join(p.clearances or []),
                 p.job_title,
                 p.department,
                 p.host_name,
@@ -147,8 +146,8 @@ class DataExport:
             for p in people
         ]
         header = [
-            "id", "member_id", "name", "type", "role", "subteam", "status", "machine_clearances",
-            "position", "class_or_organisation", "visiting", "visit_purpose", "pass_valid_until",
+            "id", "member_id", "name", "type", "role", "subteam", "status", "position",
+            "class_or_organisation", "visiting", "visit_purpose", "pass_valid_until",
             "inside_now", "last_seen", "registered", "face_photos",
         ]  # fmt: skip
         return _csv(header, rows)

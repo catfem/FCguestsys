@@ -91,7 +91,6 @@ def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo
         auto_sign_out_time=settings.auto_sign_out_time.strftime("%H:%M"),
         unknown_retention_days=settings.unknown_retention_days,
         season_start=settings.season_start_date().isoformat(),
-        require_mentor=settings.require_mentor,
         public_url=settings.public_url,
         kiosk_access=settings.kiosk_access,
     )
@@ -129,7 +128,6 @@ def create_person(
         images=read_uploads(images, settings.max_upload_bytes),
         status=form.status,
         valid_until=form.valid_until,
-        clearances=form.clearances,
     )
     return PersonDetail.model_validate(people.get(person.id))
 
@@ -185,7 +183,6 @@ def register_capture(
         form.person_type,
         status=form.status,
         valid_until=form.valid_until,
-        clearances=form.clearances,
     )
     return PersonDetail.model_validate(people.get(person.id))
 

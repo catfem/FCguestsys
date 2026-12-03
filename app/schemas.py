@@ -16,7 +16,6 @@ from pydantic import (
 
 from app.models import (
     AccountRole,
-    Clearance,
     Direction,
     PersonStatus,
     PersonType,
@@ -95,7 +94,6 @@ class AdminCreateForm(PersonFields):
     person_type: PersonType = PersonType.USER
     status: PersonStatus = PersonStatus.ACTIVE
     valid_until: datetime | None = None
-    clearances: list[Clearance] = Field(default_factory=list)
 
     @field_validator("valid_until", mode="before")
     @classmethod
@@ -126,7 +124,14 @@ class PersonUpdate(BaseModel):
     is_inside: bool | None = None
     role: Role | None = None
     subteam: Subteam | None = None
-    clearances: list[Clearance] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_clearances(cls, value: object) -> object:
+        # Machine clearances were removed; app 2.0 still sends them with every edit.
+        if isinstance(value, dict) and "clearances" in value:
+            value = {k: v for k, v in value.items() if k != "clearances"}
+        return value
 
     @field_validator(
         "member_id",
@@ -177,12 +182,6 @@ class PersonPublic(BaseModel):
     is_inside: bool
     role: Role | None
     subteam: Subteam | None
-    clearances: list[Clearance] = Field(default_factory=list)
-
-    @field_validator("clearances", mode="before")
-    @classmethod
-    def _none_to_list(cls, value: object) -> object:
-        return value or []
 
 
 class FaceSampleOut(BaseModel):
@@ -272,7 +271,6 @@ class SiteStatus(BaseModel):
     students_inside: int
     mentors_inside: int
     guests_inside: int
-    mentor_needed: bool = Field(description="Students are in and no mentor is signed in")
     open: bool
     closes_at: str  # "21:00", local time
 
@@ -331,7 +329,6 @@ class KioskConfig(BaseModel):
     location_name_zh: str
     default_language: Language
     closing_time: str
-    require_mentor: bool
     registration_samples: int
     guest_pass_hours: int
     require_user_approval: bool
@@ -469,7 +466,6 @@ class SystemInfo(BaseModel):
     auto_sign_out: bool
     auto_sign_out_time: str
     season_start: str
-    require_mentor: bool
     unknown_retention_days: int
     public_url: str = ""
     kiosk_access: Literal["open", "paired"] = "open"

@@ -18,7 +18,6 @@ from app.core.imaging import (
 )
 from app.models import (
     AccessEvent,
-    Clearance,
     Direction,
     FaceSample,
     Person,
@@ -134,7 +133,6 @@ class PeopleService:
         images: Sequence[bytes],
         status: PersonStatus = PersonStatus.ACTIVE,
         valid_until: datetime | None = None,
-        clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from profile fields plus one or more face images."""
         return self.enroll_detected(
@@ -143,7 +141,6 @@ class PeopleService:
             self._extract_faces(images),
             status=status,
             valid_until=valid_until,
-            clearances=clearances,
         )
 
     def enroll_detected(
@@ -153,11 +150,10 @@ class PeopleService:
         detected: Sequence[DetectedFace],
         status: PersonStatus = PersonStatus.ACTIVE,
         valid_until: datetime | None = None,
-        clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from faces already found (e.g. a face saved at the kiosk)."""
         role = resolve_role(person_type, fields.role)
-        subteam, cleared = member_only(person_type, fields.subteam, list(clearances))
+        subteam = member_only(person_type, fields.subteam)
         self._ensure_not_registered(detected)
         self._ensure_member_id_free(fields.member_id)
 
@@ -171,7 +167,6 @@ class PeopleService:
             valid_until=valid_until,
             role=role,
             subteam=subteam,
-            clearances=cleared,
             **profile,
         )
         self.db.add(person)
@@ -222,12 +217,7 @@ class PeopleService:
                 except InvalidInputError:
                     role = None
             data["role"] = resolve_role(person_type, role)
-        subteam, clearances = member_only(
-            person_type,
-            data.get("subteam", person.subteam),
-            data.get("clearances", person.clearances),
-        )
-        data["subteam"], data["clearances"] = subteam, clearances
+        data["subteam"] = member_only(person_type, data.get("subteam", person.subteam))
 
         presence = data.pop("is_inside", None)
         for key, value in data.items():

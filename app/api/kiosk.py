@@ -45,7 +45,6 @@ def kiosk_config(settings: SettingsDep) -> KioskConfig:
         location_name_zh=settings.location_name_zh,
         default_language=settings.default_language,
         closing_time=settings.closing_time.strftime("%H:%M"),
-        require_mentor=settings.require_mentor,
         registration_samples=settings.registration_samples,
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,

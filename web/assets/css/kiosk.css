@@ -116,13 +116,9 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .steps p { color: var(--muted); }
 .steps strong { color: var(--fg); font-weight: 600; }
 
-/* Live strip: who is in the workshop. Hatched red when students are in without a mentor. */
+/* Live strip: who is in the workshop. */
 .site { display: grid; gap: 4px; padding: var(--s3) var(--s4); border: 1px solid var(--rule-2); background: var(--surface); }
 .site-counts { font-family: var(--font-mono); font-size: 14px; color: var(--fg); }
-.site[data-tone="danger"] { border-color: var(--danger); background: var(--danger-wash); padding-left: calc(var(--s4) + 12px); position: relative; }
-.site[data-tone="danger"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--hatch-danger); }
-.site[data-tone="danger"] .eyebrow { color: var(--danger-fg); }
-.site-warning { font-weight: 600; color: var(--fg); }
 
 .motto { display: grid; gap: 4px; }
 .motto-text { font-family: var(--font-display); font-weight: 700; font-stretch: 110%; font-size: 20px; color: var(--fg-2); }
@@ -141,7 +137,6 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .facts > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: var(--s3); padding: 7px 0; border-bottom: 1px solid var(--rule); }
 .facts dt { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding-top: 3px; }
 .facts dd { font-size: 15px; overflow-wrap: anywhere; }
-.facts dd.warn { color: var(--danger-fg); font-size: 14px; }
 
 /* Hours strip: three cells like the site's KPI row. */
 .hours { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule-2); }
@@ -157,7 +152,6 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .verdict[data-tone="refused"] { border-color: var(--danger); background: var(--danger-wash); }
 .verdict[data-tone="refused"] .verdict-mark { background: var(--danger); }
 .verdict[data-tone="refused"] .verdict-title { color: var(--danger-fg); }
-.verdict[data-warn] .verdict-text { color: var(--danger-fg); font-weight: 600; }
 .kicker .sq[data-tone="in"] { color: var(--accent-fg); }
 .kicker .sq[data-tone="out"] { color: var(--fg); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .kicker .sq[data-tone="refused"] { color: var(--danger-fg); }
@@ -258,7 +252,6 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .group-item[data-tone="refused"] .verdict-mark { background: var(--danger); }
 .group-item[data-tone="refused"] .group-verdict { color: var(--danger-fg); }
 .group-text { color: var(--fg-2); font-size: 14px; }
-.group-text[data-warn] { color: var(--danger-fg); font-weight: 600; }
 .group-hours { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .group-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
 :lang(zh-Hant) .group-name { font-size: 24px; line-height: 1.3; }

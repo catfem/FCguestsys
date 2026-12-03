@@ -13,7 +13,6 @@ export function roleTag(person) {
 }
 
 export const subteamLabel = (subteam) => (subteam ? t(`team.subteams.${subteam}`) : null);
-export const clearanceList = (keys = []) => keys.map((key) => t(`team.clearances.${key}`)).join(' · ');
 
 /** "Auto" / "Admin" for entries the kiosk did not record itself. */
 export function sourceTag(event) {

@@ -18,7 +18,6 @@ const ROLES = {
   guest: ['visiting_team', 'sponsor', 'parent', 'alumni', 'visitor'],
 };
 const SUBTEAMS = ['marketing', 'engineering', 'programming'];
-const CLEARANCES = ['laser_cutter', 'cnc', 'large_machines'];
 
 function field(name, label, { value = '', required = false, hint, wide = false, max = 120, mono = false, placeholder, textarea = false, type = 'text' } = {}) {
   const control = textarea
@@ -71,11 +70,6 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     h('option', { value: '' }, t('team.noSubteam')),
     SUBTEAMS.map((key) => h('option', { value: key, selected: person?.subteam === key }, t(`team.subteams.${key}`))));
 
-  const clearanceChecks = h('div', { class: 'checks' },
-    CLEARANCES.map((key) => h('label', { class: 'check' },
-      h('input', { type: 'checkbox', name: 'clearances', value: key, checked: (person?.clearances ?? []).includes(key) }),
-      t(`team.clearances.${key}`))));
-
   const validUntil = h('input', { class: 'input mono', type: 'datetime-local', name: 'valid_until', value: toLocalInputValue(person?.valid_until) });
   const setPass = (date) => { validUntil.value = toLocalInputValue(date); validUntil.dispatchEvent(new Event('input', { bubbles: true })); };
   const endOfToday = () => { const d = new Date(); d.setHours(18, 0, 0, 0); return d; };
@@ -107,9 +101,6 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
           field('job_title', t('admin.editor.jobTitle'), { value: person?.job_title, placeholder: t('admin.editor.phJobTitle') }),
           field('department', t('admin.editor.department'), { value: person?.department }),
           field('description', t('admin.editor.note'), { value: person?.description, wide: true, textarea: true }))),
-      h('div', { class: 'member-only' }, section('01b', t('admin.editor.clearances'),
-        h('p', { class: 'small muted' }, t('admin.editor.clearancesHelp')),
-        clearanceChecks)),
       h('div', { class: 'guest-only' }, section('01b', t('admin.editor.guestPass'),
         h('div', { class: 'grid-2' },
           field('host_name', t('admin.editor.visiting'), { value: person?.host_name, placeholder: t('admin.editor.phHost') }),
@@ -150,7 +141,6 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     form.dataset.type = type;
     $$('button', typeTabs).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
     $('.guest-only', form).hidden = !guest;
-    $('.member-only', form).hidden = guest;
     $('[data-field="subteam"]', form).hidden = guest;
     fillRoles(type, roleSelect.value || person?.role);
     $('[data-field="department"] .field-label', form).textContent = t(guest ? 'admin.editor.company' : 'admin.editor.department');
@@ -277,7 +267,6 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     const values = { person_type: type, status: data.status, role: data.role };
     for (const key of TEXT_FIELDS) values[key] = (data[key] ?? '').trim() || null;
     values.subteam = type === 'user' ? data.subteam || null : null;
-    values.clearances = type === 'user' ? new FormData(form).getAll('clearances').sort() : [];
     values.valid_until = type === 'guest' ? fromLocalInputValue(data.valid_until) : null;
     if (type !== 'guest') { values.host_name = null; values.visit_purpose = null; }
     else values.job_title = null;

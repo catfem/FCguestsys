@@ -17,7 +17,6 @@ import org.frc8806.workshop.ui.Photos;
 import org.frc8806.workshop.ui.Rows;
 import org.frc8806.workshop.ui.TopBar;
 import org.frc8806.workshop.ui.Ui;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.Instant;
@@ -165,14 +164,6 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
                     : Format.subteam(activity, Json.str(person, "subteam")));
             detail(str(R.string.field_job_title), Json.str(person, "job_title"));
             detail(str(R.string.field_class), Json.str(person, "department"));
-            JSONArray clearances = person.optJSONArray("clearances");
-            StringBuilder cleared = new StringBuilder();
-            for (String c : Json.strings(clearances)) {
-                if (cleared.length() > 0) cleared.append(str(R.string.list_separator));
-                cleared.append(Format.clearance(activity, c));
-            }
-            TextView value = detail(str(R.string.field_clearances), cleared.length() == 0 ? str(R.string.not_cleared) : cleared.toString());
-            if (cleared.length() == 0 && value != null) value.setTextColor(Ui.DANGER_FG);
         } else {
             detail(str(R.string.field_organisation), Json.str(person, "department"));
             detail(str(R.string.field_visiting), Json.str(person, "host_name"));

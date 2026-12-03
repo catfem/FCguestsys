@@ -353,7 +353,7 @@ def self_check(args: argparse.Namespace) -> None:
             if response.status != 200:
                 raise InstallError(f"The kiosk page returned {response.status}.")
         _fetch_json(f"{base}/api/kiosk/config")["location_name"]
-        _fetch_json(f"{base}/api/kiosk/status")["mentor_needed"]  # time zone and closing time
+        _fetch_json(f"{base}/api/kiosk/status")["closes_at"]  # time zone and closing time
         elapsed = time.monotonic() - started
         ok(
             f"Version {health['version']} answered in {elapsed:.1f} s; "

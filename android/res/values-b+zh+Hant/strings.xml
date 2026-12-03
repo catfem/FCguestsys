@@ -66,7 +66,7 @@
 
     <!-- 登入與密碼 -->
     <string name="login_title">登入</string>
-    <string name="login_lede">核准新隊員、登記機具訓練，並查看工作室的每一筆辨識紀錄。</string>
+    <string name="login_lede">核准新隊員、維護隊員名單，並查看工作室的每一筆辨識紀錄。</string>
     <string name="login_username">使用者名稱</string>
     <string name="login_password">密碼</string>
     <string name="login_sign_in">登入</string>
@@ -143,9 +143,6 @@
     <string name="subteam_engineering">工程組</string>
     <string name="subteam_programming">電控組</string>
     <string name="no_subteam">尚未分組</string>
-    <string name="clearance_laser_cutter">雷射切割機</string>
-    <string name="clearance_cnc">CNC</string>
-    <string name="clearance_large_machines">大型機具</string>
     <string name="event_in">進入</string>
     <string name="event_out">離開</string>
     <string name="event_refused">拒絕</string>
@@ -172,7 +169,6 @@
     <string name="overview_waiting">等待核准</string>
     <string name="overview_inside_now">目前在場人員</string>
     <string name="overview_latest">最新辨識紀錄</string>
-    <string name="no_mentor_title">工作室裡沒有指導老師。</string>
     <string name="unregistered_today_text">有簽到機不認得的人進入了工作室。請為他登記，或刪除照片。</string>
     <string name="late_text_short">請確認他們是否真的還在。</string>
     <string name="default_password_title">還有人在用臨時密碼。</string>
@@ -254,8 +250,6 @@
     <string name="field_purpose">來訪目的</string>
     <string name="field_note">備註</string>
     <string name="note_hint">只有能登入管理後台的人看得到</string>
-    <string name="field_clearances">機具操作資格</string>
-    <string name="not_cleared">尚未取得任何機具操作資格</string>
     <string name="field_valid_until">訪客證有效至</string>
     <string name="never_expires">無期限</string>
     <string name="field_last_seen">最後出現</string>
@@ -452,7 +446,6 @@
     <string name="system_auto_out">為未簽退者自動簽退</string>
     <string name="system_auto_out_at">於 %1$s</string>
     <string name="system_season">本季時數起算日</string>
-    <string name="system_mentor">無指導老師時提醒</string>
     <string name="system_approval">新隊員需核准</string>
     <string name="system_guest_pass">訪客證有效時間</string>
     <string name="system_cooldown">重複辨識忽略時間</string>
@@ -533,9 +526,6 @@
     </plurals>
     <plurals name="passes_expired">
         <item quantity="other">%d 張訪客證已過期</item>
-    </plurals>
-    <plurals name="no_mentor_text">
-        <item quantity="other">%d 位學生已簽到，指導老師到場前機具一律不開。</item>
     </plurals>
     <plurals name="unregistered_today">
         <item quantity="other">今天有 %d 張未登記的臉孔</item>
