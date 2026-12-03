@@ -102,7 +102,7 @@ System page.
 run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
 calendar, points, the scan log, accounts and the data export, plus a notification when someone is
 still signed in after midnight. The kiosk stays in a browser. Install
-[`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk) and enter the server address.
+[`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release and enter the server address.
 
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
@@ -626,7 +626,7 @@ install.sh, install.ps1      One-file installers for Linux and macOS, and for Wi
 install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
 install-signing.cer          The certificate install.ps1 is signed with (public half only)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
-android/                     Native Android admin app (Java, no libraries), build.sh, dist/8806-workshop.apk
+android/                     Native Android admin app (Java, no libraries), build.sh, release scripts
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
@@ -685,8 +685,9 @@ models are not downloaded.
 ## Contributing and security
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). CI runs the linters, the tests with the
-real face models, the translation check and the installer checks on every pull request. Each published
-GitHub release also gets the Android APK attached ([`.github/workflows/android.yml`](.github/workflows/android.yml)).
+real face models, the translation check and the installer checks on every pull request. Every change
+to the Android app that reaches main is published as a GitHub release with the APK
+([`.github/workflows/android.yml`](.github/workflows/android.yml)).
 
 Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 

@@ -7,19 +7,20 @@ tablet or computer.
 
 | | |
 | --- | --- |
-| File | [`dist/8806-workshop.apk`](dist/8806-workshop.apk) (380 KB) |
-| Package | `org.frc8806.workshop`, version 2.0.0 |
+| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (380 KB) |
+| Package | `org.frc8806.workshop`, version 2.0.*n* (`VERSION`, then the build number) |
 | Android | 8.0 or newer (API 26+), built for Android 15 (API 35) |
 | Languages | 繁體中文 (Taiwan, Hong Kong) and English, following the phone |
 | Permissions | Internet; notifications (Android 13+ asks once). Photos are taken with the phone's camera app, so the app needs no camera permission |
 
 ## Install on a phone
 
-1. Copy `8806-workshop.apk` to the phone (download it from GitHub on the phone, or send it to
-   yourself).
+1. On the phone, download [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release (or download
+   it on a computer and send it to yourself).
 2. Open it. Android asks to allow installing apps from that source (Files, Chrome, LINE…):
    allow it once, then **Install**. Play Protect may warn about an app that is not from the Play
-   Store; choose **Install anyway**. Version 2 installs over version 1 of `dist/8806-workshop.apk`.
+   Store; choose **Install anyway**. A newer release installs over the app the same way; Settings
+   in the app shows the version you have.
 3. Open **8806 工作室 / 8806 Workshop** and enter the server address the installer printed, e.g.
    `https://192.168.1.20:8000` on the workshop network, or the public address if the server is
    published through a Cloudflare Tunnel (e.g. `https://8806.example.org`, which works anywhere).
@@ -72,14 +73,29 @@ written to `android/build/8806-workshop.apk`. Java warnings fail the build.
 
 The first build makes a signing key, `android/keystore.jks` (password in `keystore.jks.pass`);
 both are kept out of git. Keep them safe: Android installs an update over the app only when it is
-signed with the same key. `dist/8806-workshop.apk` was built with a key that is not in the
-repository, so the first APK you build yourself has to replace it (uninstall, then install).
+signed with the same key, so an APK you build yourself does not install over a release (uninstall
+first), unless you build with the key the releases use.
 
-### Signed builds on GitHub
+### Releases on GitHub
 
-`.github/workflows/android.yml` builds the APK on every change to `android/` and attaches it to
-each published release. For those APKs to install over the team's app, give the workflow the team's
-key as repository secrets (*Settings → Secrets and variables → Actions → New repository secret*):
+`.github/workflows/android.yml` builds the APK on every change to `android/` and publishes the app
+as a [GitHub release](https://github.com/catfem/FCguestsys/releases) by itself:
+
+- **A push to main** publishes a release, `v2.0.`*run number*, when the app (`src/`, `res/`, the
+  manifest, `build.sh` or `VERSION`) changed since the last release. A change to only the docs or the
+  CI scripts builds the APK but publishes nothing. Release notes list the pull requests since the
+  last release, and the new release becomes *Latest*, so the download link above always gives it.
+- **Actions → Android app → Run workflow** on `main` with **release** ticked publishes a release
+  whatever changed, for example after fixing the signing secrets.
+- **A release you publish by hand** gets the APK attached.
+
+`VERSION` holds major.minor (`2.0`); raise it for a big change. The patch is the workflow's run
+number, which also gives every build a larger Android version code than the one before.
+`android/ci_release.sh` makes these decisions.
+
+Every release must be signed with the same key, or phones refuse to update. Give the workflow the
+team's key as repository secrets (*Settings → Secrets and variables → Actions → New repository
+secret*):
 
 | Secret | Value |
 | --- | --- |
@@ -107,9 +123,10 @@ it is not the file.
 
 `android/ci_signing_key.sh` checks the secrets before the build and says what is wrong: not base64,
 too small to be a keystore, a password that does not open it, or no key with that name. Without
-working secrets a build of a push or pull request is signed with a throwaway key and the run shows
-a warning; a release stops instead, so a wrongly signed APK is never published. The run's log
-prints the key's certificate SHA-256, which `apksigner verify --print-certs` shows for any APK.
+working secrets a build that publishes nothing is signed with a throwaway key and the run shows a
+warning; a build that would publish a release stops instead, so a wrongly signed APK is never
+released. The run's log and each release's notes give the key's certificate SHA-256, which
+`apksigner verify --print-certs` shows for any APK.
 
 The launcher icons come from the team crest: `.venv/bin/python android/make_icons.py`.
 
@@ -123,3 +140,4 @@ The launcher icons come from the team crest: `.venv/bin/python android/make_icon
 | `src/.../SetupActivity.java`, `LoginActivity.java`, `PasswordForm.java` | Server address and certificate trust, sign-in, changing a temporary password |
 | `src/.../LateNightJob.java` | The 15-minute check and the notification |
 | `res/` | Strings (`values/` English, `values-b+zh+Hant/` 繁體中文), colours, icons |
+| `VERSION`, `ci_release.sh`, `ci_signing_key.sh` | Version (major.minor); CI: when to publish a release, and checking the signing secrets |

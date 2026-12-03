@@ -1,7 +1,11 @@
 name: Android app
 
-# Builds android/ into an APK on every change to it. When a GitHub release is published, the APK
-# is built with the release's version and attached to the release.
+# Builds android/ into an APK on every change to it, and publishes the app as GitHub releases:
+#   - a push to main publishes a release (v2.0.<run>) when the app changed since the last one;
+#   - "Run workflow" on main with "release" ticked publishes one whatever changed;
+#   - a release someone publishes by hand gets the APK attached.
+# The latest APK is always at releases/latest/download/8806-workshop.apk. android/VERSION holds
+# major.minor; android/ci_release.sh decides the version and whether to publish.
 #
 # Signing: add repository secrets so every build is signed with the team's key (Android only
 # installs an update over the app when the key is the same). See android/README.md.
@@ -11,7 +15,8 @@ name: Android app
 #   ANDROID_KEYSTORE_PASSWORD  the contents of android/keystore.jks.pass
 #   ANDROID_KEY_ALIAS          optional, when the key is not called "workshop"
 # android/ci_signing_key.sh checks them first. Without working secrets the APK is signed with a
-# throwaway key and the run shows a warning; a release stops instead.
+# throwaway key and the run shows a warning; a release stops instead, so a release is never
+# signed with a key the next one cannot match.
 
 on:
   push:
@@ -22,17 +27,34 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release from this build (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# One build at a time per branch, so releases are made in order. A newer push to a pull request
+# cancels the build of the older one.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # only used to attach the APK to a release
+      contents: write # only used to publish a release
     steps:
       - uses: actions/checkout@v7
+      - name: Version, and whether to publish a release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_INPUT: ${{ inputs.release }}
+        run: ./android/ci_release.sh plan
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -47,25 +69,23 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          RELEASE: ${{ github.event_name == 'release' && '1' || '0' }}
+          RELEASE: ${{ steps.plan.outputs.release != 'none' && '1' || '0' }}
           OUT_DIR: ${{ runner.temp }}/signing
         run: ./android/ci_signing_key.sh
       - name: Build
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
-            export VERSION_NAME="${GITHUB_REF_NAME#v}"
-          else
-            export VERSION_NAME="0.0.0-dev.${GITHUB_RUN_NUMBER}"
-          fi
-          export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
-          ./android/build.sh
+        env:
+          VERSION_NAME: ${{ steps.plan.outputs.version }}
+          VERSION_CODE: ${{ steps.plan.outputs.code }}
+        run: ./android/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: 8806-workshop-apk
+          name: 8806-workshop-${{ steps.plan.outputs.version }}
           path: android/build/8806-workshop.apk
           if-no-files-found: error
-      - name: Attach to the release
-        if: github.event_name == 'release'
+      - name: Publish the release
+        if: steps.plan.outputs.release != 'none'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" android/build/8806-workshop.apk --clobber
+          RELEASE: ${{ steps.plan.outputs.release }}
+          VERSION_NAME: ${{ steps.plan.outputs.version }}
+        run: ./android/ci_release.sh publish
