@@ -50,6 +50,11 @@ export function renderSite(root, site) {
   });
 }
 
+/* -------------------------------------------------------------- locked */
+
+/** Shown instead of the camera when the server only serves paired kiosk screens. */
+export const lockedView = () => view('view-locked');
+
 /* -------------------------------------------------------------- result */
 
 const REFUSALS = {

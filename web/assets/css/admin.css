@@ -69,6 +69,10 @@
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding-bottom: var(--s3); border-bottom: 1px solid var(--rule-2); }
 .section-head h2 { font-family: var(--font-display); font-weight: 800; font-stretch: 110%; font-size: 24px; }
 .section-head .eyebrow { white-space: nowrap; }
+/* A long note beside a heading wraps below it instead of widening the page. */
+.section-head { flex-wrap: wrap; row-gap: var(--s1); }
+.section-head > :last-child:not(:first-child) { min-width: 0; }
+@media (max-width: 560px) { .section-head .eyebrow { white-space: normal; } }
 
 /* --------------------------------------------------------------- overview */
 .notice {
@@ -132,7 +136,9 @@
 .presence .sq { color: var(--dim); background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .presence.inside { color: var(--fg); }
 .presence.inside .sq { color: var(--accent-fg); background: currentColor; }
-.row-actions { display: flex; justify-content: flex-end; gap: var(--s2); white-space: nowrap; }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); white-space: nowrap; }
+/* Wide tables scroll inside their frame instead of widening the page. */
+.table-wrap { position: relative; overflow-x: auto; }
 .table .mono { font-size: 13px; }
 .table-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); padding-top: var(--s4); font-size: 13px; color: var(--muted); }
 .table-foot .pager { display: flex; gap: var(--s2); }
@@ -207,6 +213,8 @@
   .login { grid-template-columns: 1fr; }
   .login-copy { padding: var(--s8) var(--s4) var(--s5); border-right: 0; border-bottom: 1px solid var(--rule); }
   .login-crest { width: 88px; height: 88px; }
+  .login-title { font-size: clamp(34px, 10.5vw, 56px); overflow-wrap: break-word; }
+  .login-copy, .login-form { min-width: 0; }
   .login-form { padding: var(--s6) var(--s4) var(--s7); max-width: none; }
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: fixed; z-index: 30; left: 0; width: 272px; transform: translateX(-100%); transition: transform 0.22s var(--ease); }
@@ -362,3 +370,25 @@
 
 /* ------------------------------------------------------------------ export */
 .export-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: 10px 0; border-bottom: 1px solid var(--rule); }
+
+/* ---------------------------------------------------------- accounts, roles */
+/* Controls an account's role cannot use are hidden; the server refuses them anyway. */
+body[data-role="viewer"] [data-requires="mentor"],
+body:not([data-role="admin"]) [data-requires="admin"] { display: none !important; }
+
+.account-actions { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
+.accounts-table tr.is-off td { opacity: 0.55; }
+.select-sm { padding: 6px 28px 6px 10px; font-size: 13px; min-width: 120px; }
+.role-legend { display: grid; gap: var(--s2); margin-top: var(--s5); color: var(--muted); font-size: 14px; }
+.temp-password { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s4); border: 1px solid var(--accent); background: var(--accent-wash); }
+.temp-password code { font-family: var(--font-mono); font-size: 24px; font-weight: 700; letter-spacing: 0.06em; color: var(--fg); }
+.kiosk-pair { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.kiosk-pair .input { flex: 1 1 200px; min-width: 0; }
+.device-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.device-list .who { display: grid; gap: 2px; }
+.section-note { margin: var(--s3) 0 var(--s4); max-width: 68ch; }
+.section-note code { white-space: nowrap; }
+.facts-list dd a { word-break: break-all; }
+.device-list .who strong { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.kiosk-pair { margin-bottom: var(--s3); }
+.kiosk-pair .field-label { flex-basis: 100%; }

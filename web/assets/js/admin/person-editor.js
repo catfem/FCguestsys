@@ -134,10 +134,10 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
           fileInput),
         cameraBox)),
     h('footer', { class: 'drawer-foot' },
-      !isNew && h('button', { class: 'btn btn-danger', type: 'button', dataset: { act: 'delete' } }, t('common.delete')),
+      !isNew && h('button', { class: 'btn btn-danger', dataset: { requires: 'mentor' }, type: 'button', dataset: { act: 'delete' } }, t('common.delete')),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn btn-quiet', type: 'button', dataset: { act: 'close' } }, t('common.cancel')),
-      h('button', { class: 'btn btn-primary', type: 'submit' }, t(isNew ? 'admin.editor.create' : 'admin.editor.save'))));
+      h('button', { class: 'btn btn-primary', type: 'submit', dataset: { requires: 'mentor' } }, t(isNew ? 'admin.editor.create' : 'admin.editor.save'))));
 
   const dialog = h('dialog', {
     class: 'drawer',

@@ -12,10 +12,11 @@ export class Scanner {
    * @param {() => boolean} [opts.getCapture]          save the face if it is not recognised
    * @param {(result: object, frame: object) => void} opts.onResult
    * @param {(status: {state: string, latency?: number, retryIn?: number, message?: string}) => void} opts.onConnection
+   * @param {() => void} [opts.onLocked]               the server no longer accepts this screen
    * @param {number} [opts.interval]                    pause between scans, ms
    */
-  constructor({ camera, getMode, getCapture = () => false, onResult, onConnection, interval = 650 }) {
-    Object.assign(this, { camera, getMode, getCapture, onResult, onConnection, interval });
+  constructor({ camera, getMode, getCapture = () => false, onResult, onConnection, onLocked, interval = 650 }) {
+    Object.assign(this, { camera, getMode, getCapture, onResult, onConnection, onLocked, interval });
     this.paused = true;
     this.running = false;
     this.controller = null;
@@ -35,6 +36,11 @@ export class Scanner {
 
   resume() {
     this.paused = false;
+  }
+
+  stop() {
+    this.running = false;
+    this.pause();
   }
 
   async #loop() {
@@ -71,6 +77,9 @@ export class Scanner {
         const retryIn = Math.min(15000, 1000 * 2 ** (this.failures - 1));
         this.onConnection({ state: this.failures > 3 ? 'offline' : 'retrying', retryIn, message: err.message });
         await sleep(retryIn);
+      } else if (err.code === 'kiosk_not_paired') {
+        // An admin removed this screen from the paired kiosks.
+        this.onLocked?.();
       } else {
         // A 4xx for one frame (e.g. a corrupt JPEG) is not a connection problem; carry on.
         console.warn('Scan rejected:', err.message);

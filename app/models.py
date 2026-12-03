@@ -239,3 +239,41 @@ class LateNight(Base):
     night: Mapped[date] = mapped_column(Date, index=True)
     entered_at: Mapped[datetime | None] = mapped_column(DateTime)
     noted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AccountRole(enum.StrEnum):
+    ADMIN = "admin"  # everything, including accounts and maintenance
+    MENTOR = "mentor"  # people, approvals, points, calendar, sign-outs
+    VIEWER = "viewer"  # looks only: presence, calendar, points, hours, log
+
+
+class Account(Base):
+    """Someone who signs in to the admin panel. Passwords are stored as scrypt hashes."""
+
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[AccountRole] = mapped_column(Enum(AccountRole, native_enum=False, length=10))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # A temporary password (new account, reset, or the installer default) must be changed first.
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Bumped on password, role or status changes: every older session of this account ends.
+    session_version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class KioskDevice(Base):
+    """A browser a mentor set up as a kiosk (needed when FC_KIOSK_ACCESS=paired)."""
+
+    __tablename__ = "kiosk_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)

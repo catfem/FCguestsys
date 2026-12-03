@@ -78,9 +78,10 @@ function dayPanel(detail, members, { onTeamDay, onClearTeamDay }) {
     ? h('div', { class: 'team-day is-set' },
       h('span', { class: 'tag tag-fill' }, t('admin.calendar.teamDay')),
       h('strong', {}, detail.team_day),
-      h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => onClearTeamDay(e.currentTarget) }, t('admin.calendar.removeTeamDay')))
+      h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onClearTeamDay(e.currentTarget) }, t('admin.calendar.removeTeamDay')))
     : h('form', {
       class: 'team-day',
+      dataset: { requires: 'mentor' },
       onsubmit: (e) => {
         e.preventDefault();
         if (input.value.trim()) onTeamDay(input.value.trim(), e.submitter ?? e.currentTarget.querySelector('button'));

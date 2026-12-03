@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import __version__
 from app.api import admin, auth, kiosk
@@ -21,6 +22,7 @@ from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
+from app.services.accounts import AccountService
 from app.services.attendance import Attendance
 from app.services.captures import CaptureService
 from app.services.errors import ServiceError
@@ -69,14 +71,22 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         with session_factory() as db:
             PeopleService(db, faces, settings).reload_index()
             CaptureService(db, faces, settings).reload_index()
+            first = AccountService(db, settings).ensure_first_account()
+            if first:
+                logger.info(
+                    "Created the first admin account %r from FC_ADMIN_USERNAME", first.username
+                )
 
         app.state.settings = settings
         app.state.session_factory = session_factory
         app.state.faces = faces
         app.state.login_throttle = LoginThrottle()
 
-        if settings.admin_password == "admin":
-            logger.warning("Using the default admin password. Set FC_ADMIN_PASSWORD!")
+        if settings.kiosk_access == "open" and settings.public_url:
+            logger.warning(
+                "FC_PUBLIC_URL is set but FC_KIOSK_ACCESS=open: anyone who finds the address can "
+                "use the kiosk. Set FC_KIOSK_ACCESS=paired."
+            )
         logger.info("Loaded %d face samples using %s", len(faces.index), face_engine.name)
         watcher = asyncio.create_task(_closing_watch(session_factory, faces, settings))
         yield
@@ -90,7 +100,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         lifespan=lifespan,
     )
     app.add_middleware(
-        SessionMiddleware,
+        _Sessions,
         secret_key=settings.resolved_secret_key(),
         session_cookie="fc_admin",
         max_age=settings.session_max_age_seconds,
@@ -129,6 +139,23 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
 
 
 CLOSING_CHECK_SECONDS = 60
+
+
+class _Sessions:
+    """The signed admin session cookie, marked Secure whenever the request came over HTTPS.
+
+    Through a Cloudflare Tunnel (or any proxy that sends X-Forwarded-Proto, with uvicorn's
+    --proxy-headers) the cookie is never sent over plain HTTP, while the same server keeps
+    working at http://<LAN address> on the workshop network.
+    """
+
+    def __init__(self, app: ASGIApp, **options) -> None:
+        self.plain = SessionMiddleware(app, https_only=False, **options)
+        self.secure = SessionMiddleware(app, https_only=True, **options)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        secure = scope["type"] in {"http", "websocket"} and scope.get("scheme") in {"https", "wss"}
+        await (self.secure if secure else self.plain)(scope, receive, send)
 
 
 async def _closing_watch(session_factory, faces: FaceService, settings: Settings) -> None:

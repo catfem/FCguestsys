@@ -22,7 +22,7 @@ import { drawSnapshot, FaceOverlay } from './overlay.js';
 import { Scanner } from './scanner.js';
 import { FaceTracker } from './tracker.js';
 import {
-  applyType, capturePhotoUrl, chosenRole, idleView, photoSource, registerView, renderSite, resultView,
+  applyType, capturePhotoUrl, chosenRole, idleView, lockedView, photoSource, registerView, renderSite, resultView,
   setFieldError, showFormError, successView, unknownView,
 } from './views.js';
 
@@ -96,6 +96,7 @@ const scanner = new Scanner({
   getCapture: () => state.unknownStreak + 1 >= UNKNOWN_CONFIRMATIONS,
   onResult: handleScan,
   onConnection: showConnection,
+  onLocked: () => lock(),
 });
 // Keeps the box on the face between scans, in every phase while the camera is on.
 const tracker = new FaceTracker({ camera, onDetection: (detection, at) => overlay.track(detection, at) });
@@ -442,7 +443,9 @@ function onLanguage() {
   renderCameraError();
   renderConnection();
 
-  if (state.phase === 'register') {
+  if (state.phase === 'locked') {
+    enter('locked', lockedView());
+  } else if (state.phase === 'register') {
     const form = $('form', els.panel);
     applyType(form, state.config, form.dataset.type); // keeps what was typed
   } else if (state.phase !== 'capturing') {
@@ -466,6 +469,38 @@ async function loadConfig(attempt = 0) {
   }
 }
 
+/* ============================================================ kiosk access */
+
+/**
+ * Whether this browser may run the kiosk. With FC_KIOSK_ACCESS=paired the server answers only
+ * screens an admin paired (a cookie), so the camera is never started anywhere else.
+ */
+async function allowed() {
+  try {
+    const started = performance.now();
+    const access = await api.get('/api/kiosk/access', null, { timeout: 8000 });
+    showConnection({ state: 'ok', latency: Math.round(performance.now() - started) });
+    return access.allowed;
+  } catch {
+    return true; // offline or an older server: let the scan loop report the connection
+  }
+}
+
+function lock() {
+  if (state.phase === 'locked') return;
+  scanner.stop();
+  tracker.stop();
+  camera.stop();
+  overlay.clear();
+  enter('locked', lockedView());
+  setCaption('kiosk.caption.locked');
+  setCameraState('kiosk.cameraOff', 'error');
+}
+
+async function recheck() {
+  if (await allowed()) location.reload();
+}
+
 /* ==================================================================== boot */
 
 function bindPanelActions() {
@@ -473,6 +508,7 @@ function bindPanelActions() {
     'register-guest': () => goRegister('guest'),
     'register-user': () => goRegister('user'),
     retry: goIdle,
+    recheck,
     done: goIdle,
     cancel: goIdle,
   };
@@ -484,7 +520,7 @@ function bindPanelActions() {
   });
 }
 
-function init() {
+async function init() {
   initLanguage();
   $('#lang-slot').replaceWith(languageSwitch());
   onLanguageChange(onLanguage);
@@ -505,6 +541,10 @@ function init() {
   keepScreenAwake();
 
   loadConfig();
+  if (!(await allowed())) {
+    lock();
+    return;
+  }
   goIdle();
   scanner.start();
   tracker.start();

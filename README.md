@@ -82,6 +82,20 @@ kiosk with the phone's camera, photo picker and Downloads folder, plus a notific
 still signed in after midnight. Install [`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk)
 and enter the server address.
 
+**Accounts.** Everyone who uses the admin panel has their own account, with a role:
+
+| Role | Can |
+| --- | --- |
+| **Admin** | Everything, plus accounts, kiosk screens, clearing the log and maintenance |
+| **Mentor** | Run the workshop: approve and edit people, sign people out, award points, mark team days |
+| **Viewer** | See every page and download exports, but change nothing (a parent rep, a teacher checking hours) |
+
+Admins add accounts under *Accounts*. Each new account gets a temporary password, which the person
+replaces at their first sign-in. Resetting a password, changing a role or turning an account off signs
+it out everywhere. The first admin comes from `FC_ADMIN_USERNAME` and `FC_ADMIN_PASSWORD`. If everyone
+is locked out, run `python scripts/accounts.py reset <username>` on the server to print a new temporary
+password.
+
 **Approval.** In `.env.example` new team members who register at the kiosk wait for a mentor's approval
 (`FC_REQUIRE_USER_APPROVAL=true`); until then the kiosk recognises them and says so. Guests get a pass for
 24 hours (`FC_GUEST_PASS_HOURS`).
@@ -279,6 +293,7 @@ curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh |
 | `-Demo` | `--demo` | Adds a demo team and three weeks of workshop visits (only into an empty database) |
 | `-Service` | `--service` | Starts the server at boot (see the table above) |
 | `-Start` | `--start` | Starts the server when the install finishes |
+| `-PublicUrl https://…` | `--public-url https://…` | Publishes through a Cloudflare Tunnel: sets `FC_PUBLIC_URL` and makes kiosks need pairing (see [Deploying](#deploying)) |
 | `-Yes` | `--yes` | Never asks; generates the admin password and prints it once |
 | `-Dir`, `-Branch`, `-Repo` | `--dir`, `--branch`, `--repo` | Where to download to, and which branch or fork |
 
@@ -349,6 +364,67 @@ kiosk, put the app behind a TLS reverse proxy (Caddy, nginx) or run uvicorn with
 uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8443 --ssl-keyfile key.pem --ssl-certfile cert.pem
 ```
 
+## Deploying
+
+The server is one Python process, with the face models and the database, on a PC or mini-PC in the
+workshop (Windows, Linux or macOS). How people reach it is your choice:
+
+| Option | Reachable from | HTTPS for tablet cameras | What is exposed | Verdict |
+| --- | --- | --- | --- | --- |
+| **Workshop network only** (default) | The school or workshop Wi-Fi | Self-signed (`--https`); each device accepts it once | Nothing | Simplest and safest |
+| **Host + Cloudflare Tunnel** | Anywhere, at e.g. `https://8806.example.org` | A real certificate, from Cloudflare | No open ports: the PC dials out to Cloudflare | **Recommended** for checking in from home or a phone |
+| **Host + port forwarding** | Anywhere, at your public IP address | You get a certificate yourself (e.g. Caddy with a dynamic-DNS name) | An open port on the router, and your IP address | Works, with more to secure. School networks usually forbid it, and many home connections (CGNAT) cannot do it |
+| **Cloudflare Pages** | — | — | — | **Not possible.** Pages serves static files and small JavaScript functions; this system needs Python, OpenCV with its face models, a database and a background job. The server already serves the pages itself |
+
+### Cloudflare Tunnel, step by step
+
+You need a domain on Cloudflare; the free plan is enough.
+
+1. Install on the workshop PC so the server starts at boot, with the public address:
+
+   ```bash
+   ./install.sh --service --public-url https://8806.example.org
+   ```
+
+   On Windows: `.\install.ps1 -Service -PublicUrl https://8806.example.org`. This sets
+   `FC_PUBLIC_URL` and `FC_KIOSK_ACCESS=paired`.
+2. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
+   *Cloudflared*, and run the install command it shows on the workshop PC. That installs
+   `cloudflared` as a service, with the tunnel's token.
+3. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
+   `localhost:8000`. If you installed with `--https`, use **HTTPS** → `localhost:8000` and turn on
+   *No TLS Verify* (the local certificate is self-signed).
+4. Open `https://8806.example.org/admin`, sign in, and add an account for every mentor under
+   **Accounts**.
+5. On each kiosk tablet, open `https://8806.example.org/admin`, sign in as an admin, and pair it under
+   **System → Kiosk screens**. Then open `https://8806.example.org/`. The certificate is a real one, so
+   the camera works without warnings. A screen that is not paired explains how to pair it instead of
+   starting the camera.
+
+A second lock, optional: in **Zero Trust → Access → Applications**, add a self-hosted application for
+`8806.example.org/admin` and `8806.example.org/api/admin` that lets in only the mentors' e-mail
+addresses (one-time PIN). Leave the kiosk paths outside it.
+
+To try a tunnel without a domain, `cloudflared tunnel --url http://localhost:8000` prints a temporary
+`trycloudflare.com` address.
+
+**With Docker**, [`compose.yaml`](compose.yaml) runs the server and `cloudflared` together. Put
+`TUNNEL_TOKEN=…` (from step 2), `FC_SECRET_KEY`, `FC_ADMIN_PASSWORD` and `FC_PUBLIC_URL` in `.env`,
+point the public hostname at `http://app:8000`, and run `docker compose up -d`.
+
+**What changes when the server is public**
+
+- Cookies are marked `Secure` on every HTTPS request, so they never travel unencrypted. Plain HTTP on
+  the workshop network keeps working.
+- A request that arrives through the tunnel never counts as the server's own screen, even though
+  `cloudflared` connects from the same PC.
+- With `FC_KIOSK_ACCESS=paired`, scanning, registering and the live face box answer only paired screens
+  and the server's own monitor; everyone else gets `403`. A paired screen holds an HTTP-only cookie whose
+  SHA-256 hash is stored; removing the screen revokes it. `/api/kiosk/config` and `/api/kiosk/status`
+  stay public: settings and head counts, never names.
+- Sign-in is throttled per address, but anyone can reach the page: use real passwords (10+ characters)
+  and give viewers the *viewer* role.
+
 ## Configuration
 
 All settings are environment variables with the `FC_` prefix (a `.env` file is read automatically). The
@@ -379,8 +455,10 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `FC_ADMIN_USERNAME` | `admin` | Admin login name |
-| `FC_ADMIN_PASSWORD` | `admin` | Admin password. **Change it**; the dashboard warns while it is the default |
+| `FC_ADMIN_USERNAME` | `admin` | Username of the first admin account, created when there are no accounts yet |
+| `FC_ADMIN_PASSWORD` | `admin` | Its password. A placeholder or anything under 10 characters must be changed at first sign-in. Ignored once accounts exist |
+| `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer |
+| `FC_KIOSK_ACCESS` | `open` | `paired`: only screens an admin paired (System → Kiosk screens) and the server's own screen can run the kiosk. Use it whenever the server is reachable from the internet |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
 | `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
@@ -407,7 +485,15 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → recognition, decision, member hours and points, workshop status; with `capture`, an unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
+| `GET` | `/api/kiosk/access` | – | Whether this browser may run the kiosk (`FC_KIOSK_ACCESS`) |
 | `POST` | `/api/auth/login` · `/logout` | – | Admin session |
+| `GET` | `/api/auth/session` | – | Who is signed in: username, name, role, whether the password must change |
+| `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions) |
+| `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |
+| `PATCH/DELETE` | `/api/admin/accounts/{id}` | admin role | Change role, turn off or on, delete |
+| `POST` | `/api/admin/accounts/{id}/reset-password` | admin role | New temporary password |
+| `GET` | `/api/admin/kiosk-devices` | admin | Paired kiosk screens |
+| `POST/DELETE` | `/api/admin/kiosk-devices[/{id}]` | admin role | Pair the calling browser as a kiosk / remove one |
 | `GET` | `/api/admin/stats` · `/system` | admin | Overview numbers (incl. workshop status, team hours this week), engine and policy info |
 | `GET` | `/api/admin/hours` | admin | Today, this week and this season per team member, with days attended |
 | `GET` | `/api/admin/presence` | admin | Who is in now, members not in, unregistered faces today, late nights |
@@ -428,6 +514,11 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/admin/maintenance/purge-expired-guests` | admin | Delete expired guests |
 | `POST` | `/api/admin/maintenance/reload-index` | admin | Rebuild the in-memory index |
 
+In the *Auth* column, *admin* means any signed-in account. Viewers can only read (`GET`). Every change
+needs a mentor or admin. *Admin role* endpoints, clearing the log, deleting expired guests and reloading
+the index need an admin. Kiosk endpoints marked – are limited to paired screens when
+`FC_KIOSK_ACCESS=paired`; the exceptions are `config`, `status` and `access`.
+
 ## Project structure
 
 ```
@@ -437,7 +528,7 @@ app/
   database.py          SQLAlchemy engine / sessions, additive schema upgrades
   models.py            Person (role, subteam, clearances), FaceSample, AccessEvent
   schemas.py           Pydantic request/response models
-  security.py          Credential check, login throttling
+  security.py          Login throttling
   core/                ── Face recognition core (no web or DB code)
     engine.py          FaceEngine protocol + OpenCV YuNet/SFace engine
     index.py           In-memory cosine-similarity index
@@ -452,6 +543,8 @@ app/
     presence.py        Who is in now and who is not; late nights after 00:00
     ledger.py          Calendar (per-day attendance, team days) and points
     export.py          Everything as CSV files in a ZIP; the daily automatic export
+    accounts.py        Admin-panel accounts and roles, scrypt password hashes, temporary passwords
+    kiosk_devices.py   Paired kiosk screens (FC_KIOSK_ACCESS=paired)
   api/                 ── HTTP routers
     kiosk.py  auth.py  admin.py  deps.py
 web/
@@ -463,11 +556,13 @@ web/
   assets/js/i18n/      en.js, zh-Hant.js — every interface string
   assets/js/lib/       api (timeouts, cancellation), camera, dom, format, i18n, ui, wakelock
   assets/js/kiosk/     main (state machine), scanner, tracker (live face box), overlay, views
-  assets/js/admin/     main (router, session), overview, presence, people, person-editor, calendar,
-                       points, hours, log, system
+  assets/js/admin/     main (router, session), auth (roles, password), overview, presence, people,
+                       person-editor, calendar, points, hours, log, accounts, system
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
+compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Android app (Java, no libraries), build.sh, and dist/8806-workshop.apk
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
+scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
@@ -496,14 +591,17 @@ models are not downloaded.
 
 - Faces are stored as numeric embeddings plus a small face thumbnail. Both are kept only in your database.
   Thumbnails are visible only to logged-in admins.
-- Admin sessions are signed, `SameSite=Strict`, HTTP-only cookies. Failed logins are throttled per client.
+- Every admin-panel user has their own account and role. Passwords are stored as scrypt hashes; sessions
+  are signed, `SameSite=Strict`, HTTP-only cookies, `Secure` over HTTPS, and end when the password, role
+  or account changes. Failed logins are throttled per client.
 - Responses include a strict Content-Security-Policy and other hardening headers.
 - **No liveness detection:** a good printed photo or a phone screen may fool a standard 2D camera. For
   high-security doors, add an anti-spoofing / liveness model or an IR or depth camera. Treat this system as
   a sign-in book and hours counter, not as the lock on the machine room.
-- The kiosk endpoints are public by design (anyone at the kiosk can register). Keep
-  `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted, and keep the server on the school
-  network. `/api/kiosk/status` returns counts only, never names.
+- The kiosk endpoints are open to the screen in the workshop by design (anyone at the kiosk can
+  register). Keep `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted. If the server is
+  reachable from the internet, set `FC_KIOSK_ACCESS=paired` (the installer's `--public-url` does) so
+  that only paired screens can scan faces and see names. `/api/kiosk/status` returns counts only.
 - **Unregistered faces:** the kiosk saves the face of anyone it does not recognise when it asks "guest or
   team member?", shows them the photo, and says it is deleted after `FC_UNKNOWN_RETENTION_DAYS` days unless
   they register. Only admins can see older ones. Shorten the period if your school asks.

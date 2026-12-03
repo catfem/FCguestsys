@@ -76,11 +76,21 @@ class Settings(BaseSettings):
     require_user_approval: bool = False
     registration_samples: int = Field(5, ge=1, le=20)
 
-    # Admin
+    # Admin. FC_ADMIN_USERNAME/FC_ADMIN_PASSWORD only create the first account (an admin) when
+    # there is none; after that, accounts and passwords are managed in the admin panel.
     admin_username: str = "admin"
     admin_password: str = "admin"
     secret_key: str = ""
     session_max_age_seconds: int = 8 * 60 * 60
+
+    # Publishing beyond the workshop network (e.g. through a Cloudflare Tunnel).
+    # public_url: the address people use, e.g. https://workshop.example.org (shown in the admin
+    # panel and the installer summary). Cookies are marked Secure on every HTTPS request anyway.
+    public_url: str = ""
+    # "open": any browser that reaches the server can be a kiosk (fine on the school network).
+    # "paired": only browsers a mentor set up as a kiosk, and the server's own screen. Use this
+    # whenever the server is reachable from the internet: the kiosk shows names to any face.
+    kiosk_access: Literal["open", "paired"] = "open"
 
     @field_validator("season_start", mode="before")
     @classmethod

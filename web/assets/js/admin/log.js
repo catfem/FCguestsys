@@ -133,7 +133,7 @@ export default {
     }, 250));
     setActions(
       h('button', { class: 'btn', type: 'button', onclick: guard(exportCsv) }, t('admin.log.download')),
-      h('button', { class: 'btn btn-danger', type: 'button', onclick: guard(clearLog) }, t('admin.log.deleteLog')),
+      h('button', { class: 'btn btn-danger', dataset: { requires: 'admin' }, type: 'button', onclick: guard(clearLog) }, t('admin.log.deleteLog')),
     );
 
     await reload();

@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core import FaceService
+from app.models import Account, AccountRole
 from app.services.access import AccessService
 from app.services.captures import CaptureService
-from app.services.errors import AuthenticationError, PayloadTooLargeError
+from app.services.errors import AuthenticationError, ForbiddenError, PayloadTooLargeError
+from app.services.kiosk_devices import KioskDevices
 from app.services.people import PeopleService
 
 
@@ -54,11 +56,44 @@ AccessDep = Annotated[AccessService, Depends(get_access_service)]
 CapturesDep = Annotated[CaptureService, Depends(get_capture_service)]
 
 
-def require_admin(request: Request) -> str:
-    username = request.session.get("admin")
-    if not username:
+def current_account(request: Request, db: DbDep) -> Account:
+    """The signed-in account. A changed password, role or status ends older sessions."""
+    account_id = request.session.get("account")
+    account = db.get(Account, account_id) if isinstance(account_id, int) else None
+    if (
+        account is None
+        or not account.is_active
+        or account.session_version != request.session.get("v")
+    ):
+        request.session.clear()
         raise AuthenticationError("Admin login required")
-    return username
+    return account
+
+
+AccountDep = Annotated[Account, Depends(current_account)]
+
+
+def require_account(request: Request, account: AccountDep) -> Account:
+    """Any active account. View-only accounts may only read; a temporary password comes first."""
+    if account.must_change_password:
+        raise ForbiddenError("Change your temporary password first.", "password_change_required")
+    if request.method not in ("GET", "HEAD") and account.role == AccountRole.VIEWER:
+        raise ForbiddenError("This account can only view.", "view_only")
+    return account
+
+
+def require_admin_role(account: AccountDep) -> Account:
+    if account.role != AccountRole.ADMIN:
+        raise ForbiddenError("Only admins can do this.", "admin_only")
+    return account
+
+
+AdminDep = Annotated[Account, Depends(require_admin_role)]
+
+
+def kiosk_guard(request: Request, db: DbDep, settings: SettingsDep) -> None:
+    """With FC_KIOSK_ACCESS=paired, only set-up kiosks (and the server's own screen) pass."""
+    KioskDevices(db, settings).require(request)
 
 
 def read_uploads(files: list[UploadFile], max_bytes: int) -> list[bytes]:

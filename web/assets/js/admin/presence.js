@@ -50,7 +50,7 @@ function insideSection(report, onSignOut) {
             ? t('admin.inout.sinceFor', { time: formatStamp(p.since), duration: formatDuration(secondsSince(p.since, now)) })
             : '—')),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => onSignOut(p, e.currentTarget) }, t('admin.inout.signOut'))))))
+          h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onSignOut(p, e.currentTarget) }, t('admin.inout.signOut'))))))
       : emptyLine(t('admin.inout.nobodyIn')));
 }
 
@@ -76,8 +76,8 @@ function faceCard(face, { onRegister, onDelete }) {
         t('admin.captures.firstSeen', { when: formatDate(face.first_seen_at) }),
       ].join(' · ')),
       h('div', { class: 'face-actions' },
-        h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => onRegister(face) }, t('admin.captures.register')),
-        h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => onDelete(face, e.currentTarget) }, t('admin.captures.delete')))));
+        h('button', { class: 'btn btn-sm btn-primary', dataset: { requires: 'mentor' }, type: 'button', onclick: () => onRegister(face) }, t('admin.captures.register')),
+        h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onDelete(face, e.currentTarget) }, t('admin.captures.delete')))));
 }
 
 function lateNightsSection(report) {

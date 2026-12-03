@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { h } from '../lib/dom.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
-import { formatDate } from '../lib/format.js';
+import { formatDate, formatStamp } from '../lib/format.js';
 import { downloadBlob, emptyLine, sectionHead } from './shared.js';
 
 const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -25,7 +25,7 @@ const facts = (rows) => h('dl', { class: 'facts-list' },
     h('dt', {}, label, env && h('code', {}, env)),
     h('dd', {}, String(value)))));
 
-function action({ title, text, button, run, confirm, danger = false, done }) {
+function action({ title, text, button, run, confirm, danger = false, done, requires = null }) {
   const btn = h('button', { class: `btn btn-sm ${danger ? 'btn-danger' : ''}`, type: 'button' }, button);
   btn.addEventListener('click', async () => {
     if (confirm && !(await confirmDialog({ ...confirm, danger }))) return;
@@ -37,7 +37,76 @@ function action({ title, text, button, run, confirm, danger = false, done }) {
       }
     });
   });
-  return h('li', {}, h('div', {}, h('strong', {}, title), h('span', {}, text)), btn);
+  return h('li', { dataset: requires ? { requires } : {} }, h('div', {}, h('strong', {}, title), h('span', {}, text)), btn);
+}
+
+/**
+ * Kiosk screens. With FC_KIOSK_ACCESS=paired only browsers paired here may use the camera and
+ * see names, which is what keeps a public (Cloudflare Tunnel) address safe.
+ */
+function kioskSection(info, devices, reload) {
+  const paired = info.kiosk_access === 'paired';
+  const here = devices.find((d) => d.this_device);
+  const name = h('input', {
+    class: 'input', name: 'name', maxlength: 80, required: true,
+    placeholder: t('admin.kiosks.namePlaceholder'), 'aria-label': t('admin.kiosks.name'),
+  });
+  const pair = h('button', { class: 'btn btn-sm btn-primary', type: 'submit' }, t('admin.kiosks.pair'));
+
+  const onPair = (event) => {
+    event.preventDefault();
+    if (!name.value.trim()) return;
+    withBusy(pair, async () => {
+      try {
+        await api.post('/api/admin/kiosk-devices', { name: name.value.trim() });
+        toast(t('admin.kiosks.paired'), 'success');
+        await reload();
+      } catch (err) { toast(errorText(err), 'error'); }
+    });
+  };
+
+  const onRemove = async (device, button) => {
+    const ok = await confirmDialog({
+      title: t('admin.kiosks.removeTitle', { name: device.name }),
+      message: t(device.this_device ? 'admin.kiosks.removeThisText' : 'admin.kiosks.removeText'),
+      confirmText: t('admin.kiosks.remove'),
+      danger: true,
+    });
+    if (!ok) return;
+    await withBusy(button, async () => {
+      try {
+        await api.del(`/api/admin/kiosk-devices/${device.id}`);
+        toast(t('admin.kiosks.removed', { name: device.name }), 'success');
+        await reload();
+      } catch (err) { toast(errorText(err), 'error'); }
+    });
+  };
+
+  return h('section', {},
+    sectionHead(t('admin.kiosks.title'), h('span', { class: `tag ${paired ? 'tag-fill' : ''}` },
+      t(paired ? 'admin.kiosks.modePaired' : 'admin.kiosks.modeOpen'))),
+    h('p', { class: 'muted small section-note' },
+      t(paired ? 'admin.kiosks.pairedText' : 'admin.kiosks.openText'), ' ',
+      h('code', {}, 'FC_KIOSK_ACCESS')),
+    info.public_url && h('dl', { class: 'facts-list' }, h('div', {},
+      h('dt', {}, t('admin.kiosks.publicUrl'), h('code', {}, 'FC_PUBLIC_URL')),
+      h('dd', {}, h('a', { class: 'link-action mono', href: info.public_url, target: '_blank', rel: 'noopener' }, info.public_url)))),
+    h('div', { dataset: { requires: 'admin' } },
+      here
+        ? h('p', { class: 'notice notice-info' }, h('span', { class: 'sq' }),
+          h('span', {}, t('admin.kiosks.thisOne', { name: here.name }), ' ', h('a', { class: 'link-action', href: '/' }, t('admin.kiosks.openKiosk'))))
+        : h('form', { class: 'kiosk-pair', onsubmit: onPair },
+          h('span', { class: 'field-label' }, t('admin.kiosks.useThis')), name, pair)),
+    devices.length
+      ? h('ul', { class: 'device-list' }, devices.map((d) => h('li', {},
+        h('div', { class: 'who' },
+          h('strong', {}, d.name, d.this_device && h('span', { class: 'tag tag-quiet' }, t('admin.kiosks.thisBrowser'))),
+          h('span', { class: 'mono small muted' }, [
+            t('admin.kiosks.pairedBy', { name: d.created_by || '—', when: formatDate(d.created_at) }),
+            d.last_seen_at ? t('admin.kiosks.lastSeen', { when: formatStamp(d.last_seen_at) }) : t('admin.kiosks.neverSeen'),
+          ].join(' · '))),
+        h('button', { class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'admin' }, onclick: (e) => onRemove(d, e.currentTarget) }, t('admin.kiosks.remove')))))
+      : emptyLine(t(paired ? 'admin.kiosks.noneLocked' : 'admin.kiosks.none')));
 }
 
 // Language names are written in their own language, whatever the interface language is.
@@ -53,6 +122,11 @@ export default {
       api.get('/api/kiosk/config', null, { signal }),
       api.get('/api/admin/exports', null, { signal }),
     ]);
+    let devices = await api.get('/api/admin/kiosk-devices', null, { signal });
+    const reloadDevices = async () => {
+      devices = await api.get('/api/admin/kiosk-devices', null, { signal });
+      render();
+    };
     const language = config.default_language;
     const languageLabel = language === 'auto' ? t('admin.system.languageAuto') : LANGUAGE_NAMES[language] ?? language;
 
@@ -80,7 +154,7 @@ export default {
             [t('admin.system.passLength'), 'FC_GUEST_PASS_HOURS', t('admin.system.hours', { h: info.guest_pass_hours })],
             [t('admin.system.approval'), 'FC_REQUIRE_USER_APPROVAL', t(info.require_user_approval ? 'common.yes' : 'common.no')],
             [t('admin.system.language'), 'FC_DEFAULT_LANGUAGE', languageLabel],
-            [t('admin.system.password'), 'FC_ADMIN_PASSWORD', t(info.default_admin_password ? 'admin.system.passwordDefault' : 'admin.system.passwordCustom')],
+            [t('admin.system.password'), null, t(info.default_admin_password ? 'admin.system.passwordDefault' : 'admin.system.passwordCustom')],
           ]))),
       h('section', {},
         sectionHead(t('admin.system.workshop'), h('span', { class: 'eyebrow' }, `${config.team_number} · ${config.team_name}`)),
@@ -93,6 +167,7 @@ export default {
           [t('admin.system.seasonStart'), 'FC_SEASON_START', formatDate(info.season_start)],
           [t('admin.system.timezone'), 'FC_TIMEZONE', info.timezone],
         ])),
+      kioskSection(info, devices, reloadDevices),
       h('section', {},
         sectionHead(t('admin.system.export'), h('span', { class: 'eyebrow' }, exports.keep_days
           ? t('admin.system.exportAuto', { days: exports.keep_days })
@@ -123,6 +198,7 @@ export default {
               message: t('admin.overview.signOutText'),
               confirmText: t('admin.overview.signOutAll'),
             },
+            requires: 'mentor',
             run: () => api.post('/api/admin/maintenance/sign-out-everyone'),
             done: async (result) => {
               toast(t('admin.overview.signedOut', { count: result.count ?? 0 }), 'success');
@@ -138,6 +214,7 @@ export default {
               message: t('admin.system.purgeConfirmText'),
               confirmText: t('admin.system.purgeConfirm'),
             },
+            requires: 'admin',
             run: () => api.post('/api/admin/maintenance/purge-expired-guests'),
             done: async (result) => {
               toast(t('admin.system.purged', { count: result.count ?? 0 }), 'success');
@@ -148,6 +225,7 @@ export default {
             title: t('admin.system.reloadTitle'),
             text: t('admin.system.reloadText'),
             button: t('admin.system.reloadButton'),
+            requires: 'admin',
             run: () => api.post('/api/admin/maintenance/reload-index'),
             done: async (result) => {
               toast(t('admin.system.reloaded', { count: result.count ?? 0 }), 'success');

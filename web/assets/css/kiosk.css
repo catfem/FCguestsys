@@ -294,3 +294,4 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
   .saved-face { grid-template-columns: 80px minmax(0, 1fr); }
   .saved-face-photo { width: 80px; }
 }
+.view-locked .view-foot { justify-items: start; }

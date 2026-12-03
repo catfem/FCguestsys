@@ -19,11 +19,15 @@ everything else), the kiosk, and a notification when someone is still signed in 
    allow it once, then **Install**. Play Protect may warn about an app that is not from the Play
    Store; choose **Install anyway**.
 3. Open **8806 工作室 / 8806 Workshop** and enter the server address the installer printed, e.g.
-   `https://192.168.1.20:8000`. The phone has to be on the workshop network.
+   `https://192.168.1.20:8000` on the workshop network, or the public address if the server is
+   published through a Cloudflare Tunnel (e.g. `https://8806.example.org`, which works anywhere).
 4. With HTTPS (`install.sh --https`, `install.ps1 -Https`) the app shows the server's certificate
    fingerprint. Check it matches the one the installer printed, then **Trust**. The app accepts
    only that certificate from then on; if the server is reinstalled, connect again in Settings.
-5. Sign in to the admin panel. Late-night alerts use that sign-in.
+   A public address has a normal certificate, so there is nothing to check.
+5. Sign in with your own account. Late-night alerts use that sign-in.
+6. To use the phone as a kiosk on a server with `FC_KIOSK_ACCESS=paired`, an admin pairs it once:
+   in the app, **System → Kiosk screens → Pair this browser**.
 
 ## What it does
 

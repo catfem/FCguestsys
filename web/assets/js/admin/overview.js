@@ -45,14 +45,14 @@ function pendingSection(pending, onApprove) {
         h('span', {}, [p.job_title, p.department, t('admin.overview.registeredAgo', { ago: timeAgo(p.created_at) })].filter(Boolean).join(' · '))),
       h('div', { class: 'actions' },
         h('a', { class: 'btn btn-sm btn-quiet', href: `#/people?view=pending&q=${encodeURIComponent(p.full_name)}` }, t('admin.overview.review')),
-        h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: (e) => onApprove(p, e.currentTarget) }, t('admin.overview.approve')))))));
+        h('button', { class: 'btn btn-sm btn-primary', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onApprove(p, e.currentTarget) }, t('admin.overview.approve')))))));
 }
 
 function insideSection(inside, onSignOutAll) {
   return h('section', {},
     sectionHead(t('admin.overview.insideNow'),
       inside.length
-        ? h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => onSignOutAll(e.currentTarget) }, t('admin.overview.signOutAll'))
+        ? h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onSignOutAll(e.currentTarget) }, t('admin.overview.signOutAll'))
         : h('span', { class: 'eyebrow' }, t('admin.overview.peopleCount', { count: 0 }))),
     inside.length
       ? h('ul', { class: 'roster' }, inside.map((p) => h('li', {},
@@ -104,7 +104,7 @@ export default {
           } catch (err) { toast(errorText(err), 'error'); }
         }),
       }, t('admin.system.export')),
-      h('a', { class: 'btn btn-primary', href: '#/people?new=1' }, t('admin.overview.addPerson')),
+      h('a', { class: 'btn btn-primary', dataset: { requires: 'mentor' }, href: '#/people?new=1' }, t('admin.overview.addPerson')),
     );
 
     const load = async () => {

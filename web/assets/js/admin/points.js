@@ -58,7 +58,7 @@ function adjustmentsList(report, onRemove) {
           h('strong', {}, a.person_name),
           h('span', {}, a.reason),
           h('span', { class: 'mono small muted' }, [formatStamp(a.created_at), a.awarded_by && t('admin.points.by', { name: a.awarded_by })].filter(Boolean).join(' · '))),
-        h('button', { class: 'btn btn-icon btn-sm', type: 'button', 'aria-label': t('admin.points.removeAdjustment'), onclick: (e) => onRemove(a, e.currentTarget) }, icon('x')))))
+        h('button', { class: 'btn btn-icon btn-sm', dataset: { requires: 'mentor' }, type: 'button', 'aria-label': t('admin.points.removeAdjustment'), onclick: (e) => onRemove(a, e.currentTarget) }, icon('x')))))
       : emptyLine(t('admin.points.noAdjustments')));
 }
 
@@ -160,6 +160,7 @@ export default {
 
     setActions(h('button', {
       class: 'btn btn-primary',
+      dataset: { requires: 'mentor' },
       type: 'button',
       onclick: async () => {
         const members = state.report?.items ?? [];

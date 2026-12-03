@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 
 from app.api.deps import (
     AccessDep,
@@ -13,12 +13,14 @@ from app.api.deps import (
     FacesDep,
     PeopleDep,
     SettingsDep,
+    kiosk_guard,
     read_uploads,
 )
 from app.models import PersonStatus, PersonType
 from app.schemas import (
     FaceDetection,
     FaceSpot,
+    KioskAccess,
     KioskConfig,
     PersonPublic,
     RegistrationForm,
@@ -27,6 +29,7 @@ from app.schemas import (
     SiteStatus,
 )
 from app.services.access import DirectionMode
+from app.services.kiosk_devices import KioskDevices
 from app.services.team import site_status
 
 router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
@@ -51,13 +54,22 @@ def kiosk_config(settings: SettingsDep) -> KioskConfig:
     )
 
 
+@router.get("/access")
+def kiosk_access(request: Request, db: DbDep, settings: SettingsDep) -> KioskAccess:
+    """Whether this browser may be a kiosk (see FC_KIOSK_ACCESS)."""
+    allowed, device = KioskDevices(db, settings).allows(request)
+    return KioskAccess(
+        mode=settings.kiosk_access, allowed=allowed, device=device.name if device else None
+    )
+
+
 @router.get("/status")
 def status(db: DbDep, settings: SettingsDep) -> SiteStatus:
     """Counts of who is in the workshop. No names: the kiosk is public."""
     return site_status(db, settings)
 
 
-@router.post("/detect")
+@router.post("/detect", dependencies=[Depends(kiosk_guard)])
 def detect(
     faces: FacesDep,
     settings: SettingsDep,
@@ -74,7 +86,7 @@ def detect(
     )
 
 
-@router.post("/scan")
+@router.post("/scan", dependencies=[Depends(kiosk_guard)])
 def scan(
     access: AccessDep,
     settings: SettingsDep,
@@ -86,7 +98,7 @@ def scan(
     return access.scan(data, mode, capture=capture)
 
 
-@router.get("/captures/{token}/photo")
+@router.get("/captures/{token}/photo", dependencies=[Depends(kiosk_guard)])
 def capture_photo(token: str, captures: CapturesDep) -> Response:
     """The face the kiosk just saved, so the person can see which photo will be used.
 
@@ -96,7 +108,7 @@ def capture_photo(token: str, captures: CapturesDep) -> Response:
     return Response(photo, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-@router.post("/register", status_code=201)
+@router.post("/register", status_code=201, dependencies=[Depends(kiosk_guard)])
 def register(
     people: PeopleDep,
     captures: CapturesDep,

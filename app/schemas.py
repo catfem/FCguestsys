@@ -14,7 +14,15 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import Clearance, Direction, PersonStatus, PersonType, Role, Subteam
+from app.models import (
+    AccountRole,
+    Clearance,
+    Direction,
+    PersonStatus,
+    PersonType,
+    Role,
+    Subteam,
+)
 
 
 def _to_utc_iso(value: datetime) -> str:
@@ -322,6 +330,67 @@ class LoginRequest(BaseModel):
 class SessionInfo(BaseModel):
     authenticated: bool
     username: str | None = None
+    display_name: str | None = None
+    role: AccountRole | None = None
+    must_change_password: bool = False
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(max_length=200)
+
+
+class AccountOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    display_name: str
+    role: AccountRole
+    is_active: bool
+    must_change_password: bool
+    created_at: UTCDateTime
+    last_login_at: UTCDateTime | None
+
+
+class AccountCreate(BaseModel):
+    username: str = Field(min_length=2, max_length=40)
+    display_name: str = Field(default="", max_length=120)
+    role: AccountRole = AccountRole.MENTOR
+
+
+class AccountUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=120)
+    role: AccountRole | None = None
+    is_active: bool | None = None
+
+
+class AccountWithPassword(BaseModel):
+    """A new or reset account, with the temporary password shown once."""
+
+    account: AccountOut
+    temporary_password: str
+
+
+class KioskDeviceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    created_by: str | None
+    created_at: UTCDateTime
+    last_seen_at: UTCDateTime | None
+    this_device: bool = False
+
+
+class KioskDeviceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class KioskAccess(BaseModel):
+    mode: Literal["open", "paired"]
+    allowed: bool
+    device: str | None = None  # this browser's kiosk name, when it was set up as one
 
 
 class Stats(BaseModel):
@@ -385,6 +454,8 @@ class SystemInfo(BaseModel):
     season_start: str
     require_mentor: bool
     unknown_retention_days: int
+    public_url: str = ""
+    kiosk_access: Literal["open", "paired"] = "open"
 
 
 class Message(BaseModel):
