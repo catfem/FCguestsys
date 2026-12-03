@@ -1,0 +1,295 @@
+package org.frc8806.workshop.screens;
+
+import android.content.Intent;
+import android.widget.GridLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.frc8806.workshop.BaseActivity;
+import org.frc8806.workshop.R;
+import org.frc8806.workshop.Screen;
+import org.frc8806.workshop.ScreenActivity;
+import org.frc8806.workshop.net.Api;
+import org.frc8806.workshop.net.Json;
+import org.frc8806.workshop.ui.Avatar;
+import org.frc8806.workshop.ui.Format;
+import org.frc8806.workshop.ui.Photos;
+import org.frc8806.workshop.ui.Rows;
+import org.frc8806.workshop.ui.TopBar;
+import org.frc8806.workshop.ui.Ui;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.time.Instant;
+import java.util.List;
+
+/** One person: profile, hours, face photos and recent scans; mentors can change it all. */
+public final class PersonScreen extends Screen<PersonScreen.Data> {
+    static final class Data {
+        JSONObject person;
+        JSONObject hours; // a row of the hours report; null for guests
+        List<JSONObject> events;
+    }
+
+    private final int id;
+    private final PhotoPicker picker;
+    private JSONObject person;
+
+    public PersonScreen(BaseActivity activity, int id) {
+        super(activity);
+        this.id = id;
+        picker = new PhotoPicker(activity, this::upload);
+    }
+
+    @Override
+    public CharSequence title() {
+        return str(R.string.person_title);
+    }
+
+    @Override
+    public void addActions(TopBar bar) {
+        if (activity.canEdit()) bar.addAction(R.drawable.ic_edit, str(R.string.edit), v -> edit());
+        super.addActions(bar);
+    }
+
+    @Override
+    protected Data fetch(Api api) throws Exception {
+        Data data = new Data();
+        data.person = api.person(id);
+        if (!"guest".equals(Json.str(data.person, "person_type"))) {
+            for (JSONObject row : Json.objects(api.hours(), "items")) {
+                if (row.optInt("id") == id) data.hours = row;
+            }
+        }
+        data.events = Json.objects(api.events(10, 0, null, null, null, id), "items");
+        return data;
+    }
+
+    @Override
+    protected void render(Data data) {
+        person = data.person;
+        boolean guest = "guest".equals(Json.str(person, "person_type"));
+        String name = Json.str(person, "full_name", "?");
+        String status = Json.str(person, "status", "active");
+
+        // Header: photo, name, role, tags.
+        LinearLayout head = Ui.row(activity);
+        head.setGravity(android.view.Gravity.TOP);
+        Avatar avatar = Rows.avatar(activity, person, 88);
+        head.addView(avatar);
+        LinearLayout names = Ui.column(activity);
+        names.addView(Ui.title(activity, name, 28));
+        String role = Rows.roleLine(activity, person);
+        if (!role.isEmpty()) names.addView(Ui.body(activity, role), Ui.top(activity, 4));
+        String memberId = Json.str(person, "member_id");
+        if (memberId != null) names.addView(Ui.mono(activity, memberId, Ui.MUTED), Ui.top(activity, 4));
+        LinearLayout tags = Ui.row(activity);
+        if (!"active".equals(status)) tags.addView(Ui.badge(activity, Format.status(activity, status),
+                "disabled".equals(status) ? Ui.Tone.DANGER : Ui.Tone.NEUTRAL), rightGap());
+        if (guest && PeopleScreen.expired(person)) tags.addView(Ui.badge(activity, str(R.string.status_expired), Ui.Tone.DANGER), rightGap());
+        tags.addView(Ui.badge(activity, str(person.optBoolean("is_inside") ? R.string.inside : R.string.outside),
+                person.optBoolean("is_inside") ? Ui.Tone.ACCENT : Ui.Tone.NEUTRAL));
+        names.addView(tags, Ui.top(activity, 10));
+        LinearLayout.LayoutParams namesParams = Ui.fill();
+        namesParams.leftMargin = Ui.dp(activity, 16);
+        head.addView(names, namesParams);
+        body.addView(head, Ui.matchWrap());
+
+        if (activity.canEdit()) actions(status);
+
+        if (data.hours != null) hours(data.hours);
+        details(guest);
+        photos(name);
+        recent(data.events);
+
+        if (activity.canEdit()) {
+            TextView delete = Rows.action(activity, str(R.string.delete_person), Ui.Tone.DANGER, v -> delete(name));
+            add(delete, 36);
+        }
+    }
+
+    private LinearLayout.LayoutParams rightGap() {
+        LinearLayout.LayoutParams params = Ui.wrap();
+        params.rightMargin = Ui.dp(activity, 6);
+        return params;
+    }
+
+    private void actions(String status) {
+        LinearLayout row = Ui.row(activity);
+        if ("pending".equals(status)) {
+            row.addView(Rows.action(activity, str(R.string.approve), Ui.Tone.ACCENT, v -> change("status", "active", str(R.string.approved, Json.str(person, "full_name")))), rightGap());
+        }
+        boolean inside = person.optBoolean("is_inside");
+        row.addView(Rows.action(activity, str(inside ? R.string.sign_out_person : R.string.sign_in_person), Ui.Tone.NEUTRAL,
+                v -> change("is_inside", !inside, str(inside ? R.string.signed_out_person : R.string.signed_in_person, Json.str(person, "full_name")))), rightGap());
+        add(row, 20);
+    }
+
+    private void change(String field, Object value, String done) {
+        JSONObject changes = new JSONObject();
+        try {
+            changes.put(field, value);
+        } catch (Exception e) {
+            return;
+        }
+        activity.act(() -> activity.api().updatePerson(id, changes), result -> {
+            activity.toast(done);
+            reload();
+        });
+    }
+
+    private void hours(JSONObject row) {
+        add(Ui.section(activity, str(R.string.hours_title), row.optBoolean("is_inside") ? str(R.string.in_now) : null), 28);
+        LinearLayout tiles = Ui.row(activity);
+        tiles.setGravity(android.view.Gravity.TOP);
+        String[] labels = {str(R.string.hours_today), str(R.string.hours_week), str(R.string.hours_season), str(R.string.hours_days)};
+        String[] values = {Format.duration(activity, row.optLong("today")), Format.duration(activity, row.optLong("week")),
+                Format.hours(row.optLong("season")) + " h", Integer.toString(row.optInt("days"))};
+        // Durations ("2 小時 45 分") need more room than the day count.
+        float[] widths = {1.15f, 1.15f, 1f, 0.7f};
+        for (int i = 0; i < labels.length; i++) {
+            LinearLayout cell = Ui.column(activity);
+            cell.addView(Ui.eyebrow(activity, labels[i]));
+            cell.addView(Ui.text(activity, values[i], 17, Ui.FG, Ui.BOLD), Ui.top(activity, 4));
+            tiles.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, widths[i]));
+        }
+        add(tiles, 12);
+    }
+
+    private void details(boolean guest) {
+        add(Ui.section(activity, str(R.string.profile), null), 28);
+        detail(str(R.string.field_type), Format.type(activity, Json.str(person, "person_type")));
+        detail(str(R.string.field_status), Format.status(activity, Json.str(person, "status")));
+        if (!guest) {
+            detail(str(R.string.field_subteam), Json.str(person, "subteam") == null ? str(R.string.no_subteam)
+                    : Format.subteam(activity, Json.str(person, "subteam")));
+            detail(str(R.string.field_job_title), Json.str(person, "job_title"));
+            detail(str(R.string.field_class), Json.str(person, "department"));
+            JSONArray clearances = person.optJSONArray("clearances");
+            StringBuilder cleared = new StringBuilder();
+            for (String c : Json.strings(clearances)) {
+                if (cleared.length() > 0) cleared.append(str(R.string.list_separator));
+                cleared.append(Format.clearance(activity, c));
+            }
+            TextView value = detail(str(R.string.field_clearances), cleared.length() == 0 ? str(R.string.not_cleared) : cleared.toString());
+            if (cleared.length() == 0 && value != null) value.setTextColor(Ui.DANGER_FG);
+        } else {
+            detail(str(R.string.field_organisation), Json.str(person, "department"));
+            detail(str(R.string.field_visiting), Json.str(person, "host_name"));
+            detail(str(R.string.field_purpose), Json.str(person, "visit_purpose"));
+            Instant until = Json.instant(person, "valid_until");
+            detail(str(R.string.field_valid_until), until == null ? str(R.string.never_expires) : Format.when(activity, until));
+        }
+        detail(str(R.string.field_note), Json.str(person, "description"));
+        detail(str(R.string.field_last_seen), Format.when(activity, Json.instant(person, "last_seen_at")));
+        detail(str(R.string.field_added), Format.when(activity, Json.instant(person, "created_at")));
+    }
+
+    /** A label and a value on one line; nothing when the value is empty. */
+    private TextView detail(String label, String value) {
+        if (value == null || value.isEmpty()) return null;
+        LinearLayout line = Ui.row(activity);
+        line.setGravity(android.view.Gravity.TOP);
+        int pad = Ui.dp(activity, 10);
+        line.setPadding(0, pad, 0, pad);
+        TextView key = Ui.eyebrow(activity, label);
+        line.addView(key, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2));
+        TextView text = Ui.text(activity, value, 15, Ui.FG, Ui.TEXT);
+        line.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3));
+        body.addView(line, Ui.matchWrap());
+        body.addView(Ui.rule(activity));
+        return text;
+    }
+
+    private void photos(String name) {
+        List<JSONObject> samples = Json.objects(person, "samples");
+        add(Ui.section(activity, str(R.string.face_photos), Integer.toString(samples.size())), 28);
+        if (samples.isEmpty()) {
+            TextView empty = Ui.empty(activity, str(R.string.no_photos_text));
+            empty.setTextColor(Ui.DANGER_FG);
+            body.addView(empty);
+        } else {
+            GridLayout grid = new GridLayout(activity);
+            grid.setColumnCount(4);
+            int gap = Ui.dp(activity, 6);
+            int size = (activity.getResources().getDisplayMetrics().widthPixels - Ui.dp(activity, 32) - gap * 3) / 4;
+            size = Math.min(size, Ui.dp(activity, 120));
+            for (int i = 0; i < samples.size(); i++) {
+                JSONObject sample = samples.get(i);
+                Avatar photo = new Avatar(activity, 80);
+                photo.show(activity, name, Photos.sampleKey(sample.optInt("id")));
+                photo.setContentDescription(str(R.string.photo_n, i + 1));
+                if (activity.canEdit()) photo.setOnClickListener(v -> removePhoto(sample, samples.size()));
+                GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+                params.width = size;
+                params.height = size;
+                params.setMargins(0, gap, (i % 4 == 3) ? 0 : gap, 0);
+                grid.addView(photo, params);
+            }
+            add(grid, 6);
+        }
+        body.addView(Ui.small(activity, str(R.string.photos_help)), Ui.top(activity, 10));
+        if (activity.canEdit()) {
+            LinearLayout buttons = Ui.row(activity);
+            buttons.addView(Rows.action(activity, str(R.string.take_photos), Ui.Tone.NEUTRAL, v -> picker.takePhotos()), rightGap());
+            buttons.addView(Rows.action(activity, str(R.string.choose_photos), Ui.Tone.NEUTRAL, v -> picker.choosePhotos()));
+            add(buttons, 12);
+        }
+    }
+
+    private void removePhoto(JSONObject sample, int count) {
+        String name = Json.str(person, "full_name");
+        boolean only = count == 1;
+        activity.confirm(str(only ? R.string.remove_only_photo_title : R.string.remove_photo_title),
+                only ? str(R.string.remove_only_photo_text, name) : str(R.string.remove_photo_text),
+                str(R.string.remove_photo), () -> activity.act(() -> {
+                    activity.api().deleteSample(sample.optInt("id"));
+                    return true;
+                }, done -> {
+                    Photos.forget(Photos.sampleKey(sample.optInt("id")));
+                    reload();
+                }));
+    }
+
+    private void upload(List<byte[]> photos) {
+        if (photos.isEmpty()) return;
+        activity.toast(str(R.string.uploading));
+        activity.act(() -> activity.api().addSamples(id, photos), added -> {
+            int saved = added.length();
+            activity.toast(saved == photos.size() ? plural(R.plurals.photos_added, saved)
+                    : str(R.string.photos_partly, plural(R.plurals.photos_added, saved), photos.size() - saved));
+            reload();
+        });
+    }
+
+    private void recent(List<JSONObject> events) {
+        add(Ui.section(activity, str(R.string.recent_scans), null), 28);
+        if (events.isEmpty()) body.addView(Ui.empty(activity, str(R.string.no_scans_person)));
+        for (JSONObject event : events) body.addView(Rows.event(activity, event, null));
+        if (events.size() >= 10) {
+            add(Rows.action(activity, str(R.string.all_scans), Ui.Tone.QUIET, v -> activity.startActivity(
+                    ScreenActivity.intent(activity, ScreenActivity.LOG).putExtra(ScreenActivity.EXTRA_ID, id))), 8);
+        }
+    }
+
+    private void edit() {
+        activity.startActivity(ScreenActivity.intent(activity, ScreenActivity.PERSON_EDIT).putExtra(ScreenActivity.EXTRA_ID, id));
+    }
+
+    private void delete(String name) {
+        int count = person.optInt("sample_count");
+        activity.confirm(str(R.string.delete_person_title, name), plural(R.plurals.delete_person_text, count), str(R.string.delete), () ->
+                activity.act(() -> {
+                    activity.api().deletePerson(id);
+                    return true;
+                }, done -> {
+                    activity.toast(str(R.string.deleted_person, name));
+                    activity.finish();
+                }));
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        picker.onActivityResult(requestCode, resultCode, data);
+    }
+}

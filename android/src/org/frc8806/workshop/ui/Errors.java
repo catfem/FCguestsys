@@ -1,0 +1,60 @@
+package org.frc8806.workshop.ui;
+
+import android.content.Context;
+
+import org.frc8806.workshop.R;
+import org.frc8806.workshop.net.ApiException;
+import org.frc8806.workshop.net.Http;
+
+import java.net.SocketTimeoutException;
+
+/** What went wrong, in the phone's language. */
+public final class Errors {
+    private Errors() {}
+
+    public static String message(Context context, Throwable error) {
+        if (error instanceof ApiException) return server(context, (ApiException) error);
+        if (error instanceof Http.UntrustedServer) return context.getString(R.string.cert_changed);
+        if (error instanceof SocketTimeoutException) return context.getString(R.string.error_timeout);
+        if (error instanceof java.io.IOException) return context.getString(R.string.error_offline);
+        return context.getString(R.string.error_unexpected);
+    }
+
+    private static String server(Context context, ApiException e) {
+        switch (e.code) {
+            case "forbidden": return context.getString(R.string.error_forbidden);
+            case "view_only": return context.getString(R.string.error_view_only);
+            case "admin_only": return context.getString(R.string.error_admin_only);
+            case "password_change_required": return context.getString(R.string.error_password_change_required);
+            case "kiosk_not_paired": return context.getString(R.string.error_kiosk_not_paired);
+            case "username_taken": return context.getString(R.string.error_username_taken, e.params.optString("username"));
+            case "invalid_username": return context.getString(R.string.error_invalid_username);
+            case "last_admin": return context.getString(R.string.error_last_admin);
+            case "own_account": return context.getString(R.string.error_own_account);
+            case "wrong_password": return context.getString(R.string.error_wrong_password);
+            case "same_password": return context.getString(R.string.error_same_password);
+            case "weak_password": return context.getString(R.string.error_weak_password, e.params.optInt("min", 10));
+            case "account_not_found": return context.getString(R.string.error_account_not_found);
+            case "device_not_found": return context.getString(R.string.error_device_not_found);
+            case "export_not_found": return context.getString(R.string.error_export_not_found);
+            case "capture_not_found": return context.getString(R.string.error_capture_not_found);
+            case "adjustment_not_found": return context.getString(R.string.error_adjustment_not_found);
+            case "face_registered": return context.getString(R.string.error_face_registered, e.params.optString("name"));
+            case "member_id_taken": return context.getString(R.string.error_member_id_taken, e.params.optString("member_id"));
+            case "no_face": return context.getString(R.string.error_no_face);
+            case "images_required": return context.getString(R.string.error_images_required);
+            case "too_many_images": return context.getString(R.string.error_too_many_images, e.params.optInt("max", 10));
+            case "invalid_image": return context.getString(R.string.error_invalid_image);
+            case "image_too_large":
+                return context.getString(R.string.error_image_too_large, e.params.optString("filename"), e.params.optInt("limit_mb", 8));
+            case "person_not_found": return context.getString(R.string.error_person_not_found);
+            case "sample_not_found": return context.getString(R.string.error_sample_not_found);
+            case "invalid_credentials": return context.getString(R.string.error_invalid_credentials);
+            case "too_many_attempts": return context.getString(R.string.error_too_many_attempts);
+            case "login_required": return context.getString(R.string.error_login_required);
+            case "role_mismatch": return context.getString(R.string.error_role_mismatch);
+            default:
+                return e.status >= 500 ? context.getString(R.string.error_server, e.status) : e.detail;
+        }
+    }
+}

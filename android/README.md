@@ -1,15 +1,17 @@
 # 8806 Workshop — Android app
 
-A phone app for the FCguestsys server in the workshop: the admin panel (Overview, In & out, and
-everything else), the kiosk, and a notification when someone is still signed in after midnight.
+A phone app for mentors and admins: it runs the workshop from a phone, talking to the FCguestsys
+server's API, and sends a notification when someone is still signed in after midnight. Every screen
+is native Android (no web view). The kiosk is not in the app: it runs in a browser on the workshop's
+tablet or computer.
 
 | | |
 | --- | --- |
-| File | [`dist/8806-workshop.apk`](dist/8806-workshop.apk) (240 KB) |
-| Package | `org.frc8806.workshop`, version 1.0.0 |
+| File | [`dist/8806-workshop.apk`](dist/8806-workshop.apk) (380 KB) |
+| Package | `org.frc8806.workshop`, version 2.0.0 |
 | Android | 8.0 or newer (API 26+), built for Android 15 (API 35) |
 | Languages | 繁體中文 (Taiwan, Hong Kong) and English, following the phone |
-| Permissions | Internet; camera (only when the kiosk tab asks); notifications (Android 13+ asks once) |
+| Permissions | Internet; notifications (Android 13+ asks once). Photos are taken with the phone's camera app, so the app needs no camera permission |
 
 ## Install on a phone
 
@@ -17,7 +19,7 @@ everything else), the kiosk, and a notification when someone is still signed in 
    yourself).
 2. Open it. Android asks to allow installing apps from that source (Files, Chrome, LINE…):
    allow it once, then **Install**. Play Protect may warn about an app that is not from the Play
-   Store; choose **Install anyway**.
+   Store; choose **Install anyway**. Version 2 installs over version 1 of `dist/8806-workshop.apk`.
 3. Open **8806 工作室 / 8806 Workshop** and enter the server address the installer printed, e.g.
    `https://192.168.1.20:8000` on the workshop network, or the public address if the server is
    published through a Cloudflare Tunnel (e.g. `https://8806.example.org`, which works anywhere).
@@ -25,24 +27,36 @@ everything else), the kiosk, and a notification when someone is still signed in 
    fingerprint. Check it matches the one the installer printed, then **Trust**. The app accepts
    only that certificate from then on; if the server is reinstalled, connect again in Settings.
    A public address has a normal certificate, so there is nothing to check.
-5. Sign in with your own account. Late-night alerts use that sign-in.
-6. To use the phone as a kiosk on a server with `FC_KIOSK_ACCESS=paired`, an admin pairs it once:
-   in the app, **System → Kiosk screens → Pair this browser**.
+5. Sign in with your own account (the same one as the admin panel). A temporary password has to be
+   changed first, in the app.
 
 ## What it does
 
-- **Overview / In & out / Kiosk** tabs: the server's own pages, so the app always matches the
-  server's version. Settings changes the server or turns alerts off.
-- **Kiosk on a phone or tablet**: the camera works when the server uses HTTPS (browsers and
-  Android only allow cameras on secure pages). The screen stays on while the Kiosk tab is open.
-- **Photos**: the admin panel's "upload photos" opens the phone's photo picker.
-- **Downloads**: CSV exports and the data export (System → Export data) are saved to the phone's
-  Downloads folder.
+The app shows what the account's role allows, like the admin panel: viewers see everything but
+change nothing, mentors run the workshop, admins also get accounts, kiosk screens and maintenance.
+The server checks every request, so the app cannot do more than the account may.
+
+- **Overview**: how many are in, team hours this week, members and guests, the latest scans, and
+  the admin panel's notices (late night, no mentor in, unregistered faces today, the default admin
+  password). New members waiting for approval can be approved from here; **Sign out everyone**.
+- **In & out**: who is in now and since when, with **Sign out** for each; members who are not in;
+  today's unregistered faces; late nights. Refreshes every 15 seconds while open.
+- **People**: search and filter; a person's page with hours, details, machine clearances, face
+  photos and recent scans; approve, sign in or out, edit, delete. **Add** a member or guest, with
+  face photos from the camera or the gallery.
+- **More**: hours, the attendance calendar (mark team days), points (give or take points, the
+  leaderboard), the scan log, unregistered faces (register one from its saved photo), accounts
+  (add, role, reset password, turn off), paired kiosk screens, and System (workshop rules, the
+  data export ZIP and the daily copies, maintenance).
+- **Downloads**: the data export ZIP and the daily copies are saved to the phone's Downloads folder.
 - **Late-night alerts**: every 15 minutes (the shortest Android allows) the app asks the server
   who is in. Between 00:00 and 06:00 workshop time, if anyone is still signed in, it notifies
   *"After midnight: 2 people still signed in"* with their names; tapping opens In & out. It uses
-  the admin sign-in in the app, which lasts `FC_SESSION_MAX_AGE_SECONDS` (8 hours by default):
-  set it to e.g. `86400` in the server's `.env` for alerts through the night.
+  the sign-in in the app, which lasts `FC_SESSION_MAX_AGE_SECONDS` (8 hours by default): set it to
+  e.g. `86400` in the server's `.env` for alerts through the night. Settings turns them off.
+
+A kiosk screen is paired from its own browser (admin panel → System → Kiosk screens → **Pair this
+browser**); the app lists paired screens and removes them.
 
 ## Build it yourself
 
@@ -54,7 +68,7 @@ ANDROID_HOME=~/Android/Sdk ./android/build.sh
 
 It needs JDK 17+ and two SDK packages, `platforms;android-35` and `build-tools;35.0.0` (Android
 Studio's SDK Manager, or `sdkmanager "platforms;android-35" "build-tools;35.0.0"`). The APK is
-written to `android/build/8806-workshop.apk`.
+written to `android/build/8806-workshop.apk`. Java warnings fail the build.
 
 The first build makes a signing key, `android/keystore.jks` (password in `keystore.jks.pass`);
 both are kept out of git. Keep them safe: Android installs an update over the app only when it is
@@ -101,8 +115,11 @@ The launcher icons come from the team crest: `.venv/bin/python android/make_icon
 
 | File | |
 | --- | --- |
-| `src/.../MainActivity.java` | Web view with tabs, camera and photo picker, certificate check, downloads |
-| `src/.../SetupActivity.java` | Server address, connection check, certificate trust, alert switch |
+| `src/.../MainActivity.java` | The four tabs; `ScreenActivity` opens every other page |
+| `src/.../Screen.java`, `BaseActivity.java`, `Async.java` | Loading, refresh, errors and background work shared by every page |
+| `src/.../screens/` | One class per page: Overview, Presence, People, Person, PersonEdit, Hours, Calendar, Day, Points, Log, Captures, Accounts, KioskScreens, System, More |
+| `src/.../net/` | `Api` (every server call), `Http` (certificate pinning), `Cookies`, `Multipart`, `Json`, `Server` (saved settings) |
+| `src/.../ui/` | Views built in code (`Ui`, `Rows`, `TopBar`), dates and durations (`Format`), API errors in the phone's language (`Errors`), photos |
+| `src/.../SetupActivity.java`, `LoginActivity.java`, `PasswordForm.java` | Server address and certificate trust, sign-in, changing a temporary password |
 | `src/.../LateNightJob.java` | The 15-minute check and the notification |
-| `src/.../Http.java`, `Server.java`, `Ui.java` | HTTP with certificate pinning, saved settings, styling |
-| `res/` | Strings (English, 繁體中文), colours, icons |
+| `res/` | Strings (`values/` English, `values-b+zh+Hant/` 繁體中文), colours, icons |

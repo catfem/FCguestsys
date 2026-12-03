@@ -11,8 +11,11 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.webkit.CookieManager;
 
+import org.frc8806.workshop.net.Api;
+import org.frc8806.workshop.net.Cookies;
+import org.frc8806.workshop.net.Server;
+import org.frc8806.workshop.ui.Ui;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -21,15 +24,15 @@ import java.util.List;
 
 /**
  * Every 15 minutes (the shortest Android allows), asks the server who is in the workshop and
- * notifies when someone is still signed in after midnight. Uses the admin session from the
- * app's web view, so it works while that sign-in is valid.
+ * notifies when someone is still signed in after midnight. Uses the app's sign-in, so it works
+ * while that is valid.
  */
 public class LateNightJob extends JobService {
     private static final int JOB_ID = 8806;
     private static final String CHANNEL = "late_night";
     private static final int NOTIFICATION_ID = 1;
 
-    static void schedule(Context context) {
+    public static void schedule(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler == null) return;
         if (!Server.alerts(context) || Server.url(context) == null) {
@@ -63,15 +66,11 @@ public class LateNightJob extends JobService {
     }
 
     static void check(Context context) throws Exception {
-        String base = Server.url(context);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
-        if (base == null || notifications == null || !notifications.areNotificationsEnabled()) return;
-        String cookie = CookieManager.getInstance().getCookie(base + "/admin");
-        if (cookie == null || cookie.isEmpty()) return;
+        if (Server.url(context) == null || notifications == null || !notifications.areNotificationsEnabled()) return;
+        if (!Cookies.get(context).has(Cookies.SESSION)) return;
 
-        Http.Response response = Http.get(base + "/api/admin/presence", cookie, Server.pin(context));
-        if (response.code != 200) return;
-        JSONObject report = new JSONObject(response.body);
+        JSONObject report = Api.get(context).presence();
         JSONArray inside = report.optJSONArray("inside");
         if (!report.optBoolean("is_night") || inside == null || inside.length() == 0) {
             Server.setLastAlert(context, "");

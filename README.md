@@ -98,10 +98,11 @@ Times are local, and the CSV files open in Excel with Chinese names intact. A co
 morning, after the night's sign-outs, in `data/exports/`; the last 14 are kept and listed on the
 System page.
 
-**Android app.** [`android/`](android/README.md) has an app for mentors' phones: the admin panel and
-kiosk with the phone's camera, photo picker and Downloads folder, plus a notification when someone is
-still signed in after midnight. Install [`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk)
-and enter the server address.
+**Android app.** [`android/`](android/README.md) has a native app for mentors' and admins' phones to
+run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
+calendar, points, the scan log, accounts and the data export, plus a notification when someone is
+still signed in after midnight. The kiosk stays in a browser. Install
+[`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk) and enter the server address.
 
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
@@ -625,7 +626,7 @@ install.sh, install.ps1      One-file installers for Linux and macOS, and for Wi
 install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
 install-signing.cer          The certificate install.ps1 is signed with (public half only)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
-android/                     Android app (Java, no libraries), build.sh, and dist/8806-workshop.apk
+android/                     Native Android admin app (Java, no libraries), build.sh, dist/8806-workshop.apk
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
