@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">8806 Workshop</string>
+
+    <!-- Setup -->
+    <string name="setup_kicker">FCguestsys · Team 8806</string>
+    <string name="setup_title">Connect to the workshop server</string>
+    <string name="setup_lede">Enter the address the installer showed at the end, for example https://192.168.1.20:8000. This phone must be on the workshop network.</string>
+    <string name="setup_label">Server address</string>
+    <string name="setup_hint">https://192.168.1.20:8000</string>
+    <string name="setup_connect">Connect</string>
+    <string name="setup_checking">Checking %1$s…</string>
+    <string name="setup_connected">Connected: team %1$s · version %2$s</string>
+    <string name="setup_empty">Enter the server address.</string>
+    <string name="setup_unreachable">Can\'t reach %1$s. Check the address, and that this phone is on the workshop network.</string>
+    <string name="setup_not_server">%1$s answered, but it is not an FCguestsys server.</string>
+    <string name="setup_alerts">Late-night alerts</string>
+    <string name="setup_alerts_text">Notify this phone when someone is still signed in after 00:00. Checks every 15 minutes while you are signed in to the admin panel in this app.</string>
+    <string name="setup_version">App version %1$s</string>
+    <string name="setup_current">Now connected to %1$s</string>
+
+    <!-- Self-signed certificate -->
+    <string name="cert_title">Trust this server\'s certificate?</string>
+    <string name="cert_message">%1$s uses its own HTTPS certificate, made by the installer. Check that this fingerprint matches the one the installer printed, then trust it on this phone.</string>
+    <string name="cert_trust">Trust</string>
+    <string name="cert_changed">The server\'s certificate is not the one this phone trusts. If the server was reinstalled, open Settings and connect again.</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Main screen -->
+    <string name="tab_overview">Overview</string>
+    <string name="tab_presence">In &amp; out</string>
+    <string name="tab_kiosk">Kiosk</string>
+    <string name="tab_settings">Settings</string>
+    <string name="offline_title">Can\'t reach the server</string>
+    <string name="offline_text">%1$s is not answering. Check that this phone is on the workshop network and the server is running.</string>
+    <string name="retry">Try again</string>
+    <string name="camera_denied">Without the camera, the kiosk cannot see faces. Allow it in the phone\'s settings for this app.</string>
+    <string name="saved_file">Saved %1$s to Downloads</string>
+    <string name="save_failed">Could not save the file.</string>
+
+    <!-- Notifications -->
+    <string name="channel_name">Late nights</string>
+    <string name="channel_text">Someone is still signed in to the workshop after midnight</string>
+    <plurals name="late_title">
+        <item quantity="one">After midnight: %d person still signed in</item>
+        <item quantity="other">After midnight: %d people still signed in</item>
+    </plurals>
+    <string name="late_text">%1$s. Check they are really still there.</string>
+    <string name="name_separator">, </string>
+</resources>
