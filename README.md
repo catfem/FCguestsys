@@ -1,5 +1,7 @@
 # FCguestsys · Team 8806 workshop sign-in
 
+[![CI](https://github.com/catfem/FCguestsys/actions/workflows/ci.yml/badge.svg)](https://github.com/catfem/FCguestsys/actions/workflows/ci.yml)
+
 The sign-in kiosk for the workshop of [FRC Team 8806](https://8806web.ctze.workers.dev/) (OLPDL, Our Lady of
 Providence High School, Taipei). Students, mentors and visitors sign **in** and **out** by looking at a
 webcam by the door. The kiosk greets them by name, shows which machine tools they are cleared for and
@@ -566,6 +568,7 @@ scripts/accounts.py          List accounts, or reset a password, from the server
 scripts/download_models.py   Fetch the ONNX models
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
+.github/workflows/           CI (lint, tests, translations, installers) and the Android APK build
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
 
@@ -609,6 +612,14 @@ models are not downloaded.
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.
 - *Purge expired guests* removes visitors whose pass has ended.
+
+## Contributing and security
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). CI runs the linters, the tests with the
+real face models, the translation check and the installer checks on every pull request. Each published
+GitHub release also gets the Android APK attached ([`.github/workflows/android.yml`](.github/workflows/android.yml)).
+
+Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
