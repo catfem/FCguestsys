@@ -243,7 +243,7 @@ certificate and database. The settings, self-check, certificate and summary step
 
 | | Windows 10/11 | Linux, macOS |
 | --- | --- | --- |
-| Installer | `install.ps1` (Windows PowerShell 5.1 or PowerShell 7) | `install.sh` (bash) |
+| Installer | `install.cmd`, which runs `install.ps1` (Windows PowerShell 5.1 or PowerShell 7) | `install.sh` (bash) |
 | Python | Uses the `py` launcher; offers to install Python 3.13 with `winget` if none is found | `python3.12` or newer from your package manager |
 | Download | `git clone` if git is installed, otherwise the GitHub zip | `git clone` |
 | Start at boot | `-Service`: a scheduled task that runs at start-up without anyone signed in, plus a firewall rule for private networks | `--service`: a systemd unit |
@@ -251,25 +251,59 @@ certificate and database. The settings, self-check, certificate and summary step
 
 #### Windows
 
-Open PowerShell in the project folder and run:
+Double-click `install.cmd` in the project folder, or run it from a command prompt with options:
+
+```bat
+install.cmd -Https
+```
+
+The window stays open at the end so you can copy the admin password. `install.cmd` starts
+`install.ps1` with `-ExecutionPolicy Bypass`, because by default Windows runs no `.ps1` files at all,
+not even signed ones. The same from PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-You can also right-click `install.ps1` and choose **Run with PowerShell**; the window stays open at the
-end so you can copy the admin password. On a PC without the code, this downloads it into
-`C:\fcguestsys` first:
+On a PC without the code, this downloads it into `C:\fcguestsys` first:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/catfem/FCguestsys/main/install.ps1))) -Dir C:\fcguestsys -Https
 ```
 
-For `-Service`, open PowerShell with **Run as administrator**: Windows only lets administrators
+For `-Service`, right-click `install.cmd` and choose **Run as administrator** (or run the command
+above in PowerShell opened as administrator): Windows only lets administrators
 register a task that runs before anyone signs in. The task runs as your account, logs to
 `data\server.log`, and is removed with `Unregister-ScheduledTask -TaskName FCguestsys`. Running the
 installer again stops the server while it updates the packages (Windows will not replace files that
 are in use) and starts it again afterwards.
+
+**If Windows still refuses** ("cannot be loaded… not digitally signed", or the `install.cmd` window
+shows that error): a school or company computer can require signed scripts through Group Policy,
+which `-ExecutionPolicy Bypass` cannot override. `install.ps1` is signed with the team's own
+certificate, `install-signing.cer`. It is self-signed, so Windows accepts the signature only after you
+trust the certificate on that computer, once. First check it is the team's:
+
+```bat
+certutil -dump install-signing.cer
+```
+
+The line `Cert Hash(sha1)` must read `e13fdd8e97bf59d663ef16d6e2b48fd9cbae7c66` (older Windows prints
+it with spaces). Then trust it for your Windows account (Windows asks you to confirm the first):
+
+```bat
+certutil -user -addstore Root install-signing.cer
+```
+
+```bat
+certutil -user -addstore TrustedPublisher install-signing.cer
+```
+
+After that `install.ps1` runs under the `AllSigned` and `RemoteSigned` policies, also from the GitHub
+zip. The certificate can only sign code: it cannot vouch for a website or issue other certificates.
+Remove it with `certutil -user -delstore Root e13fdd8e97bf59d663ef16d6e2b48fd9cbae7c66` and the same
+for `TrustedPublisher`. If the policy allows no scripts at all, or ignores certificates you add
+yourself, ask whoever manages the computer.
 
 #### Linux and macOS
 
@@ -561,6 +595,8 @@ web/
   assets/js/admin/     main (router, session), auth (roles, password), overview, presence, people,
                        person-editor, calendar, points, hours, log, accounts, system
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
+install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
+install-signing.cer          The certificate install.ps1 is signed with (public half only)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Android app (Java, no libraries), build.sh, and dist/8806-workshop.apk
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)

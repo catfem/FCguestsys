@@ -56,6 +56,31 @@ the real models when they are downloaded.
 If you changed the pages, check them in a browser in both languages, and at phone width (about 390 px)
 as well as desktop. Nothing should scroll sideways.
 
+### If you changed install.ps1: sign it again
+
+`install.ps1` is signed with the team's self-signed certificate (`install-signing.cer`), so it runs on
+computers that only allow signed scripts. The signature covers every byte of the file, so any change
+breaks it, and the *Windows installer* CI job fails until the file is signed again. Keep the file
+ASCII with CRLF line endings (`.gitattributes` stores it exactly as it is).
+
+Signing needs the team's key, `install-signing.pfx`, and its password. Maintainers keep them; they
+are never committed (`.gitignore` covers `*.pfx`). Without the key, say so in your pull request and a
+maintainer signs it. With the key in the project folder, on Windows (it asks for the password):
+
+```powershell
+Set-AuthenticodeSignature -FilePath install.ps1 -Certificate (Get-PfxCertificate install-signing.pfx) -HashAlgorithm SHA256
+```
+
+On Linux or macOS, with [osslsigncode](https://github.com/mtrojnar/osslsigncode) 2.8 or newer and the
+password in `install-signing.pfx.pass`:
+
+```bash
+osslsigncode sign -pkcs12 install-signing.pfx -readpass install-signing.pfx.pass -h sha256 -in install.ps1 -out install.ps1.signed && mv install.ps1.signed install.ps1
+```
+
+Both replace the old signature. The certificate is valid until December 2036; before then, make a
+new one, replace `install-signing.cer` and update its thumbprint in the README.
+
 ## How the code is laid out
 
 - **Backend** (`app/`): FastAPI routers in `app/api` stay thin. The rules live in `app/services`, and

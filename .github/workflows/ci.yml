@@ -60,3 +60,80 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors | Format-List; exit 1 }
+
+  windows-installer:
+    name: Windows installer (signature, execution policies)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 is signed with install-signing.cer
+        shell: powershell
+        run: |
+          # The thumbprint the README tells people to check must be the certificate's.
+          $readme = [IO.File]::ReadAllText("$PWD\README.md")
+          if ($readme -notmatch '`Cert Hash\(sha1\)` must read `([0-9a-f]{40})`') { '::error file=README.md::No thumbprint to check'; exit 1 }
+          $thumbprint = $Matches[1]
+          $dump = (certutil -dump install-signing.cer | Out-String) -replace ' ', ''
+          if ($dump -notmatch "CertHash\(sha1\):$thumbprint") {
+            "::error file=README.md,title=Wrong thumbprint::install-signing.cer is not $thumbprint"
+            $dump
+            exit 1
+          }
+          # Trust it with the README's commands. On the runner it goes into the computer's Root
+          # store, because adding to the user's one asks for a click.
+          certutil -addstore Root install-signing.cer
+          if ($LASTEXITCODE) { exit 1 }
+          certutil -user -addstore TrustedPublisher install-signing.cer
+          if ($LASTEXITCODE) { exit 1 }
+          $sig = Get-AuthenticodeSignature -FilePath install.ps1
+          "Signature: $($sig.Status). $($sig.StatusMessage)"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $thumbprint) {
+            "::error file=install.ps1,title=install.ps1 is not signed with install-signing.cer::Status $($sig.Status). A change after signing breaks the signature: sign it again, see CONTRIBUTING.md."
+            exit 1
+          }
+      - name: Windows runs it under the strict policies, and refuses unsigned or changed copies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $work = Join-Path $env:RUNNER_TEMP 'policy'
+          $signed = [IO.File]::ReadAllText("$PWD\install.ps1")
+          $unsigned = $signed.Substring(0, $signed.IndexOf("`r`n# SIG # Begin signature block"))
+          $changed = $signed.Replace('Safe to run again.', 'Safe to run again!')
+          function New-Copy([string]$Name, [string]$Text, [switch]$Downloaded) {
+            $dir = New-Item -ItemType Directory -Force -Path (Join-Path $work $Name)
+            $file = Join-Path $dir.FullName 'install.ps1'
+            [IO.File]::WriteAllText($file, $Text, (New-Object Text.UTF8Encoding $false))
+            # The mark Windows puts on files from the internet (and on files unzipped from them)
+            if ($Downloaded) { Set-Content -LiteralPath $file -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+            $file
+          }
+          $cases = @(
+            @('powershell', 'AllSigned', "$PWD\install.ps1", $true, 'signed'),
+            @('pwsh', 'AllSigned', "$PWD\install.ps1", $true, 'signed'),
+            @('powershell', 'RemoteSigned', (New-Copy 'downloaded' $signed -Downloaded), $true, 'signed, downloaded'),
+            @('powershell', 'RemoteSigned', (New-Copy 'unsigned-downloaded' $unsigned -Downloaded), $false, 'unsigned, downloaded'),
+            @('powershell', 'AllSigned', (New-Copy 'unsigned' $unsigned), $false, 'unsigned'),
+            @('powershell', 'AllSigned', (New-Copy 'changed' $changed), $false, 'changed after signing')
+          )
+          $failures = 0
+          foreach ($case in $cases) {
+            $exe, $policy, $file, $expected, $what = $case
+            $out = & $exe -NoProfile -NonInteractive -ExecutionPolicy $policy -File $file -Help 2>&1 | Out-String
+            $ran = ($LASTEXITCODE -eq 0) -and $out.Contains('Usage: install.cmd')
+            $verdict = if ($ran) { 'runs' } else { 'refused' }
+            if ($ran -eq $expected) {
+              "ok    $exe -ExecutionPolicy $policy, ${what}: $verdict"
+            } else {
+              "FAIL  $exe -ExecutionPolicy $policy, ${what}: $verdict, expected the opposite"
+              $out
+              $failures++
+            }
+          }
+          if ($failures) { exit 1 }
+      - name: install.cmd runs where scripts are disabled (Windows' default policy)
+        shell: cmd
+        run: |
+          powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser Restricted -Force"
+          powershell -NoProfile -NonInteractive -File install.ps1 -Help >nul 2>&1 && (echo Restricted did not stop install.ps1, so this test proves nothing & exit /b 1)
+          call install.cmd -Help <nul | findstr /c:"Usage: install.cmd" || exit /b 1
+          powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser Undefined -Force"
