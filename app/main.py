@@ -17,7 +17,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import __version__
-from app.api import admin, auth, kiosk
+from app.api import admin, auth, kiosk, phones
 from app.config import PROJECT_ROOT, Settings, get_settings
 from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
@@ -142,6 +142,8 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
     app.include_router(kiosk.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(phones.router)
+    app.include_router(phones.admin_router)
 
     @app.get("/api/health", tags=["system"])
     def health() -> dict[str, str]:

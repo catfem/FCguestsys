@@ -350,6 +350,55 @@ class SessionInfo(BaseModel):
     must_change_password: bool = False
 
 
+class LinkCodeOut(BaseModel):
+    """A QR code that links a phone: show `payload` as the QR code."""
+
+    id: int
+    payload: str  # fcguestsys://link?s=<server>&p=<certificate pin>&t=<one-time code>
+    server: str
+    expires_at: UTCDateTime
+    student: str | None = None  # whose phone, for a student's code
+
+
+class LinkCodeStatus(BaseModel):
+    used: bool
+    expired: bool
+    device_name: str | None
+
+
+class LinkRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=100)
+    device_name: str = Field(default="", max_length=80)
+
+
+class StudentMe(BaseModel):
+    """What a linked student's phone may know: who it belongs to."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    member_id: str | None
+    subteam: Subteam | None
+    is_inside: bool
+
+
+class LinkResult(BaseModel):
+    mode: Literal["account", "student"]
+    session: SessionInfo | None = None
+    student: StudentMe | None = None
+
+
+class PhoneLinkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    created_by: str | None
+    created_at: UTCDateTime
+    last_seen_at: UTCDateTime | None
+
+
 class PasswordChange(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: str = Field(max_length=200)

@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     # "https://8806web.example.org", or "*" for any. Only what needs no sign-in (head counts,
     # kiosk settings) works from there: the admin cookie is never sent to another site.
     cors_origins: str = ""
+    # The HTTPS certificate the installer made (--https). Phone-link QR codes carry its SHA-256,
+    # so the app trusts this server without asking.
+    tls_cert: Path = PROJECT_ROOT / "data" / "tls" / "cert.pem"
 
     @field_validator("cors_origins")
     @classmethod

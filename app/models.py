@@ -256,6 +256,46 @@ class Account(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class LinkCode(Base):
+    """A one-time code, shown as a QR code, that links a phone (see services.phone_links).
+
+    Exactly one of account_id (sign the app in as that account) and person_id (link a student's
+    phone) is set. Only the code's SHA-256 is stored.
+    """
+
+    __tablename__ = "link_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="CASCADE"), index=True
+    )
+    # The account that showed the code: only it may ask whether the code was used.
+    shown_by: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    device_name: Mapped[str | None] = mapped_column(String(80))
+
+
+class PhoneLink(Base):
+    """A student's phone, linked with a QR code. It holds a random token in an HTTP-only cookie;
+    only the token's SHA-256 is stored, and deleting the row unlinks the phone."""
+
+    __tablename__ = "phone_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class KioskDevice(Base):
     """A browser a mentor set up as a kiosk (needed when FC_KIOSK_ACCESS=paired)."""
 
