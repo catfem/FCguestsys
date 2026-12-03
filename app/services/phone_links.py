@@ -2,7 +2,7 @@
 
 - Your own phone: a signed-in account shows a QR code (admin panel, "Link my phone"). The app
   scans it and is signed in as that account, without typing the server address or a password.
-- A student's phone: a mentor shows the student's QR code (the student's page, "Link phone").
+- A student's phone: a mentor shows the student's QR code (the student's page, "Link a phone").
   The app scans it and opens in student mode, linked to that student, with no account at all.
 
 The QR code holds the server's address, the SHA-256 of its own HTTPS certificate when it has one

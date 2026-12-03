@@ -102,7 +102,19 @@ System page.
 run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
 calendar, points, the scan log, accounts and the data export, plus a notification when someone is
 still signed in after midnight. The kiosk stays in a browser. Install
-[`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release and enter the server address.
+[`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release, tap **Scan QR code** and scan the code
+from **Link my phone** in the admin panel (or type the server address and sign in).
+
+**Phones by QR code.** No addresses or passwords to type on a phone:
+
+- *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
+  the server's address and certificate in it.
+- On a student's page, *Phones → Link a phone* shows a QR code for the student's own phone. The app
+  then opens in **student mode**: who they are and whether they are in. Student features are a
+  placeholder for now. The page lists the student's phones, and a mentor can unlink any of them.
+
+Each code works once, for 10 minutes; the panel shows when it was used, and on which phone. See the
+[Android README](android/README.md#linking-with-a-qr-code).
 
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
@@ -565,7 +577,8 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | --- | --- | --- |
 | `FC_ADMIN_USERNAME` | `admin` | Username of the first admin account, created when there are no accounts yet |
 | `FC_ADMIN_PASSWORD` | `admin` | Its password. A placeholder or anything under 10 characters must be changed at first sign-in. Ignored once accounts exist |
-| `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer |
+| `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer, and put in the phones' QR codes |
+| `FC_TLS_CERT` | `./data/tls/cert.pem` | The HTTPS certificate the installer made (`--https`). Phone QR codes carry its SHA-256 so the app trusts the server without asking |
 | `FC_KIOSK_ACCESS` | `open` | `paired`: only screens an admin paired (System → Kiosk screens) and the server's own screen can run the kiosk. Use it whenever the server is reachable from the internet |
 | `FC_CORS_ORIGINS` | empty | Other websites whose pages may call the API from the browser, comma-separated (`https://…`, or `*`). Only what needs no sign-in works from there |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
@@ -599,6 +612,14 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/auth/login` · `/logout` | – | Admin session |
 | `GET` | `/api/auth/session` | – | Who is signed in: username, name, role, whether the password must change |
 | `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions) |
+| `POST` | `/api/auth/link-code` | account | A QR code that signs a phone in as you: `payload`, `server`, `expires_in` |
+| `GET` | `/api/auth/link-code/{id}` | account | Whether a code you showed was used (`used`, `expired`, `device_name`) |
+| `POST` | `/api/auth/link` | – | The app uses a code (`code`, `device_name`): signed in as the account, or the student's phone cookie (student mode). Throttled like sign-in |
+| `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in |
+| `POST` | `/api/student/unlink` | student's phone | The student unlinks their phone |
+| `POST` | `/api/admin/people/{id}/link-code` | admin | A QR code that links an active student's phone |
+| `GET` | `/api/admin/people/{id}/phones` | admin | The phones linked to a student |
+| `DELETE` | `/api/admin/people/{id}/phones/{link}` | admin | Unlink one |
 | `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |
 | `PATCH/DELETE` | `/api/admin/accounts/{id}` | admin role | Change role, turn off or on, delete |
 | `POST` | `/api/admin/accounts/{id}/reset-password` | admin role | New temporary password |
@@ -708,6 +729,10 @@ models are not downloaded.
 - Every admin-panel user has their own account and role. Passwords are stored as scrypt hashes; sessions
   are signed, `SameSite=Strict`, HTTP-only cookies, `Secure` over HTTPS, and end when the password, role
   or account changes. Failed logins are throttled per client.
+- **Phone QR codes** sign a phone in, so treat them like a password: each works once, for 10 minutes,
+  and is stored only as a hash, and using one is throttled like a password. A student's phone holds a
+  random token (hashed in the database) that can only read that student's name, ID and whether they
+  are in; mentors see every linked phone and can unlink it, and turning the student off locks it out.
 - Responses include a strict Content-Security-Policy and other hardening headers.
 - **No liveness detection:** a good printed photo or a phone screen may fool a standard 2D camera. For
   high-security doors, add an anti-spoofing / liveness model or an IR or depth camera. Treat this system as

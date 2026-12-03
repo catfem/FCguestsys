@@ -1,17 +1,17 @@
 # 8806 Workshop — Android app
 
 A phone app for mentors and admins: it runs the workshop from a phone, talking to the FCguestsys
-server's API, and sends a notification when someone is still signed in after midnight. Every screen
-is native Android (no web view). The kiosk is not in the app: it runs in a browser on the workshop's
-tablet or computer.
+server's API, and sends a notification when someone is still signed in after midnight. Students can
+link their own phone too (student mode, for now a placeholder). Every screen is native Android (no
+web view). The kiosk is not in the app: it runs in a browser on the workshop's tablet or computer.
 
 | | |
 | --- | --- |
-| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (380 KB) |
-| Package | `org.frc8806.workshop`, version 2.0.*n* (`VERSION`, then the build number) |
+| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (420 KB) |
+| Package | `org.frc8806.workshop`, version 2.1.*n* (`VERSION`, then the build number) |
 | Android | 8.0 or newer (API 26+), built for Android 15 (API 35) |
 | Languages | 繁體中文 (Taiwan, Hong Kong) and English, following the phone |
-| Permissions | Internet; notifications (Android 13+ asks once). Photos are taken with the phone's camera app, so the app needs no camera permission |
+| Permissions | Internet; camera, asked the first time you scan a QR code or take a face photo; notifications (Android 13+ asks once) |
 
 ## Install on a phone
 
@@ -21,15 +21,47 @@ tablet or computer.
    allow it once, then **Install**. Play Protect may warn about an app that is not from the Play
    Store; choose **Install anyway**. A newer release installs over the app the same way; Settings
    in the app shows the version you have.
-3. Open **8806 工作室 / 8806 Workshop** and enter the server address the installer printed, e.g.
-   `https://192.168.1.20:8000` on the workshop network, or the public address if the server is
-   published through a Cloudflare Tunnel (e.g. `https://8806.example.org`, which works anywhere).
-4. With HTTPS (`install.sh --https`, `install.ps1 -Https`) the app shows the server's certificate
-   fingerprint. Check it matches the one the installer printed, then **Trust**. The app accepts
-   only that certificate from then on; if the server is reinstalled, connect again in Settings.
-   A public address has a normal certificate, so there is nothing to check.
-5. Sign in with your own account (the same one as the admin panel). A temporary password has to be
-   changed first, in the app.
+3. Open **8806 工作室 / 8806 Workshop** and tap **Scan QR code**. On a computer, sign in to the
+   admin panel and choose **Link my phone** under your name, then point the phone at the QR code.
+   The app connects to the server, trusts its certificate and signs in as you: nothing to type.
+   See [Linking with a QR code](#linking-with-a-qr-code).
+4. Or type it: enter the server address the installer printed, e.g. `https://192.168.1.20:8000` on
+   the workshop network, or the public address if the server is published through a Cloudflare
+   Tunnel (e.g. `https://8806.example.org`, which works anywhere). With HTTPS (`install.sh --https`,
+   `install.ps1 -Https`) the app shows the server's certificate fingerprint. Check it matches the
+   one the installer printed, then **Trust**. The app accepts only that certificate from then on;
+   if the server is reinstalled, connect again in Settings (or scan a new QR code). A public
+   address has a normal certificate, so there is nothing to check. Then sign in with your own
+   account (the same one as the admin panel).
+5. A temporary password has to be changed first, in the app.
+
+## Linking with a QR code
+
+The admin panel shows a QR code; the app scans it with the back camera (**Scan QR code** on the
+first screen, the sign-in screen and Settings). The code holds the server's address, the SHA-256 of
+its HTTPS certificate when it has its own (`--https`), and a one-time code that works for 10
+minutes. The panel counts down, says when the code was used and on which phone, and makes a new one
+on request.
+
+- **Your own phone.** Admin panel → **Link my phone** (under your name). The app signs in as you,
+  whatever your role. Show this code only to your own phone: whoever scans it is signed in as you.
+- **A student's phone.** A mentor opens the student's page (admin panel or app) → **Phones** →
+  **Link a phone**, and the student scans that code with the app on their phone. The app opens in
+  **student mode**: their name, member ID and subteam, and whether they are in the workshop. That is
+  all for now; student features (hours, points, team days) are planned. Student mode has no
+  account and never opens the admin screens. The student must be *Active*; a student can have more
+  than one phone.
+- **Unlinking.** The student's page lists their phones (when linked, by whom, last used), each with
+  **Unlink**. The student can also unlink in the app. An unlinked phone, or one whose student was
+  turned off, says so the next time the app opens.
+
+Phone camera apps can open these QR codes too (`fcguestsys://link?...`); the app then shows the
+server and asks before linking. It also asks before switching a phone from one server to another.
+The camera picture is read on the phone and never stored or sent.
+
+The QR code carries the address the panel was opened at (the workshop PC's network address instead
+of `localhost`), or `FC_PUBLIC_URL` when the server is published. Open the panel at an address the
+phone can reach.
 
 ## What it does
 
@@ -50,6 +82,8 @@ The server checks every request, so the app cannot do more than the account may.
   (add, role, reset password, turn off), paired kiosk screens, and System (workshop rules, the
   data export ZIP and the daily copies, maintenance).
 - **Downloads**: the data export ZIP and the daily copies are saved to the phone's Downloads folder.
+- **A student's phones**: on a student's page, the phones linked to them, with **Unlink**, and
+  **Link a phone**, which shows a QR code for the student to scan (see above).
 - **Late-night alerts**: every 15 minutes (the shortest Android allows) the app asks the server
   who is in. Between 00:00 and 06:00 workshop time, if anyone is still signed in, it notifies
   *"After midnight: 2 people still signed in"* with their names; tapping opens In & out. It uses
@@ -71,6 +105,10 @@ It needs JDK 17+ and two SDK packages, `platforms;android-35` and `build-tools;3
 Studio's SDK Manager, or `sdkmanager "platforms;android-35" "build-tools;35.0.0"`). The APK is
 written to `android/build/8806-workshop.apk`. Java warnings fail the build.
 
+The QR code reader and encoder are plain Java. `./android/test/qr_test.sh` (a JDK and Node.js, no
+SDK) checks them against the admin panel's encoder: hundreds of generated photos of its codes,
+turned, tilted, blurred, dim, damaged and mirrored, and the same modules for the same text.
+
 The first build makes a signing key, `android/keystore.jks` (password in `keystore.jks.pass`);
 both are kept out of git. Keep them safe: Android installs an update over the app only when it is
 signed with the same key, so an APK you build yourself does not install over a release (uninstall
@@ -81,7 +119,7 @@ first), unless you build with the key the releases use.
 `.github/workflows/android.yml` builds the APK on every change to `android/` and publishes the app
 as a [GitHub release](https://github.com/catfem/FCguestsys/releases) by itself:
 
-- **A push to main** publishes a release, `v2.0.`*run number*, when the app (`src/`, `res/`, the
+- **A push to main** publishes a release, `v2.1.`*run number*, when the app (`src/`, `res/`, the
   manifest, `build.sh` or `VERSION`) changed since the last release. A change to only the docs or the
   CI scripts builds the APK but publishes nothing. Release notes list the pull requests since the
   last release, and the new release becomes *Latest*, so the download link above always gives it.
@@ -89,7 +127,7 @@ as a [GitHub release](https://github.com/catfem/FCguestsys/releases) by itself:
   whatever changed, for example after fixing the signing secrets.
 - **A release you publish by hand** gets the APK attached.
 
-`VERSION` holds major.minor (`2.0`); raise it for a big change. The patch is the workflow's run
+`VERSION` holds major.minor (`2.1`); raise it for a big change. The patch is the workflow's run
 number, which also gives every build a larger Android version code than the one before.
 `android/ci_release.sh` makes these decisions.
 
@@ -138,6 +176,9 @@ The launcher icons come from the team crest: `.venv/bin/python android/make_icon
 | `src/.../net/` | `Api` (every server call), `Http` (certificate pinning), `Cookies`, `Multipart`, `Json`, `Server` (saved settings) |
 | `src/.../ui/` | Views built in code (`Ui`, `Rows`, `TopBar`), dates and durations (`Format`), API errors in the phone's language (`Errors`), photos |
 | `src/.../SetupActivity.java`, `LoginActivity.java`, `PasswordForm.java` | Server address and certificate trust, sign-in, changing a temporary password |
+| `src/.../ScanActivity.java`, `LinkActivity.java`, `StudentActivity.java` | The QR scanner (Camera2), linking with a scanned or opened QR code, student mode |
+| `src/.../qr/` | QR codes without libraries: `QrReader` (finds a code in a camera frame), `QrDecoder` (modules to text, Reed–Solomon), `QrEncoder` (the code a mentor shows, `screens/PhoneQr`) |
+| `test/` | `qr_test.sh`: the QR code tests, on a desktop JVM |
 | `src/.../LateNightJob.java` | The 15-minute check and the notification |
 | `res/` | Strings (`values/` English, `values-b+zh+Hant/` 繁體中文), colours, icons |
 | `VERSION`, `ci_release.sh`, `ci_signing_key.sh` | Version (major.minor); CI: when to publish a release, and checking the signing secrets |
