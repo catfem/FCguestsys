@@ -3,12 +3,15 @@ name: Android app
 # Builds android/ into an APK on every change to it. When a GitHub release is published, the APK
 # is built with the release's version and attached to the release.
 #
-# Signing: add two repository secrets so every build is signed with the team's key (Android only
-# installs an update over the app when the key is the same):
-#   ANDROID_KEYSTORE_BASE64    base64 of keystore.jks (key alias "workshop"), e.g.
-#                              base64 -w0 android/keystore.jks
+# Signing: add repository secrets so every build is signed with the team's key (Android only
+# installs an update over the app when the key is the same). See android/README.md.
+#   ANDROID_KEYSTORE_BASE64    base64 of the keystore FILE (not its name or path):
+#                              Linux base64 -w0 android/keystore.jks; macOS base64 -i ...;
+#                              Windows [Convert]::ToBase64String([IO.File]::ReadAllBytes(...))
 #   ANDROID_KEYSTORE_PASSWORD  the contents of android/keystore.jks.pass
-# Without them the APK is signed with a throwaway key: fine for testing, not for releases.
+#   ANDROID_KEY_ALIAS          optional, when the key is not called "workshop"
+# android/ci_signing_key.sh checks them first. Without working secrets the APK is signed with a
+# throwaway key and the run shows a warning; a release stops instead.
 
 on:
   push:
@@ -43,18 +46,10 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
-            printf '%s\n' "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/keystore.jks.pass"
-            echo "KEYSTORE=$RUNNER_TEMP/keystore.jks" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASS_FILE=$RUNNER_TEMP/keystore.jks.pass" >> "$GITHUB_ENV"
-          elif [ "$GITHUB_EVENT_NAME" = "release" ]; then
-            echo "::error::Releases must be signed with the team's key: add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets."
-            exit 1
-          else
-            echo "::warning::No signing secrets: this APK uses a throwaway key and will not install over the released app."
-          fi
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE: ${{ github.event_name == 'release' && '1' || '0' }}
+          OUT_DIR: ${{ runner.temp }}/signing
+        run: ./android/ci_signing_key.sh
       - name: Build
         run: |
           if [ "$GITHUB_EVENT_NAME" = "release" ]; then

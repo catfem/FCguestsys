@@ -61,6 +61,42 @@ both are kept out of git. Keep them safe: Android installs an update over the ap
 signed with the same key. `dist/8806-workshop.apk` was built with a key that is not in the
 repository, so the first APK you build yourself has to replace it (uninstall, then install).
 
+### Signed builds on GitHub
+
+`.github/workflows/android.yml` builds the APK on every change to `android/` and attaches it to
+each published release. For those APKs to install over the team's app, give the workflow the team's
+key as repository secrets (*Settings → Secrets and variables → Actions → New repository secret*):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The base64 of the keystore **file**, on one line (commands below) |
+| `ANDROID_KEYSTORE_PASSWORD` | The contents of `android/keystore.jks.pass` |
+| `ANDROID_KEY_ALIAS` | Optional: the key's name, when it is not `workshop` |
+
+Encode the file, not its name or path. Each command copies the result to the clipboard:
+
+```bash
+base64 -w0 android/keystore.jks | xclip -selection clipboard
+```
+
+```bash
+base64 -i android/keystore.jks | pbcopy
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("android\keystore.jks")) | Set-Clipboard
+```
+
+(Linux, macOS and Windows PowerShell. On Linux without `xclip`, drop `| xclip …` and copy the
+printed text.) The result is a few thousand characters long; if yours is shorter than about 700,
+it is not the file.
+
+`android/ci_signing_key.sh` checks the secrets before the build and says what is wrong: not base64,
+too small to be a keystore, a password that does not open it, or no key with that name. Without
+working secrets a build of a push or pull request is signed with a throwaway key and the run shows
+a warning; a release stops instead, so a wrongly signed APK is never published. The run's log
+prints the key's certificate SHA-256, which `apksigner verify --print-certs` shows for any APK.
+
 The launcher icons come from the team crest: `.venv/bin/python android/make_icons.py`.
 
 | File | |
