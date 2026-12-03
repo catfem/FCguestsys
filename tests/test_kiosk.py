@@ -224,19 +224,56 @@ def test_people_who_stay_in_view_are_not_signed_out(client):
     assert [f["access"]["repeat"] for f in faces] == [True, False]
 
 
-def test_a_stranger_beside_a_member_is_saved_once(client):
+def test_strangers_beside_a_member_are_each_saved_once(client):
     _register_pair(client)
     frame = make_stripes([(BLUE, 200), (RED, 160), ((40, 200, 200), 120)])
     body = scan(client, frame, capture=True).json()
 
     statuses = [f["status"] for f in body["faces"]]
     assert statuses == ["unknown", "recognized", "unknown"]
-    # Only the largest stranger, the one at the screen, is saved.
-    assert body["faces"][0]["capture"]["new"] is True
-    assert body["faces"][2]["capture"] is None
+    # Each stranger gets their own saved face, so a group can register one after another.
+    first, second = body["faces"][0]["capture"], body["faces"][2]["capture"]
+    assert first["new"] is True and second["new"] is True
+    assert first["token"] != second["token"]
     assert body["faces"][1]["access"]["granted"] is True
     with client.app.state.session_factory() as db:
-        assert db.query(UnknownFace).count() == 1
+        assert db.query(UnknownFace).count() == 2
+
+    # Seen again: the same two saved faces, nothing new.
+    body = scan(client, frame, capture=True).json()
+    again = [body["faces"][0]["capture"], body["faces"][2]["capture"]]
+    assert [c["token"] for c in again] == [first["token"], second["token"]]
+    assert not any(c["new"] for c in again)
+    # Without `capture` (a passer-by who did not stop), nothing is saved.
+    assert scan(client, frame).json()["faces"][0]["capture"] is None
+    with client.app.state.session_factory() as db:
+        assert db.query(UnknownFace).count() == 2
+
+
+def test_a_group_registers_from_their_saved_faces(client):
+    frame = make_stripes([(BLUE, 200), ((40, 200, 200), 160)])
+    faces = scan(client, frame, capture=True).json()["faces"]
+    tokens = [f["capture"]["token"] for f in faces]
+
+    for name, token in zip(["Chen Yu", "Lin Mei"], tokens, strict=True):
+        response = client.post(
+            "/api/kiosk/register",
+            data={
+                "full_name": name,
+                "person_type": "guest",
+                "role": "visiting_team",
+                "department": "Team 9999",
+                "capture_token": token,
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["access"]["granted"] is True
+
+    _age_events(client, seconds=60)
+    faces = scan(client, frame).json()["faces"]
+    assert [f["person"]["full_name"] for f in faces] == ["Chen Yu", "Lin Mei"]
+    with client.app.state.session_factory() as db:
+        assert db.query(UnknownFace).count() == 0
 
 
 def test_limits_on_faces(client):

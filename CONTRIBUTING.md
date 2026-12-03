@@ -96,9 +96,11 @@ new one, replace `install-signing.cer` and update its thumbprint in the README.
   error `code` needs a translation under `errors`.
 - **Roles**: a control that changes data gets `dataset: { requires: 'mentor' }` (or `'admin'`), so
   viewers don't see it. The server enforces the same rule in `app/api/deps.py`; the page only hides.
-- **Android** (`android/`): Java with no libraries, built by `android/build.sh` without Gradle. The UI
-  is the server's own pages in a WebView. Native code is only for what a browser can't do: setup,
-  certificate trust, camera and file bridges, notifications.
+- **Android** (`android/`): Java with no libraries, built by `android/build.sh` without Gradle; Java
+  warnings fail the build. Every screen is native and built in code (`ui/Ui.java`), and talks to the
+  same JSON API as the admin panel through `net/Api.java`. Show API errors with `ui/Errors.java`, which
+  translates the server's error `code`. Strings live in `res/values/` and `res/values-b+zh+Hant/`
+  with the same names and arguments. The app is for running the workshop; the kiosk stays in a browser.
 
 ## Privacy
 

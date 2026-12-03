@@ -1,50 +1,639 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  English. Traditional Chinese is in values-b+zh+Hant (used for zh-TW, zh-HK and zh-Hant).
+  Wording follows the web admin panel (web/assets/js/i18n/en.js) so both say the same thing.
+-->
 <resources>
     <string name="app_name">8806 Workshop</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="refresh">Refresh</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="done">Done</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="remove">Remove</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="try_again">Try again</string>
+    <string name="loading">Loading…</string>
+    <string name="load_failed">This could not be loaded.</string>
+    <string name="list_separator">", "</string>
+    <string name="name_separator">", "</string>
+    <string name="time_never">Never</string>
+    <string name="time_today">today %1$s</string>
+    <string name="time_yesterday">yesterday %1$s</string>
+    <string name="duration_hm">%1$d h %2$d min</string>
+    <string name="duration_h">%1$d h</string>
+    <string name="duration_m">%1$d min</string>
+    <string name="settings">Settings</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_confirm">Sign out of this phone?</string>
+
+    <!-- Tabs -->
+    <string name="tab_overview">Overview</string>
+    <string name="tab_presence">In &amp; out</string>
+    <string name="tab_people">People</string>
+    <string name="tab_more">More</string>
 
     <!-- Setup -->
     <string name="setup_kicker">FCguestsys · Team 8806</string>
     <string name="setup_title">Connect to the workshop server</string>
-    <string name="setup_lede">Enter the address the installer showed at the end, for example https://192.168.1.20:8000. This phone must be on the workshop network.</string>
+    <string name="setup_lede">Enter the address the installer showed at the end, for example https://192.168.1.20:8000. This phone must be on the workshop network, or the server must be published on the internet.</string>
     <string name="setup_label">Server address</string>
     <string name="setup_hint">https://192.168.1.20:8000</string>
     <string name="setup_connect">Connect</string>
+    <string name="setup_change">Change server</string>
     <string name="setup_checking">Checking %1$s…</string>
     <string name="setup_connected">Connected: team %1$s · version %2$s</string>
     <string name="setup_empty">Enter the server address.</string>
     <string name="setup_unreachable">Can\'t reach %1$s. Check the address, and that this phone is on the workshop network.</string>
     <string name="setup_not_server">%1$s answered, but it is not an FCguestsys server.</string>
-    <string name="setup_alerts">Late-night alerts</string>
-    <string name="setup_alerts_text">Notify this phone when someone is still signed in after 00:00. Checks every 15 minutes while you are signed in to the admin panel in this app.</string>
-    <string name="setup_version">App version %1$s</string>
     <string name="setup_current">Now connected to %1$s</string>
+    <string name="setup_account">Account</string>
+    <string name="setup_signed_in">Signed in as %1$s · %2$s</string>
+    <string name="setup_signed_out">Not signed in.</string>
+    <string name="setup_alerts">Late-night alerts</string>
+    <string name="setup_alerts_text">Notify this phone when someone is still signed in after 00:00. Checks every 15 minutes while you are signed in to this app.</string>
+    <string name="setup_version">App version %1$s</string>
 
     <!-- Self-signed certificate -->
     <string name="cert_title">Trust this server\'s certificate?</string>
     <string name="cert_message">%1$s uses its own HTTPS certificate, made by the installer. Check that this fingerprint matches the one the installer printed, then trust it on this phone.</string>
     <string name="cert_trust">Trust</string>
     <string name="cert_changed">The server\'s certificate is not the one this phone trusts. If the server was reinstalled, open Settings and connect again.</string>
-    <string name="cancel">Cancel</string>
 
-    <!-- Main screen -->
-    <string name="tab_overview">Overview</string>
-    <string name="tab_presence">In &amp; out</string>
-    <string name="tab_kiosk">Kiosk</string>
-    <string name="tab_settings">Settings</string>
+    <!-- Sign in and passwords -->
+    <string name="login_title">Sign in</string>
+    <string name="login_lede">Approve new members, record machine training and see every scan at the workshop.</string>
+    <string name="login_username">Username</string>
+    <string name="login_password">Password</string>
+    <string name="login_sign_in">Sign in</string>
+    <string name="login_missing">Enter your username and password.</string>
+    <string name="login_other_server">Not your team\'s server?</string>
+    <string name="notice_expired">You were signed out. Sign in again to carry on.</string>
+    <string name="password_forced_title">Choose your own password</string>
+    <string name="password_forced_text">You signed in with a temporary password. Choose one only you know before you carry on.</string>
+    <string name="password_change">Change password</string>
+    <string name="password_temporary">Temporary password</string>
+    <string name="password_current">Current password</string>
+    <string name="password_new">New password</string>
+    <string name="password_again">New password again</string>
+    <string name="password_rule">At least 10 characters. A short sentence is easy to remember and hard to guess.</string>
+    <string name="password_missing">Fill in every password field.</string>
+    <string name="password_mismatch">The two new passwords are not the same.</string>
+    <string name="password_save">Save password</string>
+    <string name="password_changed">Password changed. Other sign-ins were signed out.</string>
+
+    <!-- Offline -->
     <string name="offline_title">Can\'t reach the server</string>
-    <string name="offline_text">%1$s is not answering. Check that this phone is on the workshop network and the server is running.</string>
-    <string name="retry">Try again</string>
-    <string name="camera_denied">Without the camera, the kiosk cannot see faces. Allow it in the phone\'s settings for this app.</string>
+
+    <!-- Errors -->
+    <string name="error_offline">Cannot reach the server.</string>
+    <string name="error_timeout">The server took too long to answer.</string>
+    <string name="error_server">The server ran into a problem (%1$d). Try again.</string>
+    <string name="error_unexpected">Something went wrong. Try again.</string>
+    <string name="error_forbidden">You do not have permission to do that.</string>
+    <string name="error_view_only">This account can look but not change anything.</string>
+    <string name="error_admin_only">Only admins can do this.</string>
+    <string name="error_password_change_required">Choose your own password first.</string>
+    <string name="error_kiosk_not_paired">This screen is not set up as a kiosk.</string>
+    <string name="error_username_taken">The username %1$s is taken.</string>
+    <string name="error_invalid_username">Usernames are 2–40 lowercase letters, digits, dots, dashes or underscores.</string>
+    <string name="error_last_admin">There must always be at least one active admin.</string>
+    <string name="error_own_account">You cannot change your own role, or turn off or delete your own account.</string>
+    <string name="error_wrong_password">Your current password is not right.</string>
+    <string name="error_same_password">Choose a password different from the current one.</string>
+    <string name="error_weak_password">Use at least %1$d characters.</string>
+    <string name="error_account_not_found">This account no longer exists.</string>
+    <string name="error_device_not_found">This kiosk screen was already removed.</string>
+    <string name="error_export_not_found">That export no longer exists.</string>
+    <string name="error_capture_not_found">That saved photo is no longer available. Take new photos instead.</string>
+    <string name="error_adjustment_not_found">Those points were already removed.</string>
+    <string name="error_face_registered">This face is already registered as %1$s.</string>
+    <string name="error_member_id_taken">ID %1$s is already in use.</string>
+    <string name="error_no_face">No clear face was found. Use a photo that faces the camera in good light.</string>
+    <string name="error_images_required">Add at least one face photo.</string>
+    <string name="error_too_many_images">Upload at most %1$d photos at a time.</string>
+    <string name="error_invalid_image">That file is not a photo the server can read. Use JPEG, PNG or WebP.</string>
+    <string name="error_image_too_large">%1$s is larger than %2$d MB.</string>
+    <string name="error_person_not_found">This person no longer exists.</string>
+    <string name="error_sample_not_found">This photo was already removed.</string>
+    <string name="error_invalid_credentials">That username and password do not match.</string>
+    <string name="error_too_many_attempts">Too many wrong passwords. Wait 5 minutes, then try again.</string>
+    <string name="error_login_required">Your session ended. Sign in again.</string>
+    <string name="error_role_mismatch">That role does not fit this type of person.</string>
+
+    <!-- Names for values -->
+    <string name="type_user">Member</string>
+    <string name="type_guest">Guest</string>
+    <string name="status_active">Active</string>
+    <string name="status_pending">Pending</string>
+    <string name="status_disabled">Disabled</string>
+    <string name="status_expired">Pass expired</string>
+    <string name="role_student">Student</string>
+    <string name="role_mentor">Mentor</string>
+    <string name="role_visiting_team">Visiting team</string>
+    <string name="role_sponsor">Sponsor</string>
+    <string name="role_parent">Parent</string>
+    <string name="role_alumni">Alumni</string>
+    <string name="role_visitor">Other visitor</string>
+    <string name="subteam_marketing">Marketing</string>
+    <string name="subteam_engineering">Engineering</string>
+    <string name="subteam_programming">Programming</string>
+    <string name="no_subteam">No subteam yet</string>
+    <string name="clearance_laser_cutter">Laser cutter</string>
+    <string name="clearance_cnc">CNC</string>
+    <string name="clearance_large_machines">Large machines</string>
+    <string name="event_in">In</string>
+    <string name="event_out">Out</string>
+    <string name="event_refused">Refused</string>
+    <string name="source_admin">by an admin</string>
+    <string name="reason_disabled">Disabled by an admin.</string>
+    <string name="reason_pending">Waiting for an admin to approve them.</string>
+    <string name="reason_expired">Guest pass expired.</string>
+    <string name="reason_closing">Did not sign out; counted until closing time.</string>
+    <string name="reason_unregistered">Not recognised; the photo was saved.</string>
+    <string name="reason_admin_sign_out">Signed out by an admin.</string>
+    <string name="inside">Inside</string>
+    <string name="outside">Out</string>
+
+    <!-- Overview -->
+    <string name="overview_title">Overview</string>
+    <string name="overview_in_workshop">In the workshop</string>
+    <string name="overview_members">Members</string>
+    <string name="overview_members_note">%1$s · %2$s</string>
+    <string name="overview_awaiting">%1$d waiting for approval</string>
+    <string name="overview_guests">Guests</string>
+    <string name="overview_all_valid">All passes valid</string>
+    <string name="overview_team_hours">Team hours this week</string>
+    <string name="overview_team_hours_note">All members, from Monday</string>
+    <string name="overview_waiting">Waiting for approval</string>
+    <string name="overview_inside_now">Inside now</string>
+    <string name="overview_latest">Latest scans</string>
+    <string name="no_mentor_title">No mentor in the workshop.</string>
+    <string name="unregistered_today_text">Someone the kiosk did not know came in. Register them, or delete the photo.</string>
+    <string name="late_text_short">Check they are really still there.</string>
+    <string name="default_password_title">Someone still has a temporary password.</string>
+    <string name="default_password_text">An account has not chosen its own password yet. Until it does, anyone who saw the temporary password can sign in with it.</string>
+    <string name="review">Review</string>
+    <string name="see_who">See who</string>
+    <string name="approve">Approve</string>
+    <string name="approved">%1$s can now sign in.</string>
+    <string name="registered_when">registered %1$s</string>
+    <string name="visiting_host">Visiting %1$s</string>
+    <string name="since_time">since %1$s</string>
+    <string name="nobody_inside">Nobody is in the workshop right now.</string>
+    <string name="no_scans">No scans yet. They show up here once someone uses the kiosk.</string>
+    <string name="full_log">Full scan log</string>
+
+    <!-- In and out -->
+    <string name="presence_title">In &amp; out</string>
+    <string name="presence_inside">Inside</string>
+    <string name="presence_out">Members not here</string>
+    <string name="nobody_signed_in">Nobody is signed in.</string>
+    <string name="everyone_in">Every member is here.</string>
+    <string name="late_check_text">Check they are really still there, or sign them out.</string>
+    <string name="after_closing_text">They may have forgotten to sign out. Sign out anyone who has already left.</string>
+    <string name="in_since">In since %1$s · %2$s</string>
+    <string name="last_in">Last in %1$s</string>
+    <string name="never_in">Not seen yet</string>
+    <string name="flag_late">After midnight</string>
+    <string name="flag_after_closing">After closing</string>
+    <string name="flag_auto_out">Did not sign out</string>
+    <string name="sign_out_person">Sign out</string>
+    <string name="sign_in_person">Sign in</string>
+    <string name="sign_out_title">Sign %1$s out?</string>
+    <string name="sign_out_text">This records them leaving now. Use it when someone left without signing out.</string>
+    <string name="signed_out_person">Signed %1$s out.</string>
+    <string name="signed_in_person">Signed %1$s in.</string>
+    <string name="sign_out_all">Sign everyone out</string>
+    <string name="sign_out_all_title">Sign everyone out now?</string>
+    <string name="sign_out_all_text">Records everyone still in the workshop leaving. Their hours count until now.</string>
+    <string name="late_nights">Late nights</string>
+    <string name="late_nights_note">Still in after 00:00 · last 30 days</string>
+    <string name="no_late_nights">Nobody stayed past midnight in the last 30 days.</string>
+    <string name="late_night_line">In at %1$s · still in at %2$s</string>
+    <string name="unregistered_faces">Unregistered faces</string>
+    <string name="seen_today">Seen today</string>
+    <string name="no_unregistered_today">No unregistered faces today.</string>
+    <string name="all_saved_faces">All saved faces</string>
+
+    <!-- People -->
+    <string name="people_title">People</string>
+    <string name="people_search">Name, ID, job or organisation</string>
+    <string name="people_all">All</string>
+    <string name="people_students">Students</string>
+    <string name="people_mentors">Mentors</string>
+    <string name="people_guests">Guests</string>
+    <string name="people_inside">Inside</string>
+    <string name="people_pending">Pending</string>
+    <string name="people_attention">Needs attention</string>
+    <string name="people_empty">Nobody is registered yet. Add someone, or register at the kiosk.</string>
+    <string name="people_empty_view">Nobody in this view.</string>
+    <string name="people_no_match">Nobody matches “%1$s”.</string>
+    <string name="add_person">Add person</string>
+    <string name="no_photos">No photos</string>
+
+    <!-- One person -->
+    <string name="person_title">Person</string>
+    <string name="profile">Profile</string>
+    <string name="field_type">Type</string>
+    <string name="field_name">Name</string>
+    <string name="field_member_id">ID</string>
+    <string name="member_id_hint">Leave empty to number it automatically</string>
+    <string name="field_status">Status</string>
+    <string name="field_role">Role</string>
+    <string name="field_subteam">Subteam</string>
+    <string name="field_class">Class</string>
+    <string name="field_mentor_org">School or company</string>
+    <string name="field_organisation">Team or organisation</string>
+    <string name="field_job_title">Team job</string>
+    <string name="field_visiting">Visiting</string>
+    <string name="field_purpose">Reason for the visit</string>
+    <string name="field_note">Note</string>
+    <string name="note_hint">Only people who can sign in to the admin panel see this</string>
+    <string name="field_clearances">Machines</string>
+    <string name="not_cleared">Not cleared for any machine yet</string>
+    <string name="field_valid_until">Pass valid until</string>
+    <string name="never_expires">No end</string>
+    <string name="field_last_seen">Last seen</string>
+    <string name="field_added">Added</string>
+    <string name="in_now">In now</string>
+    <string name="face_photos">Face photos</string>
+    <string name="no_photos_text">No face photos. The kiosk cannot recognise this person until you add one.</string>
+    <string name="photos_help">Clear photos that face the camera work best. Several, with the head turned a little, are better than one.</string>
+    <string name="photo_n">Photo %1$d</string>
+    <string name="take_photos">Take photos</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="choose_photos">Choose photos</string>
+    <string name="uploading">Adding photos…</string>
+    <string name="photos_partly">%1$s. %2$d had no clear face.</string>
+    <string name="photos_unreadable">These photos could not be read.</string>
+    <string name="no_camera_app">This phone has no camera app to take photos with.</string>
+    <string name="no_gallery_app">This phone has no app to choose photos with.</string>
+    <string name="remove_photo">Remove</string>
+    <string name="remove_photo_title">Remove this photo?</string>
+    <string name="remove_photo_text">The kiosk stops using it to recognise this person.</string>
+    <string name="remove_only_photo_title">Remove the only photo?</string>
+    <string name="remove_only_photo_text">Without a photo, the kiosk cannot recognise %1$s.</string>
+    <string name="recent_scans">Recent scans</string>
+    <string name="no_scans_person">No scans yet.</string>
+    <string name="all_scans">All their scans</string>
+    <string name="delete_person">Delete person</string>
+    <string name="delete_person_title">Delete %1$s?</string>
+    <string name="deleted_person">Deleted %1$s.</string>
+
+    <!-- Add or edit a person -->
+    <string name="edit_person">Edit person</string>
+    <string name="register_face_title">Register a face</string>
+    <string name="register_face_text">The kiosk saved this face when it did not recognise the person, so no new photos are needed.</string>
+    <string name="team_member">Team member</string>
+    <string name="guest">Guest</string>
+    <string name="pass_no_end">No end</string>
+    <string name="pass_keep">Keep: %1$s</string>
+    <string name="pass_keep_open">Keep: no end</string>
+    <string name="photos_new_help">Add at least one clear photo that faces the camera. Turn the head a little between photos.</string>
+    <string name="photos_none_yet">No photos yet</string>
+    <string name="photos_missing">Add at least one face photo.</string>
+    <string name="name_missing">Enter a name.</string>
+    <string name="discard_title">Discard your changes?</string>
+    <string name="discard_text">What you entered here will be lost.</string>
+    <string name="discard">Discard</string>
+    <string name="person_added">Added %1$s.</string>
+    <string name="saved_person">Saved %1$s.</string>
+
+    <!-- Unregistered faces -->
+    <string name="captures_title">Unregistered faces</string>
+    <string name="captures_lede">People the kiosk did not recognise. Register them from the saved photos, or delete them. They are also deleted automatically after a while.</string>
+    <string name="captures_empty">No unregistered faces are saved.</string>
+    <string name="unregistered_n">Unregistered face #%1$d</string>
+    <string name="last_seen">last seen %1$s</string>
+    <string name="register">Register</string>
+    <string name="delete_face_title">Delete unregistered face #%1$d?</string>
+    <string name="delete_face_text">The saved photos are deleted too. If this person comes back, the kiosk saves them again.</string>
+
+    <!-- Hours -->
+    <string name="hours_title">Hours</string>
+    <string name="hours_lede">Time each member spent in the workshop. The season is counted from %1$s.</string>
+    <string name="hours_lede_plain">Time each member spent in the workshop.</string>
+    <string name="hours_today">Today</string>
+    <string name="hours_week">This week</string>
+    <string name="hours_season">Season</string>
+    <string name="hours_days">Days</string>
+    <string name="hours_team_season">Team, this season</string>
+    <string name="hours_line">Today %1$s · week %2$s · %3$s</string>
+    <string name="hours_empty">No members yet.</string>
+
+    <!-- Calendar -->
+    <string name="calendar_title">Calendar</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="calendar_summary">This month: %1$s, %2$s.</string>
+    <string name="calendar_legend_bar">Bar: how many members came</string>
+    <string name="calendar_legend_team_day">Team day</string>
+    <string name="calendar_legend_late">Someone stayed past midnight</string>
+    <string name="day_present">Came</string>
+    <string name="day_absent">Did not come</string>
+    <string name="day_nobody">No member came.</string>
+    <string name="day_everyone">Every member came.</string>
+    <string name="day_future">This day has not come yet.</string>
+    <string name="still_in">still in</string>
+    <string name="points_short">%1$d pts</string>
+    <string name="team_day_title">Team day: %1$s</string>
+    <string name="team_day_text">Members who come on a team day get extra points.</string>
+    <string name="team_day_set">Make it a team day</string>
+    <string name="team_day_clear">Remove</string>
+    <string name="team_day_clear_title">Remove the team day?</string>
+    <string name="team_day_name">Name</string>
+    <string name="team_day_hint">For example: Build day, Kickoff, Robot reveal</string>
+    <string name="team_day_missing">Give the team day a name.</string>
+
+    <!-- Points -->
+    <string name="points_title">Points</string>
+    <string name="period_season">Season</string>
+    <string name="period_month">Month</string>
+    <string name="period_week">Week</string>
+    <string name="points_since">Counted from %1$s.</string>
+    <string name="points_board">Leaderboard</string>
+    <string name="points_empty">No members yet.</string>
+    <string name="points_breakdown">%1$s · %2$d h · attendance %3$d · team days %4$d</string>
+    <string name="points_penalties">no sign-out %1$d</string>
+    <string name="points_by_hand">by hand %1$s</string>
+    <string name="points_rules">How points work</string>
+    <string name="points_rules_text">%1$d for each day in the workshop of at least %2$d minutes, %3$d for each full hour that day, %4$d more on a team day, and %5$d taken off each time someone leaves without signing out. Mentors can also give or take points, with a reason.</string>
+    <string name="points_adjustments">Given and taken by hand</string>
+    <string name="points_no_adjustments">None in this period.</string>
+    <string name="points_remove_title">Remove these points?</string>
+    <string name="points_remove_text">%1$s for %2$s</string>
+    <string name="points_give">Give or take points</string>
+    <string name="points_who">Member</string>
+    <string name="points_amount">Points</string>
+    <string name="points_give_help">Put a minus sign in front to take points away, like -5.</string>
+    <string name="points_amount_invalid">Enter a whole number that is not 0.</string>
+    <string name="points_reason">Reason</string>
+    <string name="points_reason_hint">For example: led the drivetrain rebuild</string>
+    <string name="points_reason_missing">Give a reason.</string>
+    <string name="points_given">Points saved.</string>
+
+    <!-- Scan log -->
+    <string name="log_title">Scan log</string>
+    <string name="log_person_title">Their scans</string>
+    <string name="log_search">Search by name or ID</string>
+    <string name="log_all">All</string>
+    <string name="log_in">In</string>
+    <string name="log_out">Out</string>
+    <string name="log_refused">Refused</string>
+    <string name="log_empty">No scans match.</string>
+    <string name="log_more">Load more</string>
+
+    <!-- Accounts -->
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_lede">Give each mentor and lead their own account instead of sharing one password. Everyone chooses their own password the first time they sign in.</string>
+    <string name="account_you">%1$s (you)</string>
+    <string name="account_never">Never signed in</string>
+    <string name="account_last">last signed in %1$s</string>
+    <string name="account_disabled">Off</string>
+    <string name="account_temporary">Temporary password</string>
+    <string name="account_rename">Rename</string>
+    <string name="account_role">Role</string>
+    <string name="account_reset">Reset password</string>
+    <string name="account_disable">Turn off</string>
+    <string name="account_enable">Turn on</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_display_name">Name</string>
+    <string name="account_role_admin">Admin</string>
+    <string name="account_role_mentor">Mentor</string>
+    <string name="account_role_viewer">Viewer</string>
+    <string name="account_role_admin_help">everything, plus accounts, kiosk screens and maintenance</string>
+    <string name="account_role_mentor_help">approves and edits people, signs people out, gives points, marks team days</string>
+    <string name="account_role_viewer_help">can see every page and download exports, but change nothing</string>
+    <string name="account_reset_title">Reset the password for %1$s?</string>
+    <string name="account_reset_text">They are signed out everywhere and get a temporary password, which they must change when they next sign in.</string>
+    <string name="account_delete_title">Delete the account for %1$s?</string>
+    <string name="account_delete_text">They can no longer sign in. Points they gave keep their name.</string>
+    <string name="account_add">Add account</string>
+    <string name="account_add_help">Admins run everything; mentors run the workshop day to day; viewers can only look.</string>
+    <string name="account_create">Create account</string>
+    <string name="account_username_short">The username needs at least 2 characters.</string>
+    <string name="account_password_title">Temporary password</string>
+    <string name="account_password_text">Give this to %1$s in person or by message. It is shown only once; they choose their own password when they first sign in.</string>
+
+    <!-- Kiosk screens -->
+    <string name="kiosks_title">Kiosk screens</string>
+    <string name="kiosks_paired_title">Paired screens only</string>
+    <string name="kiosks_paired_text">Only screens paired with the server can use the camera and see names, so the server is safe on a public address.</string>
+    <string name="kiosks_open_title">Any browser</string>
+    <string name="kiosks_open_text">Any browser that can reach the server can run the kiosk. Fine on the workshop network; switch to paired screens (FC_KIOSK_ACCESS=paired) before publishing the server on the internet.</string>
+    <string name="kiosks_empty">No paired screens. They are only needed with FC_KIOSK_ACCESS=paired.</string>
+    <string name="kiosk_added">Paired %1$s by %2$s</string>
+    <string name="kiosk_last_used">last used %1$s</string>
+    <string name="kiosk_never_used">not used yet</string>
+    <string name="kiosk_remove_title">Remove “%1$s”?</string>
+    <string name="kiosk_remove_text">That screen stops working as a kiosk until it is paired again.</string>
+    <string name="kiosks_how_title">Pairing a screen</string>
+    <string name="kiosks_how_text">A screen is paired from its own browser, not from this app. On the tablet or computer that will run the kiosk, open the server\'s address, sign in to the admin panel, go to System and choose “Use this browser as a kiosk”.</string>
+
+    <!-- System -->
+    <string name="system_title">System</string>
+    <string name="system_server">Server</string>
+    <string name="system_app">Name</string>
+    <string name="system_address">Address</string>
+    <string name="system_engine">Face engine</string>
+    <string name="system_faces">Face photos in memory</string>
+    <string name="system_faces_value">%1$d photos of %2$d people</string>
+    <string name="system_kiosks">Kiosks</string>
+    <string name="system_kiosks_paired">Paired screens only</string>
+    <string name="system_kiosks_open">Any browser</string>
+    <string name="system_rules">Workshop rules</string>
+    <string name="system_timezone">Time zone</string>
+    <string name="system_closing">Closing time</string>
+    <string name="system_auto_out">Sign out whoever is left</string>
+    <string name="system_auto_out_at">At %1$s</string>
+    <string name="system_season">Season starts</string>
+    <string name="system_mentor">Warn when no mentor is in</string>
+    <string name="system_approval">New members need approval</string>
+    <string name="system_guest_pass">Guest pass</string>
+    <string name="system_cooldown">Repeat scans ignored for</string>
+    <string name="system_threshold">Match threshold</string>
+    <string name="system_min_face">Smallest face</string>
+    <string name="system_retention">Unregistered faces kept for</string>
+    <string name="system_rules_note">These come from the server\'s FC_* settings. Change them there and restart the server.</string>
+    <string name="export_title">Export data</string>
+    <string name="export_text">People, scans, hours, daily attendance, points, team days, late nights and unregistered faces, as spreadsheets (CSV) in one ZIP. Face photos are not included.</string>
+    <string name="export_all">Download everything</string>
+    <string name="export_daily">Daily exports</string>
+    <string name="export_daily_off">The daily export is off (FC_AUTO_EXPORT_DAYS=0).</string>
+    <string name="download">Download</string>
+    <string name="downloading">Downloading…</string>
     <string name="saved_file">Saved %1$s to Downloads</string>
-    <string name="save_failed">Could not save the file.</string>
+    <string name="maintenance_title">Maintenance</string>
+    <string name="purge_title">Delete expired guests</string>
+    <string name="purge_text">Deletes guests whose pass has run out, with their face photos. Their scans stay in the log.</string>
+    <string name="purge_action">Delete expired guests</string>
+    <string name="reindex_title">Reload face photos</string>
+    <string name="reindex_text">Rebuilds the face index in memory from the database. Use it after restoring a backup.</string>
+    <string name="reindex_action">Reload</string>
+    <string name="clear_log_title">Clear the scan log</string>
+    <string name="clear_log_text">Deletes every scan. Hours, attendance and points are worked out from scans, so they start again from zero. Download an export first.</string>
+    <string name="clear_log_action">Clear the log</string>
+
+    <!-- More -->
+    <string name="more_signed_in_as">Signed in as %1$s</string>
+    <string name="more_reports">Reports</string>
+    <string name="more_hours">Time each member spent in the workshop</string>
+    <string name="more_calendar">Who came each day, and team days</string>
+    <string name="more_points">Attendance points and the leaderboard</string>
+    <string name="more_log">Every scan at the kiosks</string>
+    <string name="more_captures">Faces the kiosk did not recognise</string>
+    <string name="more_admin">Admin</string>
+    <string name="more_accounts">Who can sign in, and as what</string>
+    <string name="more_kiosks">Screens that run the kiosk</string>
+    <string name="more_system">Settings, data export and maintenance</string>
+    <string name="more_this_phone">This phone</string>
+    <string name="more_settings">Server address and late-night alerts</string>
+    <string name="more_sign_out">Sign out of this phone</string>
 
     <!-- Notifications -->
     <string name="channel_name">Late nights</string>
     <string name="channel_text">Someone is still signed in to the workshop after midnight</string>
+    <string name="late_text">%1$s. Check they are really still there.</string>
+
+    <!-- Counts -->
     <plurals name="late_title">
         <item quantity="one">After midnight: %d person still signed in</item>
         <item quantity="other">After midnight: %d people still signed in</item>
     </plurals>
-    <string name="late_text">%1$s. Check they are really still there.</string>
-    <string name="name_separator">, </string>
+    <plurals name="after_closing_title">
+        <item quantity="one">%2$d person still in after closing (%1$s)</item>
+        <item quantity="other">%2$d people still in after closing (%1$s)</item>
+    </plurals>
+    <plurals name="people_count">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
+    <plurals name="showing_people">
+        <item quantity="one">Showing %d person</item>
+        <item quantity="other">Showing %d people</item>
+    </plurals>
+    <plurals name="signed_out_people">
+        <item quantity="one">Signed out %d person.</item>
+        <item quantity="other">Signed out %d people.</item>
+    </plurals>
+    <plurals name="members_count">
+        <item quantity="one">%d member</item>
+        <item quantity="other">%d members</item>
+    </plurals>
+    <plurals name="students">
+        <item quantity="one">%d student</item>
+        <item quantity="other">%d students</item>
+    </plurals>
+    <plurals name="mentors">
+        <item quantity="one">%d mentor</item>
+        <item quantity="other">%d mentors</item>
+    </plurals>
+    <plurals name="guests">
+        <item quantity="one">%d guest</item>
+        <item quantity="other">%d guests</item>
+    </plurals>
+    <plurals name="profiles">
+        <item quantity="one">%d profile</item>
+        <item quantity="other">%d profiles</item>
+    </plurals>
+    <plurals name="passes_expired">
+        <item quantity="one">%d pass expired</item>
+        <item quantity="other">%d passes expired</item>
+    </plurals>
+    <plurals name="no_mentor_text">
+        <item quantity="one">%d student is signed in. Machines stay off until a mentor arrives.</item>
+        <item quantity="other">%d students are signed in. Machines stay off until a mentor arrives.</item>
+    </plurals>
+    <plurals name="unregistered_today">
+        <item quantity="one">%d unregistered face today</item>
+        <item quantity="other">%d unregistered faces today</item>
+    </plurals>
+    <plurals name="faces_count">
+        <item quantity="one">%d face</item>
+        <item quantity="other">%d faces</item>
+    </plurals>
+    <plurals name="seen_times">
+        <item quantity="one">Seen once</item>
+        <item quantity="other">Seen %d times</item>
+    </plurals>
+    <plurals name="photos_added">
+        <item quantity="one">%d photo added</item>
+        <item quantity="other">%d photos added</item>
+    </plurals>
+    <plurals name="photos_ready">
+        <item quantity="one">%d photo ready</item>
+        <item quantity="other">%d photos ready</item>
+    </plurals>
+    <plurals name="delete_person_text">
+        <item quantity="one">Their profile and %d face photo are deleted. Past scans stay in the log.</item>
+        <item quantity="other">Their profile and %d face photos are deleted. Past scans stay in the log.</item>
+    </plurals>
+    <plurals name="pass_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="pass_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="pass_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
+    <plurals name="hours_count">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="days_count">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="seconds_count">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="team_days">
+        <item quantity="one">%d team day</item>
+        <item quantity="other">%d team days</item>
+    </plurals>
+    <plurals name="late_nights_count">
+        <item quantity="one">%d late night</item>
+        <item quantity="other">%d late nights</item>
+    </plurals>
+    <plurals name="events_count">
+        <item quantity="one">%d scan</item>
+        <item quantity="other">%d scans</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="one">%d account</item>
+        <item quantity="other">%d accounts</item>
+    </plurals>
+    <plurals name="screens_count">
+        <item quantity="one">%d screen</item>
+        <item quantity="other">%d screens</item>
+    </plurals>
+    <plurals name="export_daily_on">
+        <item quantity="one">Also saved on the server every morning; the last %d day is kept.</item>
+        <item quantity="other">Also saved on the server every morning; the last %d days are kept.</item>
+    </plurals>
+    <plurals name="purged">
+        <item quantity="one">Deleted %d expired guest.</item>
+        <item quantity="other">Deleted %d expired guests.</item>
+    </plurals>
+    <plurals name="reindexed">
+        <item quantity="one">Reloaded %d face photo.</item>
+        <item quantity="other">Reloaded %d face photos.</item>
+    </plurals>
+    <plurals name="log_cleared">
+        <item quantity="one">Deleted %d scan.</item>
+        <item quantity="other">Deleted %d scans.</item>
+    </plurals>
 </resources>

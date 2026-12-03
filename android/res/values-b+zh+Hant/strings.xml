@@ -1,0 +1,603 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 繁體中文（台灣、香港及 zh-Hant）。用語與網頁管理後台一致（web/assets/js/i18n/zh-Hant.js）。 -->
+<resources>
+    <string name="app_name">8806 工作室</string>
+
+    <!-- 通用 -->
+    <string name="back">返回</string>
+    <string name="refresh">重新整理</string>
+    <string name="cancel">取消</string>
+    <string name="save">儲存</string>
+    <string name="done">完成</string>
+    <string name="edit">編輯</string>
+    <string name="delete">刪除</string>
+    <string name="remove">移除</string>
+    <string name="copy">複製</string>
+    <string name="copied">已複製</string>
+    <string name="on">開啟</string>
+    <string name="off">關閉</string>
+    <string name="try_again">再試一次</string>
+    <string name="loading">載入中…</string>
+    <string name="load_failed">無法載入此頁面。</string>
+    <string name="list_separator">、</string>
+    <string name="name_separator">、</string>
+    <string name="time_never">從未</string>
+    <string name="time_today">今天 %1$s</string>
+    <string name="time_yesterday">昨天 %1$s</string>
+    <string name="duration_hm">%1$d 小時 %2$d 分</string>
+    <string name="duration_h">%1$d 小時</string>
+    <string name="duration_m">%1$d 分鐘</string>
+    <string name="settings">設定</string>
+    <string name="sign_out">登出</string>
+    <string name="sign_out_confirm">要在這支手機上登出嗎？</string>
+
+    <!-- 分頁 -->
+    <string name="tab_overview">總覽</string>
+    <string name="tab_presence">在場狀況</string>
+    <string name="tab_people">人員</string>
+    <string name="tab_more">更多</string>
+
+    <!-- 設定伺服器 -->
+    <string name="setup_kicker">FCguestsys · 第 8806 隊</string>
+    <string name="setup_title">連線到工作室伺服器</string>
+    <string name="setup_lede">請輸入安裝程式最後顯示的網址，例如 https://192.168.1.20:8000。這支手機必須連上工作室網路，或伺服器已公開到網際網路。</string>
+    <string name="setup_label">伺服器網址</string>
+    <string name="setup_hint">https://192.168.1.20:8000</string>
+    <string name="setup_connect">連線</string>
+    <string name="setup_change">更換伺服器</string>
+    <string name="setup_checking">正在檢查 %1$s…</string>
+    <string name="setup_connected">已連線：第 %1$s 隊 · 版本 %2$s</string>
+    <string name="setup_empty">請輸入伺服器網址。</string>
+    <string name="setup_unreachable">無法連線到 %1$s。請確認網址正確，且這支手機已連上工作室網路。</string>
+    <string name="setup_not_server">%1$s 有回應，但它不是 FCguestsys 伺服器。</string>
+    <string name="setup_current">目前連線到 %1$s</string>
+    <string name="setup_account">帳號</string>
+    <string name="setup_signed_in">已登入：%1$s・%2$s</string>
+    <string name="setup_signed_out">尚未登入。</string>
+    <string name="setup_alerts">深夜提醒</string>
+    <string name="setup_alerts_text">00:00 後仍有人簽到中時通知這支手機。登入此 App 期間每 15 分鐘檢查一次。</string>
+    <string name="setup_version">App 版本 %1$s</string>
+
+    <!-- 自簽憑證 -->
+    <string name="cert_title">要信任這台伺服器的憑證嗎？</string>
+    <string name="cert_message">%1$s 使用安裝程式自行建立的 HTTPS 憑證。請確認這組指紋與安裝程式顯示的相同，再於這支手機上信任它。</string>
+    <string name="cert_trust">信任</string>
+    <string name="cert_changed">伺服器的憑證與這支手機信任的不同。如果伺服器重新安裝過，請開啟「設定」重新連線。</string>
+
+    <!-- 登入與密碼 -->
+    <string name="login_title">登入</string>
+    <string name="login_lede">核准新隊員、登記機具訓練，並查看工作室的每一筆辨識紀錄。</string>
+    <string name="login_username">使用者名稱</string>
+    <string name="login_password">密碼</string>
+    <string name="login_sign_in">登入</string>
+    <string name="login_missing">請輸入使用者名稱和密碼。</string>
+    <string name="login_other_server">不是你們隊的伺服器？</string>
+    <string name="notice_expired">登入已逾時，請重新登入以繼續。</string>
+    <string name="password_forced_title">設定你自己的密碼</string>
+    <string name="password_forced_text">你使用臨時密碼登入。請設定一組只有你知道的新密碼後再繼續。</string>
+    <string name="password_change">更改密碼</string>
+    <string name="password_temporary">臨時密碼</string>
+    <string name="password_current">目前的密碼</string>
+    <string name="password_new">新密碼</string>
+    <string name="password_again">再輸入一次新密碼</string>
+    <string name="password_rule">至少 10 個字元。一句短句好記又難猜。</string>
+    <string name="password_missing">請填寫所有密碼欄位。</string>
+    <string name="password_mismatch">兩次輸入的新密碼不一樣。</string>
+    <string name="password_save">儲存密碼</string>
+    <string name="password_changed">密碼已更改，其他登入已登出。</string>
+
+    <!-- 離線 -->
+    <string name="offline_title">無法連線到伺服器</string>
+
+    <!-- 錯誤 -->
+    <string name="error_offline">無法連線到伺服器。</string>
+    <string name="error_timeout">伺服器回應逾時。</string>
+    <string name="error_server">伺服器發生問題（%1$d），請再試一次。</string>
+    <string name="error_unexpected">發生錯誤，請再試一次。</string>
+    <string name="error_forbidden">你沒有權限執行這個動作。</string>
+    <string name="error_view_only">這個帳號只能檢視，無法修改。</string>
+    <string name="error_admin_only">只有管理員可以這麼做。</string>
+    <string name="error_password_change_required">請先設定你自己的密碼。</string>
+    <string name="error_kiosk_not_paired">這個螢幕尚未設定為簽到機。</string>
+    <string name="error_username_taken">帳號 %1$s 已有人使用。</string>
+    <string name="error_invalid_username">帳號須為 2–40 個小寫英文字母、數字、點、連字號或底線。</string>
+    <string name="error_last_admin">至少要保留一位啟用中的管理員。</string>
+    <string name="error_own_account">你不能更改自己的角色，也不能停用或刪除自己的帳號。</string>
+    <string name="error_wrong_password">目前的密碼不正確。</string>
+    <string name="error_same_password">新密碼不能和目前的密碼相同。</string>
+    <string name="error_weak_password">密碼至少要 %1$d 個字元。</string>
+    <string name="error_account_not_found">這個帳號已不存在。</string>
+    <string name="error_device_not_found">這個簽到螢幕已被移除。</string>
+    <string name="error_export_not_found">這份匯出檔已不存在。</string>
+    <string name="error_capture_not_found">這張儲存的照片已無法使用，請改拍新照片。</string>
+    <string name="error_adjustment_not_found">這筆加減分已不存在。</string>
+    <string name="error_face_registered">這張臉已登錄為「%1$s」。</string>
+    <string name="error_member_id_taken">編號 %1$s 已被使用。</string>
+    <string name="error_no_face">找不到清楚的臉部。請使用在光線充足處正對鏡頭的照片。</string>
+    <string name="error_images_required">請至少加入一張臉部照片。</string>
+    <string name="error_too_many_images">每次最多上傳 %1$d 張照片。</string>
+    <string name="error_invalid_image">伺服器無法讀取這個檔案，請使用 JPEG、PNG 或 WebP 照片。</string>
+    <string name="error_image_too_large">「%1$s」超過 %2$d MB。</string>
+    <string name="error_person_not_found">此人員已不存在。</string>
+    <string name="error_sample_not_found">這張照片已被移除。</string>
+    <string name="error_invalid_credentials">使用者名稱或密碼不正確。</string>
+    <string name="error_too_many_attempts">密碼錯誤次數過多，請等 5 分鐘後再試。</string>
+    <string name="error_login_required">登入已逾時，請重新登入。</string>
+    <string name="error_role_mismatch">這個身分不適用於此類人員。</string>
+
+    <!-- 數值名稱 -->
+    <string name="type_user">隊員</string>
+    <string name="type_guest">訪客</string>
+    <string name="status_active">啟用</string>
+    <string name="status_pending">待核准</string>
+    <string name="status_disabled">已停用</string>
+    <string name="status_expired">訪客證過期</string>
+    <string name="role_student">學生</string>
+    <string name="role_mentor">指導老師</string>
+    <string name="role_visiting_team">交流隊伍</string>
+    <string name="role_sponsor">贊助夥伴</string>
+    <string name="role_parent">家長</string>
+    <string name="role_alumni">校友</string>
+    <string name="role_visitor">其他訪客</string>
+    <string name="subteam_marketing">行銷組</string>
+    <string name="subteam_engineering">工程組</string>
+    <string name="subteam_programming">電控組</string>
+    <string name="no_subteam">尚未分組</string>
+    <string name="clearance_laser_cutter">雷射切割機</string>
+    <string name="clearance_cnc">CNC</string>
+    <string name="clearance_large_machines">大型機具</string>
+    <string name="event_in">進入</string>
+    <string name="event_out">離開</string>
+    <string name="event_refused">拒絕</string>
+    <string name="source_admin">由管理員</string>
+    <string name="reason_disabled">已被管理員停用。</string>
+    <string name="reason_pending">資料等待管理員核准。</string>
+    <string name="reason_expired">訪客證已過期。</string>
+    <string name="reason_closing">未簽退，時數計到關門時間。</string>
+    <string name="reason_unregistered">查無資料，已儲存照片。</string>
+    <string name="reason_admin_sign_out">由管理員簽退。</string>
+    <string name="inside">在場</string>
+    <string name="outside">不在場</string>
+
+    <!-- 總覽 -->
+    <string name="overview_title">總覽</string>
+    <string name="overview_in_workshop">目前在工作室</string>
+    <string name="overview_members">隊員</string>
+    <string name="overview_members_note">%1$s · %2$s</string>
+    <string name="overview_awaiting">%1$d 人待核准</string>
+    <string name="overview_guests">訪客</string>
+    <string name="overview_all_valid">訪客證皆有效</string>
+    <string name="overview_team_hours">本週全隊時數</string>
+    <string name="overview_team_hours_note">全體隊員，自週一起算</string>
+    <string name="overview_waiting">等待核准</string>
+    <string name="overview_inside_now">目前在場人員</string>
+    <string name="overview_latest">最新辨識紀錄</string>
+    <string name="no_mentor_title">工作室裡沒有指導老師。</string>
+    <string name="unregistered_today_text">有簽到機不認得的人進入了工作室。請為他登記，或刪除照片。</string>
+    <string name="late_text_short">請確認他們是否真的還在。</string>
+    <string name="default_password_title">還有人在用臨時密碼。</string>
+    <string name="default_password_text">有帳號尚未設定自己的密碼。在那之前，看過臨時密碼的人都能用它登入。</string>
+    <string name="review">查看</string>
+    <string name="see_who">查看是誰</string>
+    <string name="approve">核准</string>
+    <string name="approved">%1$s 現在可以簽到了。</string>
+    <string name="registered_when">%1$s登錄</string>
+    <string name="visiting_host">拜訪 %1$s</string>
+    <string name="since_time">%1$s 進入</string>
+    <string name="nobody_inside">目前沒有人在場。</string>
+    <string name="no_scans">尚無辨識紀錄。有人使用簽到機後就會顯示在這裡。</string>
+    <string name="full_log">完整出入紀錄</string>
+
+    <!-- 在場狀況 -->
+    <string name="presence_title">在場狀況</string>
+    <string name="presence_inside">在工作室內</string>
+    <string name="presence_out">不在場的隊員</string>
+    <string name="nobody_signed_in">目前沒有人簽到。</string>
+    <string name="everyone_in">所有隊員都在場。</string>
+    <string name="late_check_text">請確認他們是否真的還在，或幫他們簽退。</string>
+    <string name="after_closing_text">他們可能忘了簽退。已經離開的人請幫他們簽退。</string>
+    <string name="in_since">%1$s 進入 · %2$s</string>
+    <string name="last_in">上次進入：%1$s</string>
+    <string name="never_in">尚未出現過</string>
+    <string name="flag_late">過午夜</string>
+    <string name="flag_after_closing">關門後</string>
+    <string name="flag_auto_out">未簽退</string>
+    <string name="sign_out_person">簽退</string>
+    <string name="sign_in_person">簽到</string>
+    <string name="sign_out_title">要幫 %1$s 簽退嗎？</string>
+    <string name="sign_out_text">會立即記錄一筆離開。適用於有人離開時忘了簽退。</string>
+    <string name="signed_out_person">已幫 %1$s 簽退。</string>
+    <string name="signed_in_person">已幫 %1$s 簽到。</string>
+    <string name="sign_out_all">全部簽退</string>
+    <string name="sign_out_all_title">要立即全部簽退嗎？</string>
+    <string name="sign_out_all_text">為所有仍在工作室的人記錄離開，時數會計算到現在為止。</string>
+    <string name="late_nights">深夜留校</string>
+    <string name="late_nights_note">00:00 後仍簽到中 · 近 30 天</string>
+    <string name="no_late_nights">近 30 天沒有人待到午夜之後。</string>
+    <string name="late_night_line">%1$s 進入 · %2$s 仍在場</string>
+    <string name="unregistered_faces">未登記的臉孔</string>
+    <string name="seen_today">今天出現</string>
+    <string name="no_unregistered_today">今天沒有未登記的臉孔。</string>
+    <string name="all_saved_faces">全部已儲存</string>
+
+    <!-- 人員 -->
+    <string name="people_title">人員</string>
+    <string name="people_search">姓名、編號、職稱或單位</string>
+    <string name="people_all">全部</string>
+    <string name="people_students">學生</string>
+    <string name="people_mentors">指導老師</string>
+    <string name="people_guests">訪客</string>
+    <string name="people_inside">在場</string>
+    <string name="people_pending">待核准</string>
+    <string name="people_attention">需要處理</string>
+    <string name="people_empty">尚未登錄任何人。請新增人員，或在簽到機登記。</string>
+    <string name="people_empty_view">此檢視中沒有人員。</string>
+    <string name="people_no_match">沒有符合「%1$s」的人員。</string>
+    <string name="add_person">新增人員</string>
+    <string name="no_photos">沒有照片</string>
+
+    <!-- 個人資料 -->
+    <string name="person_title">人員</string>
+    <string name="profile">基本資料</string>
+    <string name="field_type">類型</string>
+    <string name="field_name">姓名</string>
+    <string name="field_member_id">編號</string>
+    <string name="member_id_hint">留空將自動編號</string>
+    <string name="field_status">狀態</string>
+    <string name="field_role">身分</string>
+    <string name="field_subteam">組別</string>
+    <string name="field_class">班級</string>
+    <string name="field_mentor_org">學校或公司</string>
+    <string name="field_organisation">隊伍或單位</string>
+    <string name="field_job_title">隊內職務</string>
+    <string name="field_visiting">拜訪對象</string>
+    <string name="field_purpose">來訪目的</string>
+    <string name="field_note">備註</string>
+    <string name="note_hint">只有能登入管理後台的人看得到</string>
+    <string name="field_clearances">機具操作資格</string>
+    <string name="not_cleared">尚未取得任何機具操作資格</string>
+    <string name="field_valid_until">訪客證有效至</string>
+    <string name="never_expires">無期限</string>
+    <string name="field_last_seen">最後出現</string>
+    <string name="field_added">建立時間</string>
+    <string name="in_now">在場中</string>
+    <string name="face_photos">臉部照片</string>
+    <string name="no_photos_text">沒有臉部照片。加入照片前，簽到機無法辨識此人。</string>
+    <string name="photos_help">正對鏡頭的清楚照片效果最好。多拍幾張、每張稍微轉動頭部，比只拍一張好。</string>
+    <string name="photo_n">照片 %1$d</string>
+    <string name="take_photos">拍照</string>
+    <string name="take_photo">拍一張照片</string>
+    <string name="choose_photos">選擇照片</string>
+    <string name="uploading">正在加入照片…</string>
+    <string name="photos_partly">%1$s。%2$d 張找不到清楚的臉部。</string>
+    <string name="photos_unreadable">無法讀取這些照片。</string>
+    <string name="no_camera_app">這支手機沒有可拍照的相機 App。</string>
+    <string name="no_gallery_app">這支手機沒有可選擇照片的 App。</string>
+    <string name="remove_photo">移除</string>
+    <string name="remove_photo_title">要移除這張照片嗎？</string>
+    <string name="remove_photo_text">簽到機將不再用它來辨識此人。</string>
+    <string name="remove_only_photo_title">要移除唯一的照片嗎？</string>
+    <string name="remove_only_photo_text">沒有照片，簽到機將無法辨識 %1$s。</string>
+    <string name="recent_scans">最近的辨識紀錄</string>
+    <string name="no_scans_person">尚無辨識紀錄。</string>
+    <string name="all_scans">他的所有紀錄</string>
+    <string name="delete_person">刪除人員</string>
+    <string name="delete_person_title">要刪除 %1$s 嗎？</string>
+    <string name="deleted_person">已刪除 %1$s。</string>
+
+    <!-- 新增或編輯人員 -->
+    <string name="edit_person">編輯人員</string>
+    <string name="register_face_title">登記臉孔</string>
+    <string name="register_face_text">這張臉是簽到機不認得此人時儲存的，不需要再拍新照片。</string>
+    <string name="team_member">隊員</string>
+    <string name="guest">訪客</string>
+    <string name="pass_no_end">無期限</string>
+    <string name="pass_keep">維持：%1$s</string>
+    <string name="pass_keep_open">維持：無期限</string>
+    <string name="photos_new_help">請至少加入一張正對鏡頭的清楚照片，每張之間稍微轉動頭部。</string>
+    <string name="photos_none_yet">還沒有照片</string>
+    <string name="photos_missing">請至少加入一張臉部照片。</string>
+    <string name="name_missing">請輸入姓名。</string>
+    <string name="discard_title">要放棄變更嗎？</string>
+    <string name="discard_text">你在這裡輸入的內容將會遺失。</string>
+    <string name="discard">放棄</string>
+    <string name="person_added">已新增 %1$s。</string>
+    <string name="saved_person">已儲存 %1$s。</string>
+
+    <!-- 未登記臉孔 -->
+    <string name="captures_title">未登記的臉孔</string>
+    <string name="captures_lede">簽到機不認得的人。可用儲存的照片為他登記，或將照片刪除。一段時間後也會自動刪除。</string>
+    <string name="captures_empty">目前沒有儲存任何未登記的臉孔。</string>
+    <string name="unregistered_n">未登記臉孔 #%1$d</string>
+    <string name="last_seen">最後出現 %1$s</string>
+    <string name="register">登記</string>
+    <string name="delete_face_title">要刪除未登記臉孔 #%1$d 嗎？</string>
+    <string name="delete_face_text">儲存的照片會一併刪除。若此人再次出現，簽到機會重新儲存。</string>
+
+    <!-- 出勤時數 -->
+    <string name="hours_title">出勤時數</string>
+    <string name="hours_lede">每位隊員在工作室的時間。本季自 %1$s 起算。</string>
+    <string name="hours_lede_plain">每位隊員在工作室的時間。</string>
+    <string name="hours_today">今天</string>
+    <string name="hours_week">本週</string>
+    <string name="hours_season">本季</string>
+    <string name="hours_days">天數</string>
+    <string name="hours_team_season">全隊本季</string>
+    <string name="hours_line">今天 %1$s · 本週 %2$s · %3$s</string>
+    <string name="hours_empty">目前還沒有隊員。</string>
+
+    <!-- 出席日曆 -->
+    <string name="calendar_title">出席日曆</string>
+    <string name="previous_month">上個月</string>
+    <string name="next_month">下個月</string>
+    <string name="calendar_summary">本月：%1$s，%2$s。</string>
+    <string name="calendar_legend_bar">長條：出席的隊員比例</string>
+    <string name="calendar_legend_team_day">團隊日</string>
+    <string name="calendar_legend_late">有人待到午夜之後</string>
+    <string name="day_present">出席</string>
+    <string name="day_absent">未出席</string>
+    <string name="day_nobody">沒有隊員出席。</string>
+    <string name="day_everyone">所有隊員都出席了。</string>
+    <string name="day_future">這一天還沒到。</string>
+    <string name="still_in">仍在場</string>
+    <string name="points_short">%1$d 分</string>
+    <string name="team_day_title">團隊日：%1$s</string>
+    <string name="team_day_text">團隊日當天出席的隊員可獲得額外積分。</string>
+    <string name="team_day_set">標記為團隊日</string>
+    <string name="team_day_clear">取消</string>
+    <string name="team_day_clear_title">要取消團隊日嗎？</string>
+    <string name="team_day_name">名稱</string>
+    <string name="team_day_hint">例如：製作日、賽季開幕、機器人發表</string>
+    <string name="team_day_missing">請為團隊日取個名稱。</string>
+
+    <!-- 積分 -->
+    <string name="points_title">積分</string>
+    <string name="period_season">本季</string>
+    <string name="period_month">本月</string>
+    <string name="period_week">本週</string>
+    <string name="points_since">自 %1$s 起計算。</string>
+    <string name="points_board">排行榜</string>
+    <string name="points_empty">目前還沒有隊員。</string>
+    <string name="points_breakdown">%1$s · %2$d 小時 · 出席 %3$d · 團隊日 %4$d</string>
+    <string name="points_penalties">未簽退 %1$d</string>
+    <string name="points_by_hand">加減分 %1$s</string>
+    <string name="points_rules">積分怎麼算</string>
+    <string name="points_rules_text">每天在工作室至少 %2$d 分鐘得 %1$d 分，當天每滿一小時再得 %3$d 分，團隊日額外加 %4$d 分；每次離開時未簽退扣 %5$d 分。指導老師也可以註明原因加分或扣分。</string>
+    <string name="points_adjustments">加分與扣分紀錄</string>
+    <string name="points_no_adjustments">此期間沒有紀錄。</string>
+    <string name="points_remove_title">要移除這筆加減分嗎？</string>
+    <string name="points_remove_text">%2$s %1$s 分</string>
+    <string name="points_give">加分或扣分</string>
+    <string name="points_who">隊員</string>
+    <string name="points_amount">分數</string>
+    <string name="points_give_help">扣分請加負號，例如 -5。</string>
+    <string name="points_amount_invalid">請輸入不為 0 的整數。</string>
+    <string name="points_reason">原因</string>
+    <string name="points_reason_hint">例如：帶頭重做底盤</string>
+    <string name="points_reason_missing">請填寫原因。</string>
+    <string name="points_given">已儲存積分。</string>
+
+    <!-- 出入紀錄 -->
+    <string name="log_title">出入紀錄</string>
+    <string name="log_person_title">他的紀錄</string>
+    <string name="log_search">以姓名或編號搜尋</string>
+    <string name="log_all">全部</string>
+    <string name="log_in">進入</string>
+    <string name="log_out">離開</string>
+    <string name="log_refused">拒絕</string>
+    <string name="log_empty">沒有符合的紀錄。</string>
+    <string name="log_more">載入更多</string>
+
+    <!-- 帳號 -->
+    <string name="accounts_title">帳號</string>
+    <string name="accounts_lede">讓每位指導老師和組長各用自己的帳號，不再共用一組密碼。每個人第一次登入時會設定自己的密碼。</string>
+    <string name="account_you">%1$s（你）</string>
+    <string name="account_never">從未登入</string>
+    <string name="account_last">上次登入 %1$s</string>
+    <string name="account_disabled">已停用</string>
+    <string name="account_temporary">臨時密碼</string>
+    <string name="account_rename">重新命名</string>
+    <string name="account_role">角色</string>
+    <string name="account_reset">重設密碼</string>
+    <string name="account_disable">停用</string>
+    <string name="account_enable">啟用</string>
+    <string name="account_delete">刪除帳號</string>
+    <string name="account_display_name">名稱</string>
+    <string name="account_role_admin">管理員</string>
+    <string name="account_role_mentor">指導老師</string>
+    <string name="account_role_viewer">檢視者</string>
+    <string name="account_role_admin_help">所有權限，另外可管理帳號、簽到螢幕與系統維護</string>
+    <string name="account_role_mentor_help">核准與編輯人員、幫人簽退、給分、標記團隊日</string>
+    <string name="account_role_viewer_help">可以看所有頁面並下載匯出檔，但不能修改任何資料</string>
+    <string name="account_reset_title">要重設 %1$s 的密碼嗎？</string>
+    <string name="account_reset_text">對方會在所有裝置上被登出，並取得一組臨時密碼，下次登入時必須更改。</string>
+    <string name="account_delete_title">要刪除 %1$s 的帳號嗎？</string>
+    <string name="account_delete_text">對方將無法再登入。他給過的分數仍會保留他的名字。</string>
+    <string name="account_add">新增帳號</string>
+    <string name="account_add_help">管理員管理一切；指導老師負責工作室日常；檢視者只能查看。</string>
+    <string name="account_create">建立帳號</string>
+    <string name="account_username_short">帳號至少需要 2 個字元。</string>
+    <string name="account_password_title">臨時密碼</string>
+    <string name="account_password_text">請當面或用訊息交給 %1$s。這組密碼只會顯示一次，對方第一次登入時會設定自己的密碼。</string>
+
+    <!-- 簽到螢幕 -->
+    <string name="kiosks_title">簽到螢幕</string>
+    <string name="kiosks_paired_title">僅限已配對的螢幕</string>
+    <string name="kiosks_paired_text">只有與伺服器配對過的螢幕才能使用相機並看到名字，所以伺服器可以安全地放在公開網址上。</string>
+    <string name="kiosks_open_title">任何瀏覽器</string>
+    <string name="kiosks_open_text">任何連得到伺服器的瀏覽器都能當簽到機。在工作室內網沒問題；公開到網路上之前請改用配對模式（FC_KIOSK_ACCESS=paired）。</string>
+    <string name="kiosks_empty">沒有已配對的螢幕。只有設定 FC_KIOSK_ACCESS=paired 時才需要。</string>
+    <string name="kiosk_added">%2$s 於 %1$s 配對</string>
+    <string name="kiosk_last_used">上次使用 %1$s</string>
+    <string name="kiosk_never_used">尚未使用</string>
+    <string name="kiosk_remove_title">要移除「%1$s」嗎？</string>
+    <string name="kiosk_remove_text">該螢幕將無法再當簽到機，直到重新配對。</string>
+    <string name="kiosks_how_title">如何配對螢幕</string>
+    <string name="kiosks_how_text">螢幕要在它自己的瀏覽器裡配對，而不是在這個 App。請在要當簽到機的平板或電腦上開啟伺服器網址，登入管理後台，到「系統」頁面選擇「把這個瀏覽器設為簽到機」。</string>
+
+    <!-- 系統 -->
+    <string name="system_title">系統</string>
+    <string name="system_server">伺服器</string>
+    <string name="system_app">名稱</string>
+    <string name="system_address">網址</string>
+    <string name="system_engine">臉部辨識引擎</string>
+    <string name="system_faces">記憶體中的臉部照片</string>
+    <string name="system_faces_value">%2$d 人共 %1$d 張照片</string>
+    <string name="system_kiosks">簽到機</string>
+    <string name="system_kiosks_paired">僅限已配對的螢幕</string>
+    <string name="system_kiosks_open">任何瀏覽器</string>
+    <string name="system_rules">工作室規則</string>
+    <string name="system_timezone">時區</string>
+    <string name="system_closing">關門時間</string>
+    <string name="system_auto_out">為未簽退者自動簽退</string>
+    <string name="system_auto_out_at">於 %1$s</string>
+    <string name="system_season">本季時數起算日</string>
+    <string name="system_mentor">無指導老師時提醒</string>
+    <string name="system_approval">新隊員需核准</string>
+    <string name="system_guest_pass">訪客證有效時間</string>
+    <string name="system_cooldown">重複辨識忽略時間</string>
+    <string name="system_threshold">比對門檻</string>
+    <string name="system_min_face">最小可接受臉部</string>
+    <string name="system_retention">未登記臉孔保留</string>
+    <string name="system_rules_note">設定值來自伺服器的 FC_* 環境變數。請在該處修改後重新啟動伺服器。</string>
+    <string name="export_title">匯出資料</string>
+    <string name="export_text">人員、出入紀錄、時數、每日出席、積分、團隊日、深夜留校與未登記臉孔，全部存成試算表（CSV）並打包為一個 ZIP。不含臉部照片。</string>
+    <string name="export_all">下載全部資料</string>
+    <string name="export_daily">每日匯出</string>
+    <string name="export_daily_off">每日自動匯出已關閉（FC_AUTO_EXPORT_DAYS=0）。</string>
+    <string name="download">下載</string>
+    <string name="downloading">下載中…</string>
+    <string name="saved_file">已將 %1$s 存到「下載」</string>
+    <string name="maintenance_title">維護</string>
+    <string name="purge_title">刪除過期訪客</string>
+    <string name="purge_text">刪除訪客證已到期的訪客及其臉部照片，辨識紀錄會保留。</string>
+    <string name="purge_action">刪除過期訪客</string>
+    <string name="reindex_title">重新載入臉部照片</string>
+    <string name="reindex_text">從資料庫重建記憶體中的索引，適合在還原備份後使用。</string>
+    <string name="reindex_action">重新載入</string>
+    <string name="clear_log_title">清除出入紀錄</string>
+    <string name="clear_log_text">刪除所有辨識紀錄。時數、出席與積分都是由紀錄計算而來，會一併歸零。請先下載匯出檔。</string>
+    <string name="clear_log_action">清除紀錄</string>
+
+    <!-- 更多 -->
+    <string name="more_signed_in_as">已登入・%1$s</string>
+    <string name="more_reports">報表</string>
+    <string name="more_hours">每位隊員在工作室的時間</string>
+    <string name="more_calendar">每天誰有來，以及團隊日</string>
+    <string name="more_points">出席積分與排行榜</string>
+    <string name="more_log">簽到機的每一筆辨識紀錄</string>
+    <string name="more_captures">簽到機不認得的臉孔</string>
+    <string name="more_admin">管理</string>
+    <string name="more_accounts">誰可以登入，以及權限</string>
+    <string name="more_kiosks">當作簽到機的螢幕</string>
+    <string name="more_system">設定、資料匯出與維護</string>
+    <string name="more_this_phone">這支手機</string>
+    <string name="more_settings">伺服器網址與深夜提醒</string>
+    <string name="more_sign_out">在這支手機上登出</string>
+
+    <!-- 通知 -->
+    <string name="channel_name">深夜留校</string>
+    <string name="channel_text">午夜過後仍有人在工作室簽到中</string>
+    <string name="late_text">%1$s。請確認他們是否真的還在。</string>
+
+    <!-- 數量 -->
+    <plurals name="late_title">
+        <item quantity="other">午夜過後：仍有 %d 人簽到中</item>
+    </plurals>
+    <plurals name="after_closing_title">
+        <item quantity="other">已過關門時間（%1$s），仍有 %2$d 人在場</item>
+    </plurals>
+    <plurals name="people_count">
+        <item quantity="other">%d 人</item>
+    </plurals>
+    <plurals name="showing_people">
+        <item quantity="other">顯示 %d 人</item>
+    </plurals>
+    <plurals name="signed_out_people">
+        <item quantity="other">已簽退 %d 人。</item>
+    </plurals>
+    <plurals name="members_count">
+        <item quantity="other">%d 位隊員</item>
+    </plurals>
+    <plurals name="students">
+        <item quantity="other">學生 %d</item>
+    </plurals>
+    <plurals name="mentors">
+        <item quantity="other">指導老師 %d</item>
+    </plurals>
+    <plurals name="guests">
+        <item quantity="other">訪客 %d 人</item>
+    </plurals>
+    <plurals name="profiles">
+        <item quantity="other">%d 筆</item>
+    </plurals>
+    <plurals name="passes_expired">
+        <item quantity="other">%d 張訪客證已過期</item>
+    </plurals>
+    <plurals name="no_mentor_text">
+        <item quantity="other">%d 位學生已簽到，指導老師到場前機具一律不開。</item>
+    </plurals>
+    <plurals name="unregistered_today">
+        <item quantity="other">今天有 %d 張未登記的臉孔</item>
+    </plurals>
+    <plurals name="faces_count">
+        <item quantity="other">%d 張臉孔</item>
+    </plurals>
+    <plurals name="seen_times">
+        <item quantity="other">出現 %d 次</item>
+    </plurals>
+    <plurals name="photos_added">
+        <item quantity="other">已加入 %d 張照片</item>
+    </plurals>
+    <plurals name="photos_ready">
+        <item quantity="other">已準備 %d 張照片</item>
+    </plurals>
+    <plurals name="delete_person_text">
+        <item quantity="other">將刪除此人的資料與 %d 張臉部照片，過去的進出紀錄會保留。</item>
+    </plurals>
+    <plurals name="pass_hours">
+        <item quantity="other">%d 小時</item>
+    </plurals>
+    <plurals name="pass_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="pass_weeks">
+        <item quantity="other">%d 週</item>
+    </plurals>
+    <plurals name="hours_count">
+        <item quantity="other">%d 小時</item>
+    </plurals>
+    <plurals name="days_count">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="seconds_count">
+        <item quantity="other">%d 秒</item>
+    </plurals>
+    <plurals name="team_days">
+        <item quantity="other">%d 個團隊日</item>
+    </plurals>
+    <plurals name="late_nights_count">
+        <item quantity="other">%d 次深夜留校</item>
+    </plurals>
+    <plurals name="events_count">
+        <item quantity="other">%d 筆紀錄</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="other">%d 個帳號</item>
+    </plurals>
+    <plurals name="screens_count">
+        <item quantity="other">%d 個螢幕</item>
+    </plurals>
+    <plurals name="export_daily_on">
+        <item quantity="other">伺服器每天早上也會自動儲存 · 保留最近 %d 天</item>
+    </plurals>
+    <plurals name="purged">
+        <item quantity="other">已刪除 %d 位過期訪客。</item>
+    </plurals>
+    <plurals name="reindexed">
+        <item quantity="other">已重新載入 %d 張臉部照片。</item>
+    </plurals>
+    <plurals name="log_cleared">
+        <item quantity="other">已刪除 %d 筆紀錄。</item>
+    </plurals>
+</resources>

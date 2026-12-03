@@ -195,6 +195,14 @@
     <article class="view view-group">
       <p class="eyebrow kicker"><span class="sq tone-accent"></span> <span data-field="kicker"></span></p>
       <ul class="group-list" data-slot="list" aria-live="polite"></ul>
+      <section class="group-register" data-slot="group-register" hidden>
+        <p class="eyebrow"><span class="sq sq-hollow"></span> <span data-field="group-register-kicker"></span></p>
+        <p class="group-register-text" data-i18n="kiosk.batch.groupText">Register together: a short form for each of you, one after another, using the photos just saved. Nobody has to step up to the camera.</p>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="button" data-action="batch-user" data-i18n="kiosk.batch.allUser">We're on the team</button>
+          <button class="btn" type="button" data-action="batch-guest" data-i18n="kiosk.batch.allGuest">We're visiting</button>
+        </div>
+      </section>
     </article>
   </template>
 
@@ -253,11 +261,20 @@
         </div>
       </div>
 
+      <div class="batch-strip" data-slot="batch" hidden>
+        <div class="batch-head">
+          <p class="eyebrow"><span class="sq tone-accent"></span> <span data-field="batch-step"></span></p>
+          <ol class="batch-dots" data-slot="batch-dots" aria-hidden="true"></ol>
+        </div>
+        <p class="batch-done" data-field="batch-done"></p>
+      </div>
+
       <h1 class="display headline headline-sm" data-field="title"></h1>
       <p class="muted" data-field="subtitle"></p>
 
       <fieldset class="step">
         <legend><span class="balloon">1</span> <span data-i18n="kiosk.register.step1">About you</span></legend>
+        <p class="batch-carried" data-field="batch-carried" hidden></p>
         <div class="grid-2">
           <label class="field span-2">
             <span class="field-label req" data-i18n="kiosk.register.fullName">Full name</span>
@@ -347,6 +364,7 @@
 
       <div class="form-actions">
         <button class="btn btn-primary btn-lg" type="submit" data-i18n="kiosk.register.submit">Take photos and register</button>
+        <button class="btn btn-lg" type="button" data-action="batch-skip" data-i18n="kiosk.batch.skip" hidden>Skip this person</button>
         <button class="btn btn-quiet btn-lg" type="button" data-action="cancel" data-i18n="common.cancel">Cancel</button>
       </div>
     </form>
@@ -383,6 +401,21 @@
 
       <div class="form-actions">
         <button class="btn btn-primary btn-lg" type="button" data-action="retry" data-i18n="kiosk.success.continue">Continue</button>
+        <button class="btn btn-lg" type="button" data-action="register-another" data-i18n="kiosk.batch.another">Register someone else</button>
+        <span class="mono small muted" data-field="timeout"></span>
+      </div>
+    </article>
+  </template>
+
+  <template id="view-batch-done">
+    <article class="view view-batch-done">
+      <p class="eyebrow kicker"><span class="sq tone-accent"></span> <span data-field="kicker"></span></p>
+      <h1 class="display headline headline-sm" data-field="headline"></h1>
+      <p class="lede" data-field="message"></p>
+      <ul class="group-list" data-slot="list"></ul>
+      <div class="form-actions">
+        <button class="btn btn-primary btn-lg" type="button" data-action="retry" data-i18n="kiosk.success.continue">Continue</button>
+        <button class="btn btn-lg" type="button" data-action="register-another" data-i18n="kiosk.batch.another">Register someone else</button>
         <span class="mono small muted" data-field="timeout"></span>
       </div>
     </article>

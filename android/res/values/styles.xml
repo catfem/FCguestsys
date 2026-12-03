@@ -10,5 +10,20 @@
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:textColorPrimary">@color/fg</item>
         <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:alertDialogTheme">@style/Theme.Workshop.Dialog</item>
+    </style>
+
+    <!-- Dialogs in the app's colours, with buttons in sentence case like the rest of the app. -->
+    <style name="Theme.Workshop.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">@color/surface_2</item>
+        <item name="android:colorAccent">@color/accent_fg</item>
+        <item name="android:textColorPrimary">@color/fg</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:buttonBarButtonStyle">@style/Workshop.DialogButton</item>
+    </style>
+
+    <style name="Workshop.DialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
     </style>
 </resources>

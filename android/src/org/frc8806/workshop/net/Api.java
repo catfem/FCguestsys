@@ -1,0 +1,391 @@
+package org.frc8806.workshop.net;
+
+import android.content.Context;
+import android.net.Uri;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * The FCguestsys server's JSON API, one method per endpoint (see the API table in the main
+ * README). Every call blocks: run it with {@link org.frc8806.workshop.Async}. Errors arrive as
+ * {@link ApiException} (the server said no), {@link Http.UntrustedServer} (certificate) or
+ * another {@link IOException} (cannot reach the server).
+ */
+public final class Api {
+    /** The signed-in account. */
+    public static final class Session {
+        public final String username;
+        public final String displayName;
+        public final String role; // admin, mentor or viewer
+        public final boolean mustChangePassword;
+
+        Session(JSONObject json) {
+            username = json.optString("username");
+            displayName = Json.str(json, "display_name", username);
+            role = json.optString("role", "viewer");
+            mustChangePassword = json.optBoolean("must_change_password");
+        }
+
+        /** Mentors and admins change things; viewers only look. */
+        public boolean canEdit() {
+            return "admin".equals(role) || "mentor".equals(role);
+        }
+
+        public boolean isAdmin() {
+            return "admin".equals(role);
+        }
+    }
+
+    private static final int TIMEOUT = 15000;
+    private static final int SLOW = 120000; // uploads, exports
+    private static Api instance;
+
+    private final Context app;
+    private volatile Session session;
+
+    private Api(Context context) {
+        app = context.getApplicationContext();
+    }
+
+    public static synchronized Api get(Context context) {
+        if (instance == null) instance = new Api(context);
+        return instance;
+    }
+
+    /** Forget the cached sign-in, e.g. after connecting to another server. */
+    public void reset() {
+        session = null;
+    }
+
+    /** The account signed in on this phone, as last seen; null before {@link #checkSession}. */
+    public Session session() {
+        return session;
+    }
+
+    public String base() {
+        return Server.url(app);
+    }
+
+    /* ------------------------------------------------------------------- transport */
+
+    private Http.Response call(String method, String path, byte[] body, String type, int timeout) throws IOException {
+        String base = Server.url(app);
+        if (base == null) throw new IOException("No server set up");
+        Cookies cookies = Cookies.get(app);
+        Http.Response response = Http.send(method, base + path, body, type, cookies.header(), Server.pin(app), timeout);
+        cookies.store(response.header("Set-Cookie"));
+        if (response.code >= 400) {
+            ApiException error = ApiException.from(response);
+            if (error.signedOut() && !path.equals("/api/auth/login")) {
+                cookies.clearSession();
+                session = null;
+            }
+            throw error;
+        }
+        if (response.code >= 300) throw new IOException("Unexpected redirect (" + response.code + ")");
+        return response;
+    }
+
+    private JSONObject object(String method, String path, JSONObject body) throws IOException {
+        byte[] data = body == null ? null : body.toString().getBytes(StandardCharsets.UTF_8);
+        return parseObject(call(method, path, data, "application/json", TIMEOUT));
+    }
+
+    private JSONObject object(String path, Multipart form) throws IOException {
+        return parseObject(call("POST", path, form.bytes(), form.contentType(), SLOW));
+    }
+
+    private JSONArray array(String path) throws IOException {
+        Http.Response response = call("GET", path, null, null, TIMEOUT);
+        try {
+            return new JSONArray(response.text());
+        } catch (JSONException e) {
+            throw new IOException("Not a JSON list", e);
+        }
+    }
+
+    private static JSONObject parseObject(Http.Response response) throws IOException {
+        if (response.body.length == 0) return new JSONObject();
+        try {
+            return new JSONObject(response.text());
+        } catch (JSONException e) {
+            throw new IOException("Not a JSON object", e);
+        }
+    }
+
+    private void delete(String path) throws IOException {
+        call("DELETE", path, null, null, TIMEOUT);
+    }
+
+    private byte[] bytes(String path, int timeout) throws IOException {
+        return call("GET", path, null, null, timeout).body;
+    }
+
+    /** "/path?a=1&b=2", leaving out empty values. */
+    private static String query(String path, String... pairs) {
+        Uri.Builder builder = new Uri.Builder().encodedPath(path);
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            if (pairs[i + 1] != null && !pairs[i + 1].isEmpty()) builder.appendQueryParameter(pairs[i], pairs[i + 1]);
+        }
+        return builder.build().toString();
+    }
+
+    private static JSONObject json(Object... pairs) {
+        JSONObject out = new JSONObject();
+        try {
+            for (int i = 0; i + 1 < pairs.length; i += 2) out.put((String) pairs[i], pairs[i + 1] == null ? JSONObject.NULL : pairs[i + 1]);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        return out;
+    }
+
+    /* ---------------------------------------------------------------------- server */
+
+    /** {"status": "ok", "version": ...}; also checks that this is an FCguestsys server. */
+    public JSONObject health() throws IOException {
+        return object("GET", "/api/health", null);
+    }
+
+    /* ------------------------------------------------------------------ signing in */
+
+    public Session login(String username, String password) throws IOException {
+        JSONObject info = object("POST", "/api/auth/login", json("username", username, "password", password));
+        session = new Session(info);
+        return session;
+    }
+
+    /** Who is signed in, or null when nobody is. */
+    public Session checkSession() throws IOException {
+        if (!Cookies.get(app).has(Cookies.SESSION)) {
+            session = null;
+            return null;
+        }
+        JSONObject info = object("GET", "/api/auth/session", null);
+        session = info.optBoolean("authenticated") ? new Session(info) : null;
+        return session;
+    }
+
+    public void logout() throws IOException {
+        try {
+            object("POST", "/api/auth/logout", null);
+        } finally {
+            Cookies.get(app).clearSession();
+            session = null;
+        }
+    }
+
+    public Session changePassword(String current, String next) throws IOException {
+        session = new Session(object("POST", "/api/auth/password", json("current_password", current, "new_password", next)));
+        return session;
+    }
+
+    /* -------------------------------------------------------------- the workshop */
+
+    public JSONObject stats() throws IOException {
+        return object("GET", "/api/admin/stats", null);
+    }
+
+    public JSONObject presence() throws IOException {
+        return object("GET", "/api/admin/presence", null);
+    }
+
+    public JSONObject signOutEveryone() throws IOException {
+        return object("POST", "/api/admin/maintenance/sign-out-everyone", null);
+    }
+
+    public JSONObject hours() throws IOException {
+        return object("GET", "/api/admin/hours", null);
+    }
+
+    /** One page of the access log; direction "in"/"out", granted "true"/"false", or null. */
+    public JSONObject events(int limit, int offset, String direction, String granted, String q, Integer personId) throws IOException {
+        return object("GET", query("/api/admin/events", "limit", Integer.toString(limit), "offset", Integer.toString(offset),
+                "direction", direction, "granted", granted, "q", q,
+                "person_id", personId == null ? null : personId.toString()), null);
+    }
+
+    public JSONObject clearLog() throws IOException {
+        return object("DELETE", "/api/admin/events", null);
+    }
+
+    /* ---------------------------------------------------------------------- people */
+
+    /** type "user"/"guest", status "active"/"pending"/"disabled", inside "true"/"false", or null. */
+    public JSONArray people(String q, String type, String status, String inside) throws IOException {
+        return array(query("/api/admin/people", "q", q, "type", type, "status", status, "inside", inside));
+    }
+
+    public JSONObject person(int id) throws IOException {
+        return object("GET", "/api/admin/people/" + id, null);
+    }
+
+    /** Only the fields in {@code changes} change. */
+    public JSONObject updatePerson(int id, JSONObject changes) throws IOException {
+        return object("PATCH", "/api/admin/people/" + id, changes);
+    }
+
+    public void deletePerson(int id) throws IOException {
+        delete("/api/admin/people/" + id);
+    }
+
+    /** {@code form} holds the profile fields; photos are added here. */
+    public JSONObject createPerson(Multipart form, java.util.List<byte[]> photos) throws IOException {
+        for (int i = 0; i < photos.size(); i++) form.jpeg("images", photos.get(i), i + 1);
+        return object("/api/admin/people", form);
+    }
+
+    public JSONArray addSamples(int personId, java.util.List<byte[]> photos) throws IOException {
+        Multipart form = new Multipart();
+        for (int i = 0; i < photos.size(); i++) form.jpeg("images", photos.get(i), i + 1);
+        Http.Response response = call("POST", "/api/admin/people/" + personId + "/samples", form.bytes(), form.contentType(), SLOW);
+        try {
+            return new JSONArray(response.text());
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    public void deleteSample(int sampleId) throws IOException {
+        delete("/api/admin/samples/" + sampleId);
+    }
+
+    public byte[] sampleImage(int sampleId) throws IOException {
+        return bytes("/api/admin/samples/" + sampleId + "/image", TIMEOUT);
+    }
+
+    /* ------------------------------------------------------- unregistered faces */
+
+    public JSONArray captures() throws IOException {
+        return array("/api/admin/captures");
+    }
+
+    public byte[] capturePhoto(int captureId) throws IOException {
+        return bytes("/api/admin/captures/" + captureId + "/photo", TIMEOUT);
+    }
+
+    public JSONObject registerCapture(int captureId, Multipart form) throws IOException {
+        return object("/api/admin/captures/" + captureId + "/register", form);
+    }
+
+    public void deleteCapture(int captureId) throws IOException {
+        delete("/api/admin/captures/" + captureId);
+    }
+
+    /* ---------------------------------------------------------- calendar, points */
+
+    /** month "YYYY-MM", or null for this month. */
+    public JSONObject calendar(String month) throws IOException {
+        return object("GET", query("/api/admin/calendar", "month", month), null);
+    }
+
+    public JSONObject calendarDay(String date) throws IOException {
+        return object("GET", "/api/admin/calendar/" + date, null);
+    }
+
+    public JSONObject setTeamDay(String date, String title) throws IOException {
+        return object("PUT", "/api/admin/calendar/" + date + "/team-day", json("title", title));
+    }
+
+    public JSONObject clearTeamDay(String date) throws IOException {
+        return object("DELETE", "/api/admin/calendar/" + date + "/team-day", null);
+    }
+
+    /** period "week", "month" or "season". */
+    public JSONObject points(String period) throws IOException {
+        return object("GET", query("/api/admin/points", "period", period), null);
+    }
+
+    public JSONObject addAdjustment(int personId, int points, String reason) throws IOException {
+        return object("POST", "/api/admin/points/adjustments", json("person_id", personId, "points", points, "reason", reason));
+    }
+
+    public void deleteAdjustment(int id) throws IOException {
+        delete("/api/admin/points/adjustments/" + id);
+    }
+
+    /* ---------------------------------------------------------- accounts, system */
+
+    public JSONArray accounts() throws IOException {
+        return array("/api/admin/accounts");
+    }
+
+    /** Returns {"account": ..., "temporary_password": ...}. */
+    public JSONObject createAccount(String username, String displayName, String role) throws IOException {
+        return object("POST", "/api/admin/accounts", json("username", username, "display_name", displayName, "role", role));
+    }
+
+    public JSONObject updateAccount(int id, JSONObject changes) throws IOException {
+        return object("PATCH", "/api/admin/accounts/" + id, changes);
+    }
+
+    public JSONObject resetPassword(int id) throws IOException {
+        return object("POST", "/api/admin/accounts/" + id + "/reset-password", null);
+    }
+
+    public void deleteAccount(int id) throws IOException {
+        delete("/api/admin/accounts/" + id);
+    }
+
+    public JSONArray kioskDevices() throws IOException {
+        return array("/api/admin/kiosk-devices");
+    }
+
+    public void removeKioskDevice(int id) throws IOException {
+        delete("/api/admin/kiosk-devices/" + id);
+    }
+
+    public JSONObject system() throws IOException {
+        return object("GET", "/api/admin/system", null);
+    }
+
+    public JSONObject purgeExpiredGuests() throws IOException {
+        return object("POST", "/api/admin/maintenance/purge-expired-guests", null);
+    }
+
+    public JSONObject reloadIndex() throws IOException {
+        return object("POST", "/api/admin/maintenance/reload-index", null);
+    }
+
+    public JSONObject exports() throws IOException {
+        return object("GET", "/api/admin/exports", null);
+    }
+
+    /** Everything as CSV files in one ZIP. */
+    public Download exportAll() throws IOException {
+        return download("/api/admin/export");
+    }
+
+    public Download exportFile(String name) throws IOException {
+        return download("/api/admin/exports/" + Uri.encode(name));
+    }
+
+    /** A file from the server, with the name it suggests. */
+    public static final class Download {
+        public final String name;
+        public final String type;
+        public final byte[] data;
+
+        Download(String name, String type, byte[] data) {
+            this.name = name;
+            this.type = type;
+            this.data = data;
+        }
+    }
+
+    private Download download(String path) throws IOException {
+        Http.Response response = call("GET", path, null, null, SLOW);
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        for (String disposition : response.header("Content-Disposition")) {
+            int at = disposition.indexOf("filename=");
+            if (at >= 0) name = disposition.substring(at + 9).replace("\"", "").split(";")[0].trim();
+        }
+        String type = response.contentType.split(";")[0].trim();
+        return new Download(Uri.decode(name), type.isEmpty() ? "application/octet-stream" : type, response.body);
+    }
+}

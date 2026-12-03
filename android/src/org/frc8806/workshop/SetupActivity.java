@@ -1,12 +1,8 @@
 package org.frc8806.workshop;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -18,18 +14,23 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import org.frc8806.workshop.net.Api;
+import org.frc8806.workshop.net.Http;
+import org.frc8806.workshop.net.Server;
+import org.frc8806.workshop.ui.Errors;
+import org.frc8806.workshop.ui.Format;
+import org.frc8806.workshop.ui.Ui;
 import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
-/** First screen (and Settings): which workshop server to use, and late-night alerts. */
-public class SetupActivity extends Activity {
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final Handler main = new Handler(Looper.getMainLooper());
+/**
+ * First screen, and Settings: which workshop server to use (trusting a self-signed certificate
+ * when the server has one), the account signed in on this phone, and late-night alerts.
+ */
+public class SetupActivity extends BaseActivity {
     private EditText address;
     private TextView status;
     private TextView connect;
@@ -38,29 +39,29 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        LinearLayout column = Ui.column(this);
         int pad = Ui.dp(this, 24);
-
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(pad, pad, pad, pad);
+        String current = Server.url(this);
 
+        LinearLayout top = Ui.row(this);
         ImageView crest = new ImageView(this);
         crest.setImageResource(R.drawable.crest);
         crest.setContentDescription(getString(R.string.app_name));
-        column.addView(crest, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
+        top.addView(crest, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64)));
+        Ui.addSpacer(top);
+        if (current != null) {
+            TextView close = Ui.button(this, getString(R.string.done), Ui.Tone.QUIET);
+            close.setOnClickListener(v -> finish());
+            top.addView(close);
+        }
+        column.addView(top, Ui.matchWrap());
 
-        TextView kicker = Ui.eyebrow(this, getString(R.string.setup_kicker));
-        column.addView(kicker, spaced(28));
+        column.addView(Ui.eyebrow(this, getString(current == null ? R.string.setup_kicker : R.string.settings)), Ui.top(this, 24));
+        column.addView(Ui.title(this, getString(R.string.setup_title), 30), Ui.top(this, 8));
+        column.addView(Ui.body(this, getString(R.string.setup_lede)), Ui.top(this, 12));
 
-        TextView title = Ui.text(this, getString(R.string.setup_title), 32, Ui.FG, Ui.DISPLAY);
-        title.setLineSpacing(0, 1.05f);
-        column.addView(title, spaced(8));
-
-        TextView lede = Ui.text(this, getString(R.string.setup_lede), 15, Ui.MUTED, null);
-        lede.setLineSpacing(0, 1.3f);
-        column.addView(lede, spaced(12));
-
-        column.addView(Ui.eyebrow(this, getString(R.string.setup_label)), spaced(32));
+        column.addView(Ui.eyebrow(this, getString(R.string.setup_label)), Ui.top(this, 28));
         address = new EditText(this);
         address.setSingleLine(true);
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -70,6 +71,7 @@ public class SetupActivity extends Activity {
         address.setTextColor(Ui.FG);
         address.setTypeface(Ui.MONO);
         address.setTextSize(17);
+        address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.RULE_3));
         address.setOnEditorActionListener((view, action, event) -> {
             if (action == EditorInfo.IME_ACTION_GO) {
                 startCheck();
@@ -77,68 +79,100 @@ public class SetupActivity extends Activity {
             }
             return false;
         });
-        String current = Server.url(this);
         if (current != null) address.setText(current);
-        column.addView(address, spaced(4));
+        column.addView(address, Ui.top(this, 4));
 
-        status = Ui.text(this, current != null ? getString(R.string.setup_current, current) : "", 14, Ui.MUTED, null);
-        status.setLineSpacing(0, 1.3f);
-        column.addView(status, spaced(8));
-
-        connect = Ui.button(this, getString(R.string.setup_connect), true);
+        status = Ui.small(this, current != null ? getString(R.string.setup_current, current) : "");
+        column.addView(status, Ui.top(this, 8));
+        connect = Ui.button(this, getString(current == null ? R.string.setup_connect : R.string.setup_change), Ui.Tone.ACCENT);
         connect.setOnClickListener(view -> startCheck());
-        LinearLayout.LayoutParams buttonParams = spaced(20);
-        buttonParams.width = LinearLayout.LayoutParams.WRAP_CONTENT;
-        column.addView(connect, buttonParams);
+        column.addView(connect, Ui.wrapTop(this, 16));
 
-        column.addView(Ui.rule(this), ruleParams(36));
+        if (current != null) account(column);
+        alerts(column);
 
-        LinearLayout alertsRow = new LinearLayout(this);
-        alertsRow.setOrientation(LinearLayout.HORIZONTAL);
-        alertsRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout alertsText = new LinearLayout(this);
-        alertsText.setOrientation(LinearLayout.VERTICAL);
-        alertsText.addView(Ui.text(this, getString(R.string.setup_alerts), 17, Ui.FG, Ui.MEDIUM));
-        TextView alertsHelp = Ui.text(this, getString(R.string.setup_alerts_text), 13, Ui.MUTED, null);
-        alertsHelp.setLineSpacing(0, 1.3f);
-        alertsText.addView(alertsHelp, spaced(4));
-        alertsRow.addView(alertsText, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Switch alerts = new Switch(this);
-        alerts.setChecked(Server.alerts(this));
-        alerts.setOnCheckedChangeListener((button, on) -> {
-            Server.setAlerts(this, on);
-            LateNightJob.schedule(this);
-        });
-        alertsRow.addView(alerts);
-        column.addView(alertsRow, spaced(20));
-
-        column.addView(Ui.text(this, getString(R.string.setup_version, versionName()), 12, Ui.DIM, Ui.MONO), spaced(36));
+        column.addView(Ui.mono(this, getString(R.string.setup_version, versionName()), Ui.DIM), Ui.top(this, 36));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Ui.BG);
         scroll.addView(column);
-        Ui.padForSystemBars(scroll);
+        Ui.padForSystemBars(scroll, true, true);
         setContentView(scroll);
     }
 
-    @Override
-    protected void onDestroy() {
-        worker.shutdownNow();
-        super.onDestroy();
+    /* ------------------------------------------------------------------- account */
+
+    private void account(LinearLayout column) {
+        Ui.addRule(column, 32);
+        column.addView(Ui.eyebrow(this, getString(R.string.setup_account)), Ui.top(this, 20));
+        TextView who = Ui.body(this, getString(R.string.loading));
+        column.addView(who, Ui.top(this, 6));
+        LinearLayout buttons = Ui.row(this);
+        TextView password = Ui.button(this, getString(R.string.password_change), Ui.Tone.NEUTRAL);
+        password.setOnClickListener(v -> changePassword());
+        buttons.addView(password);
+        TextView signOut = Ui.button(this, getString(R.string.sign_out), Ui.Tone.QUIET);
+        signOut.setOnClickListener(v -> signOut());
+        buttons.addView(signOut, Ui.left(this, 12));
+        buttons.setVisibility(View.GONE);
+        column.addView(buttons, Ui.top(this, 14));
+
+        Async.run(this, () -> {
+            Api.Session session = api().session();
+            return session != null ? session : api().checkSession();
+        }, session -> {
+            if (session == null) {
+                who.setText(R.string.setup_signed_out);
+                return;
+            }
+            String name = session.displayName.isEmpty() ? session.username : session.displayName;
+            who.setText(getString(R.string.setup_signed_in, name, Format.accountRole(this, session.role)));
+            buttons.setVisibility(View.VISIBLE);
+        }, error -> who.setText(Errors.message(this, error)));
     }
 
-    private LinearLayout.LayoutParams spaced(int topDp) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.topMargin = Ui.dp(this, topDp);
-        return params;
+    private void changePassword() {
+        PasswordForm form = new PasswordForm(this, false);
+        android.app.AlertDialog[] dialog = new android.app.AlertDialog[1];
+        dialog[0] = form(getString(R.string.password_change), form.view, getString(R.string.password_save), () -> {
+            if (!form.valid()) return false;
+            Async.run(this, () -> api().changePassword(form.current(), form.next()), session -> {
+                dialog[0].dismiss();
+                toast(R.string.password_changed);
+            }, failure -> {
+                if (!signedOutBy(failure)) form.showError(Errors.message(this, failure));
+            });
+            return false;
+        });
     }
 
-    private LinearLayout.LayoutParams ruleParams(int topDp) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
-        params.topMargin = Ui.dp(this, topDp);
-        return params;
+    private void signOut() {
+        confirm(getString(R.string.sign_out_confirm), null, getString(R.string.sign_out), () -> Async.run(this, () -> {
+            api().logout();
+            return true;
+        }, done -> signIn(0), failure -> signIn(0)));
+    }
+
+    /* -------------------------------------------------------------------- alerts */
+
+    private void alerts(LinearLayout column) {
+        Ui.addRule(column, 32);
+        LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout text = Ui.column(this);
+        text.addView(Ui.text(this, getString(R.string.setup_alerts), 17, Ui.FG, Ui.MEDIUM));
+        text.addView(Ui.small(this, getString(R.string.setup_alerts_text)), Ui.top(this, 4));
+        row.addView(text, Ui.fill());
+        Switch alerts = new Switch(this);
+        alerts.setChecked(Server.alerts(this));
+        alerts.setContentDescription(getString(R.string.setup_alerts));
+        alerts.setOnCheckedChangeListener((button, on) -> {
+            Server.setAlerts(this, on);
+            LateNightJob.schedule(this);
+        });
+        row.addView(alerts);
+        column.addView(row, Ui.top(this, 20));
     }
 
     private String versionName() {
@@ -159,7 +193,7 @@ public class SetupActivity extends Activity {
             showStatus(getString(R.string.setup_empty), true);
             return;
         }
-        // Without a scheme, try HTTPS first (camera needs it), then plain HTTP.
+        // Without a scheme, try HTTPS first, then plain HTTP (common on a school network).
         List<String> candidates = new ArrayList<>();
         if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
             candidates.add(cleaned);
@@ -174,66 +208,57 @@ public class SetupActivity extends Activity {
         String base = candidates.get(index);
         setBusy(true);
         showStatus(getString(R.string.setup_checking, base), false);
-        worker.execute(() -> {
-            try {
-                Http.Response health = Http.get(base + "/api/health", null, pin);
-                JSONObject body = health.code == 200 ? new JSONObject(health.body) : null;
-                if (body == null || !"ok".equals(body.optString("status"))) {
-                    main.post(() -> fail(getString(R.string.setup_not_server, base)));
-                    return;
-                }
-                Http.Response config = Http.get(base + "/api/kiosk/config", null, pin);
-                JSONObject team = config.code == 200 ? new JSONObject(config.body) : new JSONObject();
-                String label = team.optString("team_number", "?") + " " + team.optString("team_name", "");
-                String version = body.optString("version", "?");
-                main.post(() -> connected(base, pin, label.trim(), version));
-            } catch (Http.UntrustedServer e) {
-                main.post(() -> askToTrust(candidates, index, e));
-            } catch (IOException e) {
-                main.post(() -> {
-                    if (index + 1 < candidates.size()) {
-                        check(candidates, index + 1, pin);
-                    } else {
-                        fail(getString(R.string.setup_unreachable, base));
-                    }
-                });
-            } catch (Exception e) {
-                main.post(() -> fail(getString(R.string.setup_not_server, base)));
-            }
+        Async.run(this, () -> {
+            Http.Response health = Http.send("GET", base + "/api/health", null, null, null, pin, 10000);
+            JSONObject body = health.code == 200 ? new JSONObject(health.text()) : null;
+            if (body == null || !"ok".equals(body.optString("status"))) return null;
+            Http.Response config = Http.send("GET", base + "/api/kiosk/config", null, null, null, pin, 10000);
+            JSONObject team = config.code == 200 ? new JSONObject(config.text()) : new JSONObject();
+            return new String[] {(team.optString("team_number", "") + " " + team.optString("team_name", "")).trim(), body.optString("version", "?")};
+        }, found -> {
+            if (found == null) fail(getString(R.string.setup_not_server, base));
+            else connected(base, pin, found[0], found[1]);
+        }, error -> {
+            if (error instanceof Http.UntrustedServer) askToTrust(candidates, index, (Http.UntrustedServer) error);
+            else if (error instanceof IOException && index + 1 < candidates.size()) check(candidates, index + 1, pin);
+            else if (error instanceof IOException) fail(getString(R.string.setup_unreachable, base));
+            else fail(getString(R.string.setup_not_server, base));
         });
     }
 
     private void askToTrust(List<String> candidates, int index, Http.UntrustedServer error) {
         setBusy(false);
         String fingerprint = Server.fingerprint(error.certificate);
-        TextView message = Ui.text(this, getString(R.string.cert_message, candidates.get(index)), 15, Ui.FG, null);
-        TextView print = Ui.text(this, fingerprint, 13, Ui.ACCENT_FG, Ui.MONO);
+        LinearLayout box = Ui.column(this);
+        box.addView(Ui.body(this, getString(R.string.cert_message, candidates.get(index))));
+        TextView print = Ui.mono(this, fingerprint, Ui.ACCENT_FG);
         print.setTextIsSelectable(true);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 20);
+        box.addView(print, Ui.top(this, 12));
+        int pad = Ui.dp(this, 22);
         box.setPadding(pad, Ui.dp(this, 8), pad, 0);
-        box.addView(message);
-        box.addView(print, spaced(12));
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(R.string.cert_title)
+        dialog().setTitle(R.string.cert_title)
                 .setView(box)
-                .setPositiveButton(R.string.cert_trust, (dialog, which) -> check(candidates, index, fingerprint))
-                .setNegativeButton(R.string.cancel, (dialog, which) -> showStatus("", false))
+                .setPositiveButton(R.string.cert_trust, (d, which) -> check(candidates, index, fingerprint))
+                .setNegativeButton(R.string.cancel, (d, which) -> showStatus("", false))
                 .show();
     }
 
     private void connected(String base, String pin, String team, String version) {
         setBusy(false);
-        Server.save(this, base, pin);
+        boolean changed = !base.equals(Server.url(this));
+        Server.save(this, base, pin); // a different server forgets the sign-in
         showStatus(getString(R.string.setup_connected, team, version), false);
         LateNightJob.schedule(this);
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        intent.putExtra(MainActivity.EXTRA_RELOAD, true);
-        startActivity(intent);
+        if (!changed && getIntent().getBooleanExtra(EXTRA_FROM_APP, false)) {
+            finish();
+            return;
+        }
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         finish();
     }
+
+    /** Set when Settings is opened from inside the app (not on first start). */
+    public static final String EXTRA_FROM_APP = "from_app";
 
     private void fail(String message) {
         setBusy(false);
@@ -242,8 +267,7 @@ public class SetupActivity extends Activity {
 
     private void setBusy(boolean on) {
         busy = on;
-        connect.setAlpha(on ? 0.5f : 1f);
-        connect.setEnabled(!on);
+        Ui.enable(connect, !on);
     }
 
     private void showStatus(String message, boolean error) {

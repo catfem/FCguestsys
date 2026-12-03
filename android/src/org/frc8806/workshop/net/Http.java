@@ -1,14 +1,18 @@
-package org.frc8806.workshop;
+package org.frc8806.workshop.net;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
@@ -19,24 +23,43 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * Small GET client for the setup check and the late-night job. A server with a self-signed
- * certificate is accepted only when its fingerprint matches the one the person trusted.
+ * One HTTP request to the workshop server. A server with a self-signed certificate is accepted
+ * only when its SHA-256 fingerprint matches the one the person trusted (the "pin").
  */
-final class Http {
-    static final class Response {
-        final int code;
-        final String body;
+public final class Http {
+    /** Answers larger than this are cut off; the data export ZIP is the largest by far. */
+    private static final int MAX_BODY = 64 * 1024 * 1024;
 
-        Response(int code, String body) {
+    public static final class Response {
+        public final int code;
+        public final String contentType;
+        public final byte[] body;
+        public final Map<String, List<String>> headers;
+
+        Response(int code, String contentType, byte[] body, Map<String, List<String>> headers) {
             this.code = code;
+            this.contentType = contentType == null ? "" : contentType;
             this.body = body;
+            this.headers = headers == null ? Collections.emptyMap() : headers;
+        }
+
+        public String text() {
+            return new String(body, StandardCharsets.UTF_8);
+        }
+
+        /** Header values by case-insensitive name (HttpURLConnection keeps the server's case). */
+        public List<String> header(String name) {
+            for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+                if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(name)) return entry.getValue();
+            }
+            return Collections.emptyList();
         }
     }
 
     /** The server presented a certificate the phone does not (yet) trust. */
-    static final class UntrustedServer extends IOException {
+    public static final class UntrustedServer extends IOException {
         private static final long serialVersionUID = 1L;
-        final X509Certificate certificate;
+        public final transient X509Certificate certificate;
 
         UntrustedServer(X509Certificate certificate) {
             super("Untrusted certificate");
@@ -46,18 +69,38 @@ final class Http {
 
     private Http() {}
 
-    static Response get(String url, String cookie, String pin) throws IOException {
+    /**
+     * @param body        request body, or null
+     * @param contentType its type, e.g. application/json
+     * @param cookie      the Cookie header, or null
+     * @param pin         fingerprint of a trusted self-signed certificate, or null
+     */
+    public static Response send(String method, String url, byte[] body, String contentType,
+                                String cookie, String pin, int timeoutMs) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(8000);
-        connection.setReadTimeout(8000);
+        connection.setConnectTimeout(Math.min(timeoutMs, 10000));
+        connection.setReadTimeout(timeoutMs);
         connection.setInstanceFollowRedirects(false);
+        connection.setUseCaches(false);
+        connection.setRequestMethod(method);
         connection.setRequestProperty("Accept", "application/json");
-        if (cookie != null) connection.setRequestProperty("Cookie", cookie);
+        connection.setRequestProperty("User-Agent", "FCguestsysApp/2 (Android)");
+        if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
         if (connection instanceof HttpsURLConnection) pinTo((HttpsURLConnection) connection, pin);
         try {
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", contentType);
+                // No fixed-length streaming: in that mode some HttpURLConnections drop the body
+                // of a 401 answer, and with it the reason ("wrong password"). Bodies are small.
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(body);
+                }
+            }
             int code = connection.getResponseCode();
             InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            return new Response(code, stream == null ? "" : read(stream));
+            byte[] data = stream == null ? new byte[0] : read(stream);
+            return new Response(code, connection.getContentType(), data, connection.getHeaderFields());
         } catch (SSLException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof Rejected) throw new UntrustedServer(((Rejected) cause).certificate);
@@ -68,15 +111,15 @@ final class Http {
         }
     }
 
-    private static String read(InputStream stream) throws IOException {
+    private static byte[] read(InputStream stream) throws IOException {
         try (InputStream in = stream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
+            byte[] buffer = new byte[16384];
             int n;
             while ((n = in.read(buffer)) > 0) {
                 out.write(buffer, 0, n);
-                if (out.size() > 4 * 1024 * 1024) break; // never more than a few MB
+                if (out.size() > MAX_BODY) throw new IOException("Answer too large");
             }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            return out.toByteArray();
         }
     }
 
@@ -116,7 +159,7 @@ final class Http {
     /** Raised inside the TLS handshake so the caller can offer to trust the certificate. */
     static final class Rejected extends CertificateException {
         private static final long serialVersionUID = 1L;
-        final X509Certificate certificate;
+        final transient X509Certificate certificate;
 
         Rejected(X509Certificate certificate, Throwable cause) {
             super("Certificate not trusted", cause);

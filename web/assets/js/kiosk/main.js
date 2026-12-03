@@ -2,6 +2,11 @@
 //
 // Phases:  live ──"I'm on the team" / "I'm visiting"──▶ register ──photos──▶ success ──▶ live
 //
+// Several people can register in one round: everyone new in view ("We're on the team" under
+// the group list), or "Register someone else" after a registration. Each gets the form in turn,
+// with their own saved photo and the details a group shares carried over; the round ends on a
+// summary (phase "summary") listing everyone registered.
+//
 // In the live phase the camera signs in everyone in view, several people at a time, without
 // anyone touching the screen. The panel shows a card for each recognised face (and for a
 // stranger who stays, an offer to register); a card goes as soon as its face leaves the camera.
@@ -26,13 +31,14 @@ import { Scanner } from './scanner.js';
 import { FaceTracker } from './tracker.js';
 import { FaceTracks } from './tracks.js';
 import {
-  applyType, capturePhotoUrl, chosenRole, groupView, idleView, lockedView, photoSource, registerView, renderSite,
-  resultView, setFieldError, showFormError, successView, unknownView,
+  applyType, batchDoneView, capturePhotoUrl, chosenRole, groupView, idleView, lockedView, photoSource, registerView,
+  renderSite, resultView, setFieldError, sharedFields, showFormError, successView, unknownView,
 } from './views.js';
 
 const TIMING = {
   registerIdle: 120000,
   successIdle: 15000,
+  groupIdle: 30000,
   cameraRetry: 5000,
   statusPoll: 20000,
 };
@@ -77,6 +83,12 @@ const state = {
   phase: 'boot',
   liveKey: null, // what the panel shows in the live phase, so it is only rebuilt on a change
   capture: null, // the unrecognised face the server saved for the person registering
+  // A registration round (one person, or several one after another); reset when going live.
+  registered: [], // {person, access, samples, photo: Blob|null, token}, in order
+  marks: [], // 'done' or 'skipped' for each person so far, for the "Person 2 of 4" strip
+  shared: null, // {user, guest}: details the next person probably shares
+  batch: null, // {type, queue: [capture|null]}: the people still to come
+  registerCaption: ['kiosk.caption.registering', {}],
   timers: [],
   objectUrls: [],
   site: null, // who is in the workshop: from /api/kiosk/status and every scan
@@ -133,7 +145,7 @@ function countdownToLive(el, ms) {
 }
 
 function goLive() {
-  state.capture = null;
+  Object.assign(state, { capture: null, registered: [], marks: [], shared: null, batch: null });
   state.liveKey = null;
   enter('live');
   renderLive();
@@ -199,13 +211,21 @@ function describe(track) {
 
 function goRegister(type, capture = null) {
   state.capture = capture;
-  const form = registerView(state.config, type, state.capture);
+  const batch = state.batch && {
+    marks: [...state.marks, 'current', ...state.batch.queue.map(() => 'todo')],
+    last: lastOutcome(),
+    shared: state.shared,
+  };
+  const form = registerView(state.config, type, state.capture, batch);
   enter('register', form);
-  setCaption('kiosk.caption.registering');
+  state.registerCaption = batch
+    ? ['kiosk.caption.registeringGroup', { position: state.marks.length + 1, total: batch.marks.length }]
+    : ['kiosk.caption.registering', {}];
+  setCaption(...state.registerCaption);
   const keepAlive = () => {
     state.timers.forEach(clearTimeout);
     state.timers = [];
-    later(TIMING.registerIdle, goLive);
+    later(TIMING.registerIdle, endRegistration);
   };
   form.addEventListener('input', (event) => {
     keepAlive();
@@ -223,13 +243,103 @@ function goRegister(type, capture = null) {
   form.elements.full_name.focus({ preventScroll: true });
 }
 
-function goSuccess(person, blobs, { savedPhotoUrl = null, samples = blobs.length, access = null } = {}) {
-  const photoUrl = savedPhotoUrl ?? (blobs[0] ? URL.createObjectURL(blobs[0]) : null);
+function goSuccess(entry) {
+  const { person, samples, access } = entry;
+  const photoUrl = entry.photo ? URL.createObjectURL(entry.photo) : null;
   const view = successView({ person, samples, photoUrl, config: state.config, access });
   enter('success', view);
-  if (photoUrl && !savedPhotoUrl) state.objectUrls.push(photoUrl);
+  if (photoUrl) state.objectUrls.push(photoUrl);
   setCaption('kiosk.caption.registered', { name: person.full_name, count: samples });
   countdownToLive($('[data-field="timeout"]', view), TIMING.successIdle);
+}
+
+/* ===================================================== group registration */
+
+/** Start a round for everyone new in view: their saved faces, in the order of their cards. */
+function startBatch(type) {
+  const strangers = tracks.cards().filter((card) => !card.result);
+  state.batch = { type, queue: strangers.map((card) => card.capture ?? null) };
+  nextInBatch();
+}
+
+/**
+ * "Register someone else": the strangers still in view whose saved face nobody has used yet,
+ * or else one more person with new photos.
+ */
+function registerAnother() {
+  const used = new Set(state.registered.map((entry) => entry.token).filter(Boolean));
+  const waiting = tracks.cards()
+    .filter((card) => !card.result && card.capture && !used.has(card.capture.token))
+    .map((card) => card.capture);
+  const type = state.registered.at(-1)?.person.person_type ?? 'user';
+  state.batch = { type, queue: waiting.length ? waiting : [null] };
+  nextInBatch();
+}
+
+function nextInBatch() {
+  if (!state.batch?.queue.length) {
+    endRegistration();
+    return;
+  }
+  goRegister(state.batch.type, state.batch.queue.shift());
+}
+
+function skipInBatch() {
+  if (!state.batch) return;
+  state.marks.push('skipped');
+  nextInBatch();
+}
+
+/** What happened to the previous person in the round, for the next form. */
+function lastOutcome() {
+  const mark = state.marks.at(-1);
+  if (mark === 'skipped') return { skipped: true };
+  if (mark === 'done') return { name: state.registered.at(-1).person.full_name };
+  return null;
+}
+
+/** Cancel, a timeout or the last person: show who was registered, or go back to the camera. */
+function endRegistration() {
+  state.batch = null;
+  const skipped = state.marks.includes('skipped');
+  if (!state.registered.length) goLive();
+  else if (state.registered.length === 1 && !skipped) goSuccess(state.registered[0]);
+  else showBatchDone();
+}
+
+function showBatchDone() {
+  const photos = state.registered.map((entry) => (entry.photo ? URL.createObjectURL(entry.photo) : null));
+  const skipped = state.marks.filter((mark) => mark === 'skipped').length;
+  const view = batchDoneView(state.registered, photos, skipped);
+  enter('summary', view);
+  state.objectUrls.push(...photos.filter(Boolean));
+  setCaption('kiosk.caption.groupRegistered', { count: state.registered.length });
+  countdownToLive($('[data-field="timeout"]', view), TIMING.groupIdle);
+}
+
+/** A registration went through: next person in the round, or the success screen. */
+function registered(fields, result, { photo = null, samples = 0, token = null } = {}) {
+  const entry = { person: result.person, access: result.access ?? null, samples, photo, token };
+  if (token) tracks.forgetCapture(token);
+  state.registered.push(entry);
+  state.marks.push('done');
+  state.shared = { ...state.shared, [fields.person_type]: sharedFields(fields, result.person.full_name) };
+  if (state.batch) {
+    state.batch.type = fields.person_type; // the next person probably registers the same way
+    nextInBatch();
+  } else {
+    goSuccess(entry);
+  }
+}
+
+/** The saved face as a file, kept for the summary: the server forgets it once it is registered. */
+async function savedPhoto(capture) {
+  try {
+    const response = await fetch(capturePhotoUrl(capture), { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    return response.ok ? await response.blob() : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ============================================================ scan results */
@@ -285,7 +395,7 @@ async function submitRegistration(form) {
     submit.textContent = t('kiosk.register.saving');
     setCaption('kiosk.caption.saving');
     const result = await api.postForm('/api/kiosk/register', buildForm(fields, blobs));
-    goSuccess(result.person, blobs);
+    registered(fields, result, { photo: blobs[0], samples: result.samples_saved ?? blobs.length });
   } catch (err) {
     backToForm(form, registrationErrorText(err));
   } finally {
@@ -302,8 +412,9 @@ async function registerSavedFace(form, fields) {
   setCaption('kiosk.caption.saving');
   try {
     const capture = state.capture;
+    const photo = await savedPhoto(capture);
     const result = await api.postForm('/api/kiosk/register', buildForm({ ...fields, capture_token: capture.token }, []));
-    goSuccess(result.person, [], { savedPhotoUrl: capturePhotoUrl(capture), samples: result.samples_saved, access: result.access });
+    registered(fields, result, { photo, samples: result.samples_saved, token: capture.token });
   } catch (err) {
     backToForm(form, registrationErrorText(err));
     submit.textContent = t('kiosk.register.submitSaved');
@@ -315,8 +426,8 @@ function backToForm(form, message) {
   setFormDisabled(form, false);
   $('button[type="submit"]', form).textContent = t('kiosk.register.submit');
   showFormError(form, message);
-  setCaption('kiosk.caption.registering');
-  later(TIMING.registerIdle, goLive);
+  setCaption(...state.registerCaption);
+  later(TIMING.registerIdle, endRegistration);
 }
 
 function setFormDisabled(form, disabled) {
@@ -469,8 +580,13 @@ function onLanguage() {
   } else if (state.phase === 'register') {
     const form = $('form', els.panel);
     applyType(form, state.config, form.dataset.type); // keeps what was typed
+    setCaption(...state.registerCaption);
+  } else if (state.phase === 'success') {
+    goSuccess(state.registered.at(-1));
+  } else if (state.phase === 'summary') {
+    showBatchDone();
   } else if (state.phase !== 'capturing') {
-    goLive(); // the cards are rebuilt in the new language; a success screen starts over
+    goLive(); // the cards are rebuilt in the new language
   }
 }
 
@@ -536,7 +652,12 @@ function bindPanelActions() {
     // "Done" on a person's card hides it while they stay.
     done: (button) => (trackOf(button) ? tracks.dismiss(trackOf(button).id) : goLive()),
     recheck,
-    cancel: goLive,
+    cancel: endRegistration,
+    // Several people registering one after another.
+    'batch-user': () => startBatch('user'),
+    'batch-guest': () => startBatch('guest'),
+    'batch-skip': skipInBatch,
+    'register-another': registerAnother,
   };
   // One delegated listener survives every view swap.
   els.panel.addEventListener('click', (event) => {

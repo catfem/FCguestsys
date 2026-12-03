@@ -167,6 +167,12 @@ export function groupView(cards) {
   const node = view('view-group');
   fill(node, { kicker: t('kiosk.group.kicker', { count: cards.length }) });
   $('[data-slot="list"]', node).replaceChildren(...cards.map(groupItem));
+  // Several strangers: offer to register them together, one form each.
+  const strangers = cards.filter((card) => !card.result).length;
+  if (strangers > 1) {
+    $('[data-slot="group-register"]', node).hidden = false;
+    fill(node, { 'group-register-kicker': t('kiosk.batch.groupKicker', { count: strangers }) });
+  }
   return node;
 }
 
@@ -226,8 +232,15 @@ export function unknownView(config, capture = null) {
 
 /* ------------------------------------------------------------ register */
 
-export function registerView(config, type, capture = null) {
+/**
+ * The registration form. `batch` (several people registering one after another) is
+ * { marks: ['done' | 'skipped' | 'current' | 'todo', ...], last: {name, skipped} | null,
+ *   shared: {user, guest} | null }, where `shared` holds the sharedFields() last typed for each
+ *   type; they are filled in.
+ */
+export function registerView(config, type, capture = null, batch = null) {
   const form = view('view-register');
+  form.batch = batch;
   if (capture) {
     const source = $('[data-slot="photo-source"]', form);
     source.hidden = false;
@@ -246,8 +259,61 @@ export function registerView(config, type, capture = null) {
   });
   selectChoice(form, $('[data-for="user"] .choice-row', form), 'student');
   selectChoice(form, $('[data-for="guest"] .choice-row', form), 'visitor');
+  if (batch) {
+    $('[data-slot="batch"]', form).hidden = false;
+    $('[data-action="batch-skip"]', form).hidden = false;
+    $('[data-slot="batch-dots"]', form).replaceChildren(
+      ...batch.marks.map((mark) => h('li', { dataset: { mark } })),
+    );
+    if (batch.shared) prefill(form, batch.shared);
+  }
   applyType(form, config, type);
   return form;
+}
+
+/** What one person typed that the next one in a group probably shares, per registration type. */
+const SHARED_FIELDS = {
+  user: ['subteam', 'department'],
+  guest: ['department', 'host_name', 'visit_purpose'],
+};
+
+/** The fields of a submitted registration worth carrying over to the next person, and whose they were. */
+export function sharedFields(fields, name) {
+  const type = fields.person_type;
+  const kept = Object.fromEntries(SHARED_FIELDS[type].map((key) => [key, fields[key] ?? '']));
+  return { ...kept, role: fields.role, from: name };
+}
+
+function prefill(form, shared) {
+  for (const type of ['user', 'guest']) {
+    const values = shared[type];
+    if (!values) continue;
+    const row = $(`[data-for="${type}"] .choice-row`, form);
+    if (values.role && $(`button[data-value="${values.role}"]`, row)) selectChoice(form, row, values.role);
+    for (const key of SHARED_FIELDS[type]) {
+      const input = $(`[data-for="${type}"] [name="${key}"]`, form);
+      if (input && values[key]) input.value = values[key];
+    }
+  }
+}
+
+/** The group strip on the form: "Person 2 of 4", what happened to the previous one, carried fields. */
+function fillBatch(form, type) {
+  const { batch } = form;
+  if (!batch) return;
+  const values = batch.shared?.[type];
+  const carried = values && SHARED_FIELDS[type].some((key) => values[key]);
+  fill(form, {
+    'batch-step': t('kiosk.batch.step', { position: batch.marks.indexOf('current') + 1, total: batch.marks.length }),
+    'batch-done': batch.last
+      ? (batch.last.skipped ? t('kiosk.batch.lastSkipped') : t('kiosk.batch.lastDone', { name: batch.last.name }))
+      : null,
+    'batch-carried': carried ? t('kiosk.batch.carried', { name: values.from }) : null,
+  });
+  // Once someone in the group is registered, "Cancel" keeps them and ends the round.
+  const cancel = $('.form-actions [data-action="cancel"]', form);
+  cancel.dataset.i18n = batch.marks.includes('done') ? 'kiosk.batch.stop' : 'common.cancel';
+  cancel.textContent = t(cancel.dataset.i18n);
 }
 
 function selectChoice(form, row, value) {
@@ -311,6 +377,7 @@ export function applyType(form, config, type) {
   $('[data-field="id-hint"]', form).replaceChildren(
     ...tNodes('kiosk.register.idHint', { example: h('span', { class: 'mono nobr' }, `${config.team_number}-S12`) }),
   );
+  fillBatch(form, type);
 }
 
 /** Mark a field invalid with its inline message, or clear it. */
@@ -360,5 +427,43 @@ export function successView({ person, samples, photoUrl, config, access = null }
     samples: t('kiosk.success.samples', { saved: samples, total: config.registration_samples }),
   });
   if (photoUrl) $('[data-slot="photo"]', node).append(h('img', { src: photoUrl, alt: '' }));
+  return node;
+}
+
+/* ----------------------------------------------------- group registered */
+
+/** One line on how a newly registered person stands: signed in, waiting, or to look at the camera. */
+function registeredLine({ person, access }) {
+  const parts = [];
+  if (access?.granted) parts.push(t('kiosk.batch.signedIn', { time: formatTime(access.at) }));
+  else if (person.status === 'pending') parts.push(t('kiosk.success.awaitingApproval'));
+  else parts.push(t('kiosk.batch.lookToSignIn'));
+  if (!isMember(person) && person.valid_until) parts.push(t('kiosk.batch.passUntil', { when: formatWhen(person.valid_until) }));
+  return parts.join(' · ');
+}
+
+/**
+ * Everyone registered in one round. `entries` are {person, access, samples}; `photos` holds an
+ * image URL (or null) for each.
+ */
+export function batchDoneView(entries, photos, skipped) {
+  const node = view('view-batch-done');
+  const count = entries.length;
+  fill(node, {
+    kicker: t('kiosk.batch.kicker', { count }),
+    headline: t('kiosk.batch.headline', { count }),
+    message: [t('kiosk.batch.message'), skipped ? t('kiosk.batch.skipped', { count: skipped }) : null].filter(Boolean).join(' '),
+  });
+  $('[data-slot="list"]', node).replaceChildren(...entries.map((entry, i) => {
+    const { person, access } = entry;
+    const tone = access?.granted ? 'in' : person.status === 'pending' ? 'refused' : 'out';
+    const about = [roleLabel(person), isMember(person) && subteamLabel(person.subteam), person.member_id].filter(Boolean).join(' · ');
+    return h('li', { class: 'group-item', dataset: { tone } },
+      h('div', { class: 'group-photo' }, photos[i] && h('img', { src: photos[i], alt: '' })),
+      h('div', { class: 'group-body' },
+        h('p', { class: 'group-name' }, person.full_name),
+        h('p', { class: 'group-about' }, about),
+        h('p', { class: 'group-verdict' }, h('span', { class: 'verdict-mark', 'aria-hidden': 'true' }), registeredLine(entry))));
+  }));
   return node;
 }

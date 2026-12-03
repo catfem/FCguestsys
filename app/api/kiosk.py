@@ -93,9 +93,7 @@ def scan(
     settings: SettingsDep,
     image: Annotated[UploadFile, File(description="Camera frame (JPEG/PNG)")],
     mode: Annotated[DirectionMode, Form()] = "auto",
-    capture: Annotated[
-        bool, Form(description="Save the largest face that is not recognised")
-    ] = False,
+    capture: Annotated[bool, Form(description="Save every face that is not recognised")] = False,
 ) -> ScanResult:
     """Recognise everyone in the frame and sign each of them in or out."""
     [data] = read_uploads([image], settings.max_upload_bytes)

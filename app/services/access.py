@@ -84,9 +84,10 @@ class AccessService:
     def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
         """Recognise every face in a frame and record each person's passage.
 
-        With `capture`, the largest unrecognised face is saved (once per face; see
+        With `capture`, every unrecognised face in the frame is saved (once per face; see
         CaptureService). The kiosk asks for that once a stranger has stayed in view, on the scan
-        that brings up "guest or team member?" for them.
+        that brings up "guest or team member?" for them; saving each stranger in a group lets
+        them register one after another from their own photo.
         """
         found = self.faces.identify_all(image, self.settings.kiosk_max_faces)
         if not found:
@@ -98,9 +99,7 @@ class AccessService:
             box = FaceBox(box=face.box, score=face.score, image_size=seen.image_size)
             person = self.db.get(Person, match.person_id) if match else None
             if person is None:
-                info = None
-                if capture and not any(f.capture for f in faces):
-                    info = self._capture(face)
+                info = self._capture(face) if capture else None
                 faces.append(ScanFace(status="unknown", face=box, capture=info))
             else:
                 faces.append(self._recognized(person, box, match.similarity, mode))

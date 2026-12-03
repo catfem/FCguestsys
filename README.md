@@ -62,11 +62,19 @@ kiosk, so point the camera where people face it only on their way in or out, or 
 only* at separate doors. `FC_MIN_FACE_SIZE` ignores faces far in the background.
 
 **Unregistered faces.** When the kiosk asks someone it does not recognise *"guest or team member?"*, it
-saves that face once, shows the person the photo it kept, and logs a refused entry, so mentors know who came
-in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
+saves that face once (every stranger in view gets their own), shows the person the photo it kept, and logs a
+refused entry, so mentors know who came in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
 or later in the admin panel - can use the saved photos, so in a crowded doorway nobody has to point the
 camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
 faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
+
+**Registering a group.** When several new faces are in view, the kiosk offers *"We're on the team"* or
+*"We're visiting"* under the list. Each person then gets the form in turn ("Person 2 of 4"), with their own
+saved photo, so nobody has to step up to the camera. The details a group usually shares are filled in from
+the previous form: class and subteam for team members, organisation, host and reason for guests; names, ID
+numbers and team positions are not. *Skip this person* moves on, *Stop here* ends the round, and a summary
+lists everyone registered and whether they are signed in. After any registration, *Register someone else*
+starts the next form straight away (with the next unregistered face in view, or new photos).
 
 **Calendar and points (prototype).** The *Calendar* shows each day of the month with how many team members
 came in (and a bar), team days, and late nights; pick a day to see who came, when, for how long and the
@@ -90,10 +98,11 @@ Times are local, and the CSV files open in Excel with Chinese names intact. A co
 morning, after the night's sign-outs, in `data/exports/`; the last 14 are kept and listed on the
 System page.
 
-**Android app.** [`android/`](android/README.md) has an app for mentors' phones: the admin panel and
-kiosk with the phone's camera, photo picker and Downloads folder, plus a notification when someone is
-still signed in after midnight. Install [`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk)
-and enter the server address.
+**Android app.** [`android/`](android/README.md) has a native app for mentors' and admins' phones to
+run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
+calendar, points, the scan log, accounts and the data export, plus a notification when someone is
+still signed in after midnight. The kiosk stays in a browser. Install
+[`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk) and enter the server address.
 
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
@@ -537,7 +546,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
 | `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
-| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, the largest unrecognised face is saved once |
+| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, each unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
 | `GET` | `/api/kiosk/access` | – | Whether this browser may run the kiosk (`FC_KIOSK_ACCESS`) |
@@ -617,7 +626,7 @@ install.sh, install.ps1      One-file installers for Linux and macOS, and for Wi
 install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
 install-signing.cer          The certificate install.ps1 is signed with (public half only)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
-android/                     Android app (Java, no libraries), build.sh, and dist/8806-workshop.apk
+android/                     Native Android admin app (Java, no libraries), build.sh, dist/8806-workshop.apk
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
@@ -665,8 +674,9 @@ models are not downloaded.
   they register. Only admins can see older ones. Shorten the period if your school asks.
 - **Everyone in view counts:** the kiosk recognises every face in the frame (up to `FC_KIOSK_MAX_FACES`),
   not only the person at the screen, and logs them. Mount the camera so that it sees the doorway, not the
-  room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Only the largest unrecognised face in a
-  frame is saved.
+  room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Unrecognised faces are saved only once a
+  stranger has stayed in front of the kiosk (when it asks "guest or team member?"); then every stranger in
+  that frame is saved, so a group can register from their own photos.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.
