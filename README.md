@@ -292,6 +292,17 @@ not even signed ones. The same from PowerShell:
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
+**Running `.\install.ps1` itself** from the GitHub zip stops with *"A certificate chain processed, but
+terminated in a root certificate which is not trusted by the trust provider"* (or *"…is not digitally
+signed"*) when PowerShell's policy is `RemoteSigned`. Windows marks files unzipped from a download as
+coming from the internet, and then runs them only with a signature from a certificate the PC trusts,
+which the team's self-signed certificate is not until you trust it (below). Use `install.cmd` or the
+command above instead, or unblock the file once and run it as before:
+
+```powershell
+Unblock-File .\install.ps1
+```
+
 On a PC without the code, this downloads it into `C:\fcguestsys` first:
 
 ```powershell
@@ -305,8 +316,9 @@ register a task that runs before anyone signs in. The task runs as your account,
 installer again stops the server while it updates the packages (Windows will not replace files that
 are in use) and starts it again afterwards.
 
-**If Windows still refuses** ("cannot be loaded… not digitally signed", or the `install.cmd` window
-shows that error): a school or company computer can require signed scripts through Group Policy,
+**If Windows still refuses** ("cannot be loaded… not digitally signed" or "…terminated in a root
+certificate which is not trusted", also in the `install.cmd` window): a school or company computer
+can require signed scripts through Group Policy,
 which `-ExecutionPolicy Bypass` cannot override. `install.ps1` is signed with the team's own
 certificate, `install-signing.cer`. It is self-signed, so Windows accepts the signature only after you
 trust the certificate on that computer, once. First check it is the team's:

@@ -66,6 +66,29 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: From the GitHub zip, before anyone trusts install-signing.cer
+        shell: powershell
+        run: |
+          # What someone who unzips the download and runs .\install.ps1 under RemoteSigned sees: the
+          # self-signed signature is not trusted yet, so it is refused. The README's ways round it,
+          # install.cmd and Unblock-File, must both work.
+          $ErrorActionPreference = 'Continue'
+          $dir = (New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 'zip')).FullName
+          Copy-Item install.ps1, install.cmd -Destination $dir
+          $file = Join-Path $dir 'install.ps1'
+          Set-Content -LiteralPath $file -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          $out = powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $file -Help 2>&1 | Out-String
+          # The error text wraps at the console width, even inside words: compare without spaces.
+          if (($out -replace '\s', '') -notmatch 'rootcertificatewhichisnottrusted') { "::error::Expected the untrusted-root refusal the README quotes, got: $out"; exit 1 }
+          'ok    .\install.ps1 is refused: root certificate not trusted'
+          $out = cmd /c "$dir\install.cmd -Help <nul" 2>&1 | Out-String
+          if (-not $out.Contains('Usage: install.cmd')) { "::error::install.cmd did not run it: $out"; exit 1 }
+          'ok    install.cmd runs it'
+          Unblock-File -LiteralPath $file
+          $out = powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $file -Help 2>&1 | Out-String
+          if (-not $out.Contains('Usage: install.cmd')) { "::error::Still refused after Unblock-File: $out"; exit 1 }
+          'ok    .\install.ps1 runs after Unblock-File'
+          exit 0
       - name: install.ps1 is signed with install-signing.cer
         shell: powershell
         run: |
