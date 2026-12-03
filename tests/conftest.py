@@ -22,28 +22,46 @@ ADMIN = {"username": "admin", "password": "s3cret-pass"}
 
 
 class FakeEngine:
+    """Every vertical stripe of one colour is a face; black stripes are empty background.
+
+    A solid image is one face filling the frame; `make_group_image` puts several side by side.
+    """
+
     name = "Fake colour engine"
 
     def analyze(self, image: np.ndarray) -> list[DetectedFace]:
-        mean = image.reshape(-1, 3).mean(axis=0)
-        if mean.max() < 10:
-            return []
         height, width = image.shape[:2]
-        vector = np.zeros(128, dtype=np.float32)
-        vector[:3] = mean
-        return [
-            DetectedFace(
-                box=(0, 0, width, height),
-                score=0.99,
-                embedding=l2_normalize(vector),
-                thumbnail=cv2.resize(image, (112, 112)),
+        columns = image.mean(axis=0)  # one colour per column
+        changes = np.flatnonzero(np.abs(np.diff(columns, axis=0)).max(axis=1) > 8) + 1
+        faces = []
+        for start, end in zip([0, *changes], [*changes, width], strict=True):
+            mean = columns[start:end].mean(axis=0)
+            if mean.max() < 10:
+                continue
+            vector = np.zeros(128, dtype=np.float32)
+            vector[:3] = mean
+            faces.append(
+                DetectedFace(
+                    box=(int(start), 0, int(end - start), height),
+                    score=0.99,
+                    embedding=l2_normalize(vector),
+                    thumbnail=cv2.resize(image[:, start:end], (112, 112)),
+                )
             )
-        ]
+        return faces
 
 
 def make_image(color: tuple[int, int, int], size: int = 160) -> bytes:
     """A solid BGR image encoded as PNG."""
     image = np.full((size, size, 3), color, dtype=np.uint8)
+    ok, buffer = cv2.imencode(".png", image)
+    assert ok
+    return buffer.tobytes()
+
+
+def make_stripes(stripes: list[tuple[tuple[int, int, int], int]], height: int = 160) -> bytes:
+    """Faces side by side for the fake engine: (colour, width in pixels) per stripe."""
+    image = np.concatenate([np.full((height, w, 3), c, dtype=np.uint8) for c, w in stripes], axis=1)
     ok, buffer = cv2.imencode(".png", image)
     assert ok
     return buffer.tobytes()
@@ -88,6 +106,9 @@ def register(client: TestClient, color, person_type="user", **fields):
     return client.post("/api/kiosk/register", data=data, files=files)
 
 
-def scan(client: TestClient, color, mode="auto"):
-    files = {"image": ("frame.png", make_image(color), "image/png")}
-    return client.post("/api/kiosk/scan", data={"mode": mode}, files=files)
+def scan(client: TestClient, color, mode="auto", capture=False):
+    """Scan a one-face frame of `color`, or a frame from `make_stripes` (bytes)."""
+    image = color if isinstance(color, bytes) else make_image(color)
+    files = {"image": ("frame.png", image, "image/png")}
+    data = {"mode": mode, "capture": str(capture).lower()}
+    return client.post("/api/kiosk/scan", data=data, files=files)

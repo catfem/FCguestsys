@@ -243,6 +243,26 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 :lang(zh-Hant) .option-body strong { font-size: 24px; line-height: 1.3; }
 :lang(zh-Hant) .motto-text { font-size: 20px; letter-spacing: 0.04em; }
 
+/* group: several people in view at once, one row each */
+.view-group { gap: var(--s4); }
+.group-list { border-top: 1px solid var(--rule-2); }
+.group-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--s4); align-items: start; padding: var(--s4) 0; border-bottom: 1px solid var(--rule); animation: view-in 0.25s var(--ease); }
+.group-photo { width: 72px; aspect-ratio: 4 / 5; background: var(--well); border: 1px solid var(--rule-2); overflow: hidden; }
+.group-photo canvas, .group-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.group-body { display: grid; gap: 4px; min-width: 0; }
+.group-name { font-family: var(--font-display); font-weight: 800; font-stretch: 110%; font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
+.group-about { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.group-verdict { display: flex; align-items: center; gap: var(--s2); margin-top: 2px; font-weight: 600; }
+.group-verdict .verdict-mark { flex: none; width: 12px; height: 12px; margin-top: 0; }
+.group-item[data-tone="out"] .verdict-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg); }
+.group-item[data-tone="refused"] .verdict-mark { background: var(--danger); }
+.group-item[data-tone="refused"] .group-verdict { color: var(--danger-fg); }
+.group-text { color: var(--fg-2); font-size: 14px; }
+.group-text[data-warn] { color: var(--danger-fg); font-weight: 600; }
+.group-hours { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.group-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+:lang(zh-Hant) .group-name { font-size: 24px; line-height: 1.3; }
+
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 1100px) {
   body.kiosk { height: auto; }

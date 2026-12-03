@@ -22,6 +22,7 @@ from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
+from app.services.access import Sightings
 from app.services.accounts import AccountService
 from app.services.attendance import Attendance
 from app.services.captures import CaptureService
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         app.state.settings = settings
         app.state.session_factory = session_factory
         app.state.faces = faces
+        app.state.sightings = Sightings()
         app.state.login_throttle = LoginThrottle()
 
         if settings.kiosk_access == "open" and settings.public_url:

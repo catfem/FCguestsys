@@ -1,5 +1,8 @@
 // Continuous scan loop: one request in flight at a time, cancellable, with backoff when the
 // server is unreachable. Results that arrive after `pause()` are dropped.
+//
+// While the face tracker sees nobody, it only scans every few seconds (in case the tracker
+// misses a face); as soon as someone appears it scans again within a fraction of a second.
 import { api, isAbort } from '../lib/api.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -13,14 +16,20 @@ export class Scanner {
    * @param {(result: object, frame: object) => void} opts.onResult
    * @param {(status: {state: string, latency?: number, retryIn?: number, message?: string}) => void} opts.onConnection
    * @param {() => void} [opts.onLocked]               the server no longer accepts this screen
+   * @param {() => boolean} [opts.isEmpty]             nobody in view (scan only now and then)
    * @param {number} [opts.interval]                    pause between scans, ms
+   * @param {number} [opts.emptyInterval]               between scans while nobody is in view, ms
    */
-  constructor({ camera, getMode, getCapture = () => false, onResult, onConnection, onLocked, interval = 650 }) {
-    Object.assign(this, { camera, getMode, getCapture, onResult, onConnection, onLocked, interval });
+  constructor({
+    camera, getMode, getCapture = () => false, onResult, onConnection, onLocked, isEmpty = () => false,
+    interval = 650, emptyInterval = 3000,
+  }) {
+    Object.assign(this, { camera, getMode, getCapture, onResult, onConnection, onLocked, isEmpty, interval, emptyInterval });
     this.paused = true;
     this.running = false;
     this.controller = null;
     this.failures = 0;
+    this.lastScan = -Infinity;
   }
 
   start() {
@@ -49,14 +58,30 @@ export class Scanner {
         await sleep(250);
         continue;
       }
+      if (this.isEmpty() && performance.now() - this.lastScan < this.emptyInterval) {
+        await sleep(100);
+        continue;
+      }
+      this.lastScan = performance.now();
       await this.#scanOnce();
-      await sleep(this.interval);
+      await this.#rest();
+    }
+  }
+
+  /** The pause between scans, cut short when everyone leaves (nothing left to scan). */
+  async #rest() {
+    const until = performance.now() + this.interval;
+    while (performance.now() < until && !this.paused) {
+      if (this.isEmpty()) return;
+      await sleep(Math.min(100, until - performance.now()));
     }
   }
 
   async #scanOnce() {
+    const at = performance.now();
     const frame = await this.camera.capture({ maxWidth: 640 });
     if (!frame || this.paused) return;
+    frame.at = at; // when the frame was taken, to place its faces among the tracker's
 
     const form = new FormData();
     form.append('image', frame.blob, 'frame.jpg');

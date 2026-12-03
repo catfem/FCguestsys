@@ -66,34 +66,44 @@ const REFUSALS = {
   disabled: () => [t('kiosk.result.disabledTitle'), t('kiosk.result.disabledText')],
 };
 
-/** The greeting after a successful match (granted or refused). */
-export function resultView({ person, access, similarity, hours, points, site }, { duration }) {
-  const node = view('view-result');
+/** What to tell a recognised person: tone, kicker, greeting, verdict and whether to warn. */
+function verdictCopy({ person, access }, site) {
   const time = formatTime(access.at);
-  const member = isMember(person);
-  let tone; let kicker; let salutation; let title; let text; let warn = false;
-
   if (!access.granted) {
-    tone = 'refused';
-    kicker = t('kiosk.result.refused', { time });
-    salutation = t('kiosk.result.sorry');
-    [title, text] = REFUSALS[access.code]?.(person)
+    const [title, text] = REFUSALS[access.code]?.(person)
       ?? [t('kiosk.result.refusedTitle'), t('kiosk.result.refusedText')];
-  } else if (access.direction === 'in') {
-    tone = 'in';
-    kicker = t('kiosk.result.entry', { time });
-    salutation = t('kiosk.result.salutation', { greeting: greeting() });
-    title = t(access.repeat ? 'kiosk.result.alreadyIn' : 'kiosk.result.checkedIn', { time });
-    // A student walking into a workshop with no mentor is told to keep off the machines.
-    warn = isStudent(person) && Boolean(site?.mentor_needed);
-    text = warn ? t('kiosk.noMentorEntry') : t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.safety');
-  } else {
-    tone = 'out';
-    kicker = t('kiosk.result.exit', { time });
-    salutation = t('kiosk.result.goodbye');
-    title = t(access.repeat ? 'kiosk.result.alreadyOut' : 'kiosk.result.checkedOut', { time });
-    text = t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.result.seeYou');
+    return { tone: 'refused', kicker: t('kiosk.result.refused', { time }), salutation: t('kiosk.result.sorry'), title, text, warn: false };
   }
+  if (access.direction === 'in') {
+    // A student walking into a workshop with no mentor is told to keep off the machines.
+    const warn = isStudent(person) && Boolean(site?.mentor_needed);
+    return {
+      tone: 'in',
+      kicker: t('kiosk.result.entry', { time }),
+      salutation: t('kiosk.result.salutation', { greeting: greeting() }),
+      title: t(access.repeat ? 'kiosk.result.alreadyIn' : 'kiosk.result.checkedIn', { time }),
+      text: warn ? t('kiosk.noMentorEntry') : t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.safety'),
+      warn,
+    };
+  }
+  return {
+    tone: 'out',
+    kicker: t('kiosk.result.exit', { time }),
+    salutation: t('kiosk.result.goodbye'),
+    title: t(access.repeat ? 'kiosk.result.alreadyOut' : 'kiosk.result.checkedOut', { time }),
+    text: t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.result.seeYou'),
+    warn: false,
+  };
+}
+
+/**
+ * The card for one recognised person (granted or refused). It stays while they are in view;
+ * with a `duration`, a bar shows how long it has left.
+ */
+export function resultView({ person, access, similarity, hours, points }, { site = null, duration = null } = {}) {
+  const node = view('view-result');
+  const member = isMember(person);
+  const { tone, kicker, salutation, title, text, warn } = verdictCopy({ person, access }, site);
 
   const clearances = person.clearances ?? [];
   let cleared = null;
@@ -141,8 +151,50 @@ export function resultView({ person, access, similarity, hours, points, site }, 
   const verdict = $('[data-slot="verdict"]', node);
   verdict.dataset.tone = tone;
   if (warn) verdict.dataset.warn = '';
-  $('[data-slot="countdown"]', node).style.setProperty('--duration', `${duration}ms`);
+  const countdown = $('[data-slot="countdown"]', node);
+  if (duration) countdown.style.setProperty('--duration', `${duration}ms`);
+  else countdown.parentElement.hidden = true;
   return node;
+}
+
+/* --------------------------------------------------------------- group */
+
+/**
+ * Several people in view at once: one row each, in the order they arrived. `cards` are tracks
+ * from tracks.js: `result` (a recognised face) or `capture` (a stranger's saved face).
+ */
+export function groupView(cards) {
+  const node = view('view-group');
+  fill(node, { kicker: t('kiosk.group.kicker', { count: cards.length }) });
+  $('[data-slot="list"]', node).replaceChildren(...cards.map(groupItem));
+  return node;
+}
+
+function groupItem(card) {
+  if (!card.result) {
+    return h('li', { class: 'group-item', dataset: { tone: 'unknown', track: card.id } },
+      h('div', { class: 'group-photo' },
+        card.capture && h('img', { src: capturePhotoUrl(card.capture), alt: '' })),
+      h('div', { class: 'group-body' },
+        h('p', { class: 'group-name' }, t('kiosk.unknown.kicker')),
+        h('p', { class: 'group-text' }, t('kiosk.group.register')),
+        h('div', { class: 'group-actions' },
+          h('button', { class: 'btn btn-sm', type: 'button', dataset: { action: 'register-user' } }, t('kiosk.unknown.userTitle')),
+          h('button', { class: 'btn btn-sm', type: 'button', dataset: { action: 'register-guest' } }, t('kiosk.unknown.guestTitle')))));
+  }
+  const { person, hours } = card.result;
+  const { tone, title, text, warn } = verdictCopy(card.result, card.site);
+  const about = [roleLabel(person), isMember(person) && subteamLabel(person.subteam)].filter(Boolean).join(' · ');
+  return h('li', { class: 'group-item', dataset: { tone, track: card.id } },
+    h('div', { class: 'group-photo' }, h('canvas', { width: 96, height: 120, 'aria-hidden': 'true' })),
+    h('div', { class: 'group-body' },
+      h('p', { class: 'group-name' }, person.full_name),
+      h('p', { class: 'group-about' }, about),
+      h('p', { class: 'group-verdict' }, h('span', { class: 'verdict-mark', 'aria-hidden': 'true' }), title),
+      (tone === 'refused' || warn) && h('p', { class: 'group-text', dataset: { warn: warn ? '' : null } }, text),
+      hours && h('p', { class: 'group-hours mono' }, t('kiosk.group.hours', {
+        today: formatDuration(hours.today), week: formatDuration(hours.week),
+      }))));
 }
 
 /* ------------------------------------------------------------- unknown */
@@ -153,6 +205,7 @@ export const capturePhotoUrl = (capture) => `/api/kiosk/captures/${encodeURIComp
 export function unknownView(config, capture = null) {
   const node = view('view-unknown');
   fill(node, {
+    timeout: null, // set by the caller when the screen counts down
     'guest-option': t('kiosk.unknown.guestText', { hours: config.guest_pass_hours }),
     'user-option': t(config.require_user_approval ? 'kiosk.unknown.userTextApproval' : 'kiosk.unknown.userText', { team: config.team_number }),
   });

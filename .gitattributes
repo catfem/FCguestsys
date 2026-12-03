@@ -3,3 +3,8 @@
 *.sh   text eol=lf
 *.ps1  text eol=crlf
 *.cmd  text eol=crlf
+
+# install.ps1 is Authenticode-signed, and the signature covers its exact bytes, line endings
+# included. It is stored with CRLF as is, so a clone on any system, the GitHub zip and the raw
+# download all match the signature.
+install.ps1 -text whitespace=cr-at-eol

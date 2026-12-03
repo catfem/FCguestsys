@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     detection_score_threshold: float = Field(0.85, ge=0.0, le=1.0)
     min_face_size: int = Field(60, ge=10, description="Min face width in pixels")
     max_image_side: int = Field(1280, ge=320, description="Larger images are downscaled first")
+    kiosk_max_faces: int = Field(
+        5, ge=1, le=10, description="Faces the kiosk recognises in one frame, largest first"
+    )
     max_upload_bytes: int = 8 * 1024 * 1024
 
     # Access policy

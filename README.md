@@ -50,6 +50,17 @@ visible, and are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00 by default). Their
 forgotten sign-out does not add a night of hours. Admins also have **Sign everyone out** on the overview,
 and every manual change of "inside" is logged with the source *admin*.
 
+**Several people at once.** A group can walk up together. The kiosk recognises up to
+`FC_KIOSK_MAX_FACES` (5) faces in one frame and signs each person in or out on their own, with nobody
+pressing anything. Each recognised person gets a card on the panel (photo, name, the decision and their
+hours); someone it does not know gets a card asking *"guest or team member?"*. A card leaves the screen as
+soon as its face leaves the camera, within about half a second, so the next person never reads someone
+else's greeting. Standing in front of the kiosk does not sign anyone out again: the kiosk repeats its
+decision until that person has been out of the camera's view for `FC_SCAN_COOLDOWN_SECONDS` (at least 5
+seconds). Everyone the camera can see is recorded, including people walking past behind the person at the
+kiosk, so point the camera where people face it only on their way in or out, or use *Entry only* and *Exit
+only* at separate doors. `FC_MIN_FACE_SIZE` ignores faces far in the background.
+
 **Unregistered faces.** When the kiosk asks someone it does not recognise *"guest or team member?"*, it
 saves that face once, shows the person the photo it kept, and logs a refused entry, so mentors know who came
 in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
@@ -223,9 +234,16 @@ thumbnail for the admin panel. Matching compares a frame against every stored sa
 a second the kiosk sends a 320 px frame to `/api/kiosk/detect`, which runs only YuNet (about 3 ms; its
 own detector instance, so a recognition scan never holds it up) and returns the boxes. Between answers
 the box glides toward the newest one and aims slightly ahead along the face's motion, so it does not
-trail behind; it fades out half a second after the face leaves. Recognition results only add the name
-and colour to that box. With `prefers-reduced-motion`, the box jumps to each new position instead of
-gliding.
+trail behind; it fades out half a second after the face leaves. With `prefers-reduced-motion`, the box
+jumps to each new position instead of gliding.
+
+**Recognition** runs on every face in a scanned frame (largest first, up to `FC_KIOSK_MAX_FACES`) and the
+server decides for each person separately. The kiosk pairs each result with the box at the same place in
+that frame, so names, colours and cards stay with the right faces, and a card lasts exactly as long as its
+box: when the detector stops seeing a face for 0.6 s, its card goes. The server keeps, in memory, when it
+last saw each person; someone seen again within `FC_SCAN_COOLDOWN_SECONDS` (at least 5 s) is still in front
+of the camera and gets the same decision again, not the opposite one. Scans pause while the detector sees
+nobody, apart from one every 3 seconds in case it missed someone.
 
 The engine sits behind a small `FaceEngine` protocol (`app/core/engine.py`). You can swap in another
 library, such as InsightFace or `face_recognition`, by implementing `analyze(image) -> list[DetectedFace]`.
@@ -243,7 +261,7 @@ certificate and database. The settings, self-check, certificate and summary step
 
 | | Windows 10/11 | Linux, macOS |
 | --- | --- | --- |
-| Installer | `install.ps1` (Windows PowerShell 5.1 or PowerShell 7) | `install.sh` (bash) |
+| Installer | `install.cmd`, which runs `install.ps1` (Windows PowerShell 5.1 or PowerShell 7) | `install.sh` (bash) |
 | Python | Uses the `py` launcher; offers to install Python 3.13 with `winget` if none is found | `python3.12` or newer from your package manager |
 | Download | `git clone` if git is installed, otherwise the GitHub zip | `git clone` |
 | Start at boot | `-Service`: a scheduled task that runs at start-up without anyone signed in, plus a firewall rule for private networks | `--service`: a systemd unit |
@@ -251,25 +269,59 @@ certificate and database. The settings, self-check, certificate and summary step
 
 #### Windows
 
-Open PowerShell in the project folder and run:
+Double-click `install.cmd` in the project folder, or run it from a command prompt with options:
+
+```bat
+install.cmd -Https
+```
+
+The window stays open at the end so you can copy the admin password. `install.cmd` starts
+`install.ps1` with `-ExecutionPolicy Bypass`, because by default Windows runs no `.ps1` files at all,
+not even signed ones. The same from PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-You can also right-click `install.ps1` and choose **Run with PowerShell**; the window stays open at the
-end so you can copy the admin password. On a PC without the code, this downloads it into
-`C:\fcguestsys` first:
+On a PC without the code, this downloads it into `C:\fcguestsys` first:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/catfem/FCguestsys/main/install.ps1))) -Dir C:\fcguestsys -Https
 ```
 
-For `-Service`, open PowerShell with **Run as administrator**: Windows only lets administrators
+For `-Service`, right-click `install.cmd` and choose **Run as administrator** (or run the command
+above in PowerShell opened as administrator): Windows only lets administrators
 register a task that runs before anyone signs in. The task runs as your account, logs to
 `data\server.log`, and is removed with `Unregister-ScheduledTask -TaskName FCguestsys`. Running the
 installer again stops the server while it updates the packages (Windows will not replace files that
 are in use) and starts it again afterwards.
+
+**If Windows still refuses** ("cannot be loaded… not digitally signed", or the `install.cmd` window
+shows that error): a school or company computer can require signed scripts through Group Policy,
+which `-ExecutionPolicy Bypass` cannot override. `install.ps1` is signed with the team's own
+certificate, `install-signing.cer`. It is self-signed, so Windows accepts the signature only after you
+trust the certificate on that computer, once. First check it is the team's:
+
+```bat
+certutil -dump install-signing.cer
+```
+
+The line `Cert Hash(sha1)` must read `e13fdd8e97bf59d663ef16d6e2b48fd9cbae7c66` (older Windows prints
+it with spaces). Then trust it for your Windows account (Windows asks you to confirm the first):
+
+```bat
+certutil -user -addstore Root install-signing.cer
+```
+
+```bat
+certutil -user -addstore TrustedPublisher install-signing.cer
+```
+
+After that `install.ps1` runs under the `AllSigned` and `RemoteSigned` policies, also from the GitHub
+zip. The certificate can only sign code: it cannot vouch for a website or issue other certificates.
+Remove it with `certutil -user -delstore Root e13fdd8e97bf59d663ef16d6e2b48fd9cbae7c66` and the same
+for `TrustedPublisher`. If the policy allows no scripts at all, or ignores certificates you add
+yourself, ask whoever manages the computer.
 
 #### Linux and macOS
 
@@ -464,7 +516,8 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
 | `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
-| `FC_SCAN_COOLDOWN_SECONDS` | `15` | Repeated scans of the same person within this window repeat the last decision |
+| `FC_SCAN_COOLDOWN_SECONDS` | `15` | Someone is recorded again only after being out of the camera's view this long (at least 5 seconds); until then the kiosk repeats its last decision |
+| `FC_KIOSK_MAX_FACES` | `5` | Faces the kiosk recognises in one frame (1 to 10), largest first. Each person is signed in or out on their own |
 | `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
@@ -484,7 +537,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
 | `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
-| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → recognition, decision, member hours and points, workshop status; with `capture`, an unrecognised face is saved once |
+| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, the largest unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
 | `GET` | `/api/kiosk/access` | – | Whether this browser may run the kiosk (`FC_KIOSK_ACCESS`) |
@@ -561,6 +614,8 @@ web/
   assets/js/admin/     main (router, session), auth (roles, password), overview, presence, people,
                        person-editor, calendar, points, hours, log, accounts, system
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
+install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
+install-signing.cer          The certificate install.ps1 is signed with (public half only)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Android app (Java, no libraries), build.sh, and dist/8806-workshop.apk
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
@@ -608,6 +663,10 @@ models are not downloaded.
 - **Unregistered faces:** the kiosk saves the face of anyone it does not recognise when it asks "guest or
   team member?", shows them the photo, and says it is deleted after `FC_UNKNOWN_RETENTION_DAYS` days unless
   they register. Only admins can see older ones. Shorten the period if your school asks.
+- **Everyone in view counts:** the kiosk recognises every face in the frame (up to `FC_KIOSK_MAX_FACES`),
+  not only the person at the screen, and logs them. Mount the camera so that it sees the doorway, not the
+  room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Only the largest unrecognised face in a
+  frame is saved.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.

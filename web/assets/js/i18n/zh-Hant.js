@@ -155,6 +155,7 @@ export default {
       registered: '已登錄 {name}，共 {count} 張照片。',
       cameraDown: '攝影機無法使用，請指導老師在管理後台幫您簽到。',
       waitingServer: '正在等待伺服器，恢復後會自動繼續辨識。',
+      group: '鏡頭前有 {count} 人。',
     },
     locked: {
       kicker: '尚未設定簽到機',
@@ -215,6 +216,11 @@ export default {
       refusedText: '請洽指導老師。',
       meta: '{type} · 相似度 {percent}',
       done: '完成',
+    },
+    group: {
+      kicker: '鏡頭前有 {count} 人',
+      register: '登錄一次，之後鏡頭就會直接以姓名為您簽到。',
+      hours: '今天 {today} · 本週 {week}',
     },
     unknown: {
       savedKicker: '已儲存照片',

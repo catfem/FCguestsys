@@ -1,9 +1,10 @@
-// The face box over the mirrored camera view, and the snapshot portrait.
+// Face boxes over the mirrored camera view, and the snapshot portrait.
 //
-// The box follows the face: the tracker reports where the face is about ten times a second and
-// every animation frame glides the box part of the way there, so it moves smoothly instead of
-// jumping. Recognition results only add a tone and a label (the name) to the same box.
+// One box per face in view (see tracks.js). Each glides toward where its face is heading, so it
+// moves smoothly between the tracker's reports instead of jumping, and fades out when the face
+// leaves. Recognition adds a tone and a label (the name) to a box.
 import { mapBoxToElement } from '../lib/camera.js';
+import { boxInVideo } from './tracks.js';
 
 // Same values as the CSS tokens: 8806 blue, refusal red, charcoal.
 const TONES = {
@@ -16,10 +17,7 @@ const PAPER = '#F2F2F3';
 const LABEL_FONT = '500 12px "JetBrains Mono", "Noto Sans TC", ui-monospace, monospace';
 
 const GLIDE_MS = 80; // time constant: the box covers ~70% of the way to a new position in 100 ms
-const LOST_MS = 450; // no face reported for this long: fade the box out
 const FADE_MS = 160;
-const NEW_FACE_JUMP = 1; // moving more than a face width between two reports: somebody else
-const TRACKER_FRESH_MS = 400;
 // The box aims where the face is heading: its last position plus its velocity times the age of
 // that report and the glide delay, so a steadily moving face is not trailed. Capped, so a
 // missed report cannot send the box flying.
@@ -30,139 +28,80 @@ export class FaceOverlay {
    * @param {HTMLCanvasElement} canvas  Covers the frame element, not mirrored.
    * @param {HTMLVideoElement} video    Mirrored with CSS; we mirror coordinates instead.
    * @param {HTMLElement} frame         The element carrying `has-face`.
+   * @param {object} opts
+   * @param {import('./tracks.js').FaceTracks} opts.tracks
+   * @param {(track: object) => {tone: string, label: string}} opts.describe  Tone and label of a face.
    */
-  constructor(canvas, video, frame) {
-    Object.assign(this, { canvas, video, frame });
-    this.target = null; // newest box, in video pixels {x, y, w, h}
-    this.shown = null; // box being drawn, gliding toward target
-    this.velocity = null; // of the box centre, video px per ms {x, y}
-    this.capturedAt = 0; // when the frame behind `target` was taken
-    this.seenAt = 0;
-    this.trackedAt = -Infinity; // last report from the tracker
-    this.alpha = 0;
-    this.tone = 'neutral';
-    this.label = '';
+  constructor(canvas, video, frame, { tracks, describe }) {
+    Object.assign(this, { canvas, video, frame, tracks, describe });
+    this.drawn = new Map(); // track id -> { track, shown: box in video px, alpha, present }
     this.raf = 0;
     this.lastFrame = 0;
     this.reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   }
 
-  /**
-   * From the tracker: where the faces are (largest first) in a frame taken at `capturedAt`.
-   * @param {{image_size: number[], faces: {box: number[]}[]}} detection
-   * @param {number} capturedAt  performance.now() when the frame was captured
-   */
-  track(detection, capturedAt = performance.now()) {
-    const face = detection?.faces?.[0];
-    if (!face) return;
-    const box = this.#toVideo(face.box, detection.image_size);
-    const previous = this.target;
-    const elapsed = capturedAt - this.capturedAt;
-    this.trackedAt = performance.now();
-    // Where the face should be by now if it kept moving: the yardstick for "same face".
-    const expected = previous && this.velocity && elapsed < 600
-      ? { x: previous.x + this.velocity.x * elapsed, y: previous.y + this.velocity.y * elapsed, w: previous.w, h: previous.h }
-      : previous;
-    if (this.#see(box, expected) && previous && elapsed > 20 && elapsed < 600) {
-      // Same face: update its velocity, smoothed so detector jitter does not shake the box.
-      const vx = (box.x + box.w / 2 - (previous.x + previous.w / 2)) / elapsed;
-      const vy = (box.y + box.h / 2 - (previous.y + previous.h / 2)) / elapsed;
-      const v = this.velocity ?? { x: vx, y: vy };
-      this.velocity = { x: v.x * 0.4 + vx * 0.6, y: v.y * 0.4 + vy * 0.6 };
-    } else {
-      this.velocity = null;
-    }
-    this.capturedAt = capturedAt;
+  /** Something moved: draw until every box has settled or faded out. */
+  wake() {
+    if (this.raf) return;
+    this.lastFrame = performance.now();
+    this.raf = requestAnimationFrame(this.#tick);
   }
 
-  /**
-   * From a recognition scan: put a tone and label on the box around this face.
-   * @param {{box: number[], image_size: number[]}} face  Box in frame pixels.
-   * @param {'granted'|'refused'|'unknown'|'neutral'} tone
-   * @param {string} label  Short uppercase annotation, e.g. "LIN YI-JUN · 97%".
-   */
-  draw(face, tone, label) {
-    // A scan's frame is older than the tracker's latest (recognition takes longer), so it only
-    // places the box when the tracker has not reported lately; otherwise it would yank it back.
-    if (performance.now() - this.trackedAt > TRACKER_FRESH_MS) {
-      this.#see(this.#toVideo(face.box, face.image_size));
-      this.velocity = null;
-    }
-    this.tone = tone;
-    this.label = label ?? '';
-  }
-
-  /** Drop the label and tone (the box keeps following the face). */
-  clear() {
-    this.tone = 'neutral';
-    this.label = '';
-  }
-
-  /** Remove the box at once, e.g. when the camera stops. */
+  /** Remove every box at once, e.g. when the camera stops. */
   reset() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.target = this.shown = this.velocity = null;
-    this.alpha = 0;
-    this.clear();
+    this.drawn.clear();
     this.#prepare();
     this.frame.classList.remove('has-face');
   }
 
-  #toVideo([x, y, w, h], [frameW, frameH]) {
-    const scale = (this.video.videoWidth || frameW) / frameW;
-    return { x: x * scale, y: y * scale, w: w * scale, h: h * scale };
-  }
-
-  /**
-   * Take a new face position. Returns false when it is a new face rather than the same one.
-   * `expected` is where the last face should be now; by default its last reported position.
-   */
-  #see(box, expected = this.target) {
-    const now = performance.now();
-    const visible = Boolean(this.shown && expected && this.alpha > 0);
-    // Compare with the reports, not the drawn box, which trails a moving face.
-    const jump = visible
-      ? Math.hypot(box.x + box.w / 2 - (expected.x + expected.w / 2), box.y + box.h / 2 - (expected.y + expected.h / 2))
-      : 0;
-    const sameFace = visible && jump <= NEW_FACE_JUMP * Math.max(box.w, expected.w);
-    if (!sameFace) {
-      // A face appearing, or somebody else: start the box there, without the old label.
-      if (visible) this.clear();
-      this.shown = { ...box };
+  /** Where a face's box should be drawn now, in video pixels. */
+  #aim(track, now) {
+    const vw = this.video.videoWidth;
+    const box = boxInVideo(track.box, vw);
+    if (track.velocity && !this.reduceMotion) {
+      const lead = Math.min(MAX_LEAD_MS, now - track.capturedAt + GLIDE_MS);
+      const k = vw / 1000;
+      box.x += track.velocity.x * k * lead;
+      box.y += track.velocity.y * k * lead;
     }
-    this.target = box;
-    this.seenAt = now;
-    if (!this.raf) {
-      this.lastFrame = now;
-      this.raf = requestAnimationFrame(this.#tick);
-    }
-    return sameFace;
+    return box;
   }
 
   #tick = (now) => {
+    this.raf = 0;
+    if (!this.video.videoWidth) return;
     const dt = Math.min(100, Math.max(0, now - this.lastFrame));
     this.lastFrame = now;
-    const present = now - this.seenAt < LOST_MS;
 
-    this.alpha = Math.min(1, Math.max(0, this.alpha + (present ? dt : -dt) / FADE_MS));
-    if (this.shown && this.target) {
-      const aim = { ...this.target };
-      if (this.velocity && !this.reduceMotion) {
-        const lead = Math.min(MAX_LEAD_MS, now - this.capturedAt + GLIDE_MS);
-        aim.x += this.velocity.x * lead;
-        aim.y += this.velocity.y * lead;
-      }
-      const k = this.reduceMotion ? 1 : 1 - Math.exp(-dt / GLIDE_MS);
-      for (const key of ['x', 'y', 'w', 'h']) this.shown[key] += (aim[key] - this.shown[key]) * k;
+    const visible = this.tracks.visible();
+    for (const d of this.drawn.values()) d.present = false;
+    for (const track of visible) {
+      const aim = this.#aim(track, now);
+      const d = this.drawn.get(track.id) ?? { shown: { ...aim }, alpha: 0 };
+      Object.assign(d, { track, aim, present: true });
+      this.drawn.set(track.id, d);
+    }
+    const k = this.reduceMotion ? 1 : 1 - Math.exp(-dt / GLIDE_MS);
+    for (const [id, d] of this.drawn) {
+      d.alpha = Math.min(1, Math.max(0, d.alpha + (d.present ? dt : -dt) / FADE_MS));
+      if (d.present) for (const key of ['x', 'y', 'w', 'h']) d.shown[key] += (d.aim[key] - d.shown[key]) * k;
+      if (!d.present && d.alpha === 0) this.drawn.delete(id);
     }
 
-    if (!present && this.alpha === 0) {
-      this.reset(); // gone: also forget the label, so the next face starts clean
-      return;
+    const ctx = this.#prepare();
+    this.frame.classList.toggle('has-face', visible.length > 0);
+    const labels = []; // drawn so far, so a neighbour's label does not cover them
+    for (const d of this.drawn.values()) this.#paint(ctx, d, labels);
+    const settled = [...this.drawn.values()].every(
+      (d) => d.present && d.alpha === 1 && Math.abs(d.aim.x - d.shown.x) < 0.5 && Math.abs(d.aim.y - d.shown.y) < 0.5,
+    );
+    // Keep animating while anything moves or fades; the tracks wake it again on news.
+    if (this.drawn.size && !settled) {
+      this.lastFrame = now;
+      this.raf = requestAnimationFrame(this.#tick);
     }
-    this.#paint();
-    this.raf = requestAnimationFrame(this.#tick);
   };
 
   #prepare() {
@@ -178,12 +117,8 @@ export class FaceOverlay {
     return ctx;
   }
 
-  #paint() {
-    const ctx = this.#prepare();
-    if (!this.shown || !this.video.videoWidth) return;
-    this.frame.classList.add('has-face');
+  #paint(ctx, { shown: s, alpha, track }, labels) {
     const { videoWidth: vw, videoHeight: vh } = this.video;
-    const s = this.shown;
     const box = mapBoxToElement([s.x, s.y, s.w, s.h], [vw, vh], this.video, this.canvas);
     const width = this.canvas.clientWidth;
     const pad = box.w * 0.1;
@@ -191,9 +126,10 @@ export class FaceOverlay {
     const y = Math.round(box.y - pad) + 0.5;
     const w = Math.round(box.w + pad * 2);
     const h = Math.round(box.h + pad * 2);
-    const tone = TONES[this.tone] ?? TONES.neutral;
+    const { tone: toneName, label } = this.describe(track);
+    const tone = TONES[toneName] ?? TONES.neutral;
 
-    ctx.globalAlpha = this.alpha;
+    ctx.globalAlpha = alpha;
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = PAPER;
     ctx.strokeRect(x, y, w, h);
@@ -210,18 +146,24 @@ export class FaceOverlay {
       ctx.stroke();
     }
 
-    if (this.label) {
+    if (label) {
       ctx.font = LABEL_FONT;
-      const textWidth = Math.ceil(ctx.measureText(this.label).width);
+      const textWidth = Math.ceil(ctx.measureText(label).width);
       const lw = textWidth + 16;
       const lh = 24;
       const lx = Math.max(0, Math.min(x - 0.5, width - lw));
-      const ly = y - lh - 6 > 0 ? y - lh - 6 : y + h + 6;
+      // Above the box; below it when there is no room, or when two faces side by side would
+      // put their labels on top of each other (on a narrow screen).
+      const above = y - lh - 6;
+      const below = y + h + 6;
+      const overlaps = (ly) => labels.some((r) => lx < r.x + r.w && r.x < lx + lw && ly < r.y + r.h && r.y < ly + lh);
+      const ly = above > 0 && !overlaps(above) ? above : !overlaps(below) || above <= 0 ? below : above;
+      labels.push({ x: lx, y: ly, w: lw, h: lh });
       ctx.fillStyle = tone;
       ctx.fillRect(lx, ly, lw, lh);
       ctx.fillStyle = PAPER;
       ctx.textBaseline = 'middle';
-      ctx.fillText(this.label, lx + 8, ly + lh / 2 + 1);
+      ctx.fillText(label, lx + 8, ly + lh / 2 + 1);
     }
     ctx.globalAlpha = 1;
   }

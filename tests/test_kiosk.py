@@ -1,7 +1,7 @@
 from datetime import timedelta
 
-from app.models import AccessEvent, Person, utcnow
-from tests.conftest import BLACK, BLUE, GREEN, RED, make_image, register, scan
+from app.models import AccessEvent, Person, UnknownFace, utcnow
+from tests.conftest import BLACK, BLUE, GREEN, RED, make_image, make_stripes, register, scan
 
 
 def test_config(client):
@@ -150,11 +150,17 @@ def test_security_headers(client):
     assert "default-src 'self'" in response.headers["content-security-policy"]
 
 
-def _age_events(client, seconds: int) -> None:
+def _age_events(client, seconds: int, in_view: bool = False) -> None:
+    """As if `seconds` passed: with nobody at the camera, or (`in_view`) with everyone who was
+    there staying in front of it."""
     with client.app.state.session_factory() as db:
         for event in db.query(AccessEvent):
             event.created_at -= timedelta(seconds=seconds)
         db.commit()
+    if not in_view:
+        sightings = client.app.state.sightings
+        for person_id, at in list(sightings._seen.items()):
+            sightings._seen[person_id] = at - timedelta(seconds=seconds)
 
 
 def test_approval_takes_effect_within_the_cooldown(client):
@@ -168,3 +174,89 @@ def test_approval_takes_effect_within_the_cooldown(client):
 
     access = scan(client, RED).json()["access"]
     assert access == {**access, "granted": True, "code": "ok", "direction": "in", "repeat": False}
+
+
+# ---------------------------------------------------------------- several people at once
+
+
+def _register_pair(client):
+    ada = register(client, RED, full_name="Ada Lin", member_id="8806-S01").json()["person"]
+    ben = register(client, GREEN, full_name="Ben Wu", member_id="8806-S02").json()["person"]
+    return ada, ben
+
+
+def test_scan_signs_in_everyone_in_the_frame(client):
+    ada, ben = _register_pair(client)
+    body = scan(client, make_stripes([(RED, 200), (GREEN, 160)])).json()
+
+    assert [f["person"]["id"] for f in body["faces"]] == [ada["id"], ben["id"]]  # largest first
+    for face in body["faces"]:
+        assert face["status"] == "recognized"
+        assert face["access"]["direction"] == "in" and not face["access"]["repeat"]
+        assert face["hours"] is not None
+    assert body["faces"][1]["face"]["box"] == [200, 0, 160, 160]
+    # The top-level fields still describe the largest face, for older kiosk pages.
+    assert body["person"]["id"] == ada["id"] and body["status"] == "recognized"
+    assert body["site"]["students_inside"] == 2
+    with client.app.state.session_factory() as db:
+        assert db.query(AccessEvent).count() == 2
+        assert {p.full_name for p in db.query(Person).filter(Person.is_inside)} == {
+            "Ada Lin",
+            "Ben Wu",
+        }
+
+
+def test_people_who_stay_in_view_are_not_signed_out(client):
+    _ada, ben = _register_pair(client)
+    group = make_stripes([(RED, 160), (GREEN, 160)])
+    scan(client, group)
+
+    # A minute later, both still at the camera: the scans only repeat the sign-in.
+    _age_events(client, seconds=60, in_view=True)
+    for face in scan(client, group).json()["faces"]:
+        assert face["access"]["direction"] == "in" and face["access"]["repeat"]
+
+    # Ben walked off a minute ago while Ada stayed. When he comes back he is signed out.
+    _age_events(client, seconds=60, in_view=True)
+    client.app.state.sightings._seen[ben["id"]] -= timedelta(seconds=60)
+    faces = scan(client, group).json()["faces"]
+    assert [f["access"]["direction"] for f in faces] == ["in", "out"]
+    assert [f["access"]["repeat"] for f in faces] == [True, False]
+
+
+def test_a_stranger_beside_a_member_is_saved_once(client):
+    _register_pair(client)
+    frame = make_stripes([(BLUE, 200), (RED, 160), ((40, 200, 200), 120)])
+    body = scan(client, frame, capture=True).json()
+
+    statuses = [f["status"] for f in body["faces"]]
+    assert statuses == ["unknown", "recognized", "unknown"]
+    # Only the largest stranger, the one at the screen, is saved.
+    assert body["faces"][0]["capture"]["new"] is True
+    assert body["faces"][2]["capture"] is None
+    assert body["faces"][1]["access"]["granted"] is True
+    with client.app.state.session_factory() as db:
+        assert db.query(UnknownFace).count() == 1
+
+
+def test_limits_on_faces(client):
+    _register_pair(client)
+    # Too small (far away) to be reliable: ignored.
+    assert len(scan(client, make_stripes([(RED, 160), (GREEN, 40)])).json()["faces"]) == 1
+
+    # The same person twice (a photo held up beside them) counts once.
+    body = scan(client, make_stripes([(RED, 160), (BLACK, 20), (RED, 100)])).json()
+    assert len(body["faces"]) == 1 and body["faces"][0]["face"]["box"][0] == 0
+
+    client.app.state.settings.kiosk_max_faces = 1
+    _age_events(client, seconds=60)
+    body = scan(client, make_stripes([(GREEN, 120), (RED, 160)])).json()
+    assert [f["person"]["full_name"] for f in body["faces"]] == ["Ada Lin"]  # the largest
+    with client.app.state.session_factory() as db:
+        assert db.query(AccessEvent).filter(AccessEvent.person_name == "Ben Wu").count() == 0
+
+
+def test_detect_reports_every_face(client):
+    files = {"image": ("f.png", make_stripes([(RED, 100), (GREEN, 160)]), "image/png")}
+    faces = client.post("/api/kiosk/detect", files=files).json()["faces"]
+    assert [f["box"] for f in faces] == [[100, 0, 160, 160], [0, 0, 100, 160]]

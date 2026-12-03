@@ -13,6 +13,9 @@
     summary run from scripts/install_helper.py in both.
 
 .EXAMPLE
+    install.cmd -Https
+
+.EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 .EXAMPLE
@@ -20,6 +23,10 @@
 
 .EXAMPLE
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/catfem/FCguestsys/main/install.ps1))) -Dir C:\fcguestsys -Https
+
+.NOTES
+    Signed with the team's code-signing certificate, install-signing.cer. Any change to this file
+    breaks the signature: sign it again afterwards (see CONTRIBUTING.md). Keep it ASCII.
 #>
 [CmdletBinding()]
 param(
@@ -58,7 +65,8 @@ $OnWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::W
 if ($env:WT_SESSION -or -not $OnWindows) { $Mark = [string][char]0x2713 } else { $Mark = 'ok' }
 
 $Usage = @'
-Usage: powershell -ExecutionPolicy Bypass -File .\install.ps1 [options]
+Usage: install.cmd [options]
+   or: powershell -ExecutionPolicy Bypass -File .\install.ps1 [options]
 
 Where to install
   -Dir DIR               Download into DIR when not run from the project (default: .\FCguestsys)
@@ -472,3 +480,48 @@ if ($PSCommandPath -and $Interactive -and -not $Start -and
 if ($failed) {
     if ($PSCommandPath) { exit 1 }
 }
+
+# SIG # Begin signature block
+# MIIHswYJKoZIhvcNAQcCoIIHpDCCB6ACAQExDzANBglghkgBZQMEAgEFADB5Bgor
+# BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA7JCxvMbF9KtWK
+# 7Xii3hxIwRChIVxViTYI/Cm4mBpJiaCCBHQwggRwMIIC2KADAgECAhQlnGA97zeW
+# /7e7WGqtpfzZwVHLTDANBgkqhkiG9w0BAQsFADBHMS0wKwYDVQQDDCRGQ2d1ZXN0
+# c3lzIGluc3RhbGxlciAoRlJDIFRlYW0gODgwNikxFjAUBgNVBAoMDUZSQyBUZWFt
+# IDg4MDYwHhcNMjYxMjAzMDcxMzAwWhcNMzYxMjAzMDcxMzAwWjBHMS0wKwYDVQQD
+# DCRGQ2d1ZXN0c3lzIGluc3RhbGxlciAoRlJDIFRlYW0gODgwNikxFjAUBgNVBAoM
+# DUZSQyBUZWFtIDg4MDYwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQDQ
+# Ob9xKOcWFoqUyX3L6I8nhDdcHq3QHYEhNrYPOTYOLTiRDlHYmrjt5jABum0e5/RI
+# zjgC3ks7PRcutZqWxu5fJux0zDLo7m5edMAenrQU5fAbY5lNgC3kvw188R7bn4sG
+# vLULqXRTwbQ4vR2TTMu+eqzYo7GNUwG2XNO6SgYNdgeNhHw2LQ9pZrLpvHFUHnlN
+# MK6jq9lRjQ2fkMi402gDm8DlikEdiCxNM38oQyFGsJoisX/lMelvtLg7C/IdoyEC
+# +Fexc5THycFnTk4e2oCbuvjVCTLSodqgqlAtus1M45oFLsksIbnSQo0xEGS252Qk
+# CWLntaITsFC73Z5Pzm3Baom4ch7JQknuWMWHLlUOynPYlXaU8gdTLeVPkHD3RGIE
+# yl+mD2Xhgn0geRQujqgpzI5FTAQdZ6e+QKfPYEtZzf2YBGvlDaZVW7aENovWc+tP
+# T+V+2lfHzf9vDIux3Ov43zADnL/dOgzWvxzOXTaGaRzRip7WHc2N1xyzIUgmZZcC
+# AwEAAaNUMFIwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww
+# CgYIKwYBBQUHAwMwHQYDVR0OBBYEFGzITXJjSYgwgS3P9KNwyilzWUPxMA0GCSqG
+# SIb3DQEBCwUAA4IBgQBbAiTp5FrB77e6N68jUJd2TDJrGgXjtayfi+7u9A1j7s+t
+# qh6P/iuanovYdSn/uvFbf/Vv7+gBdV4z0RFeuueR18JFdayJ3ecVavyAbGbwu1jv
+# 5SADg81Z0dfJraxf/ZDskpqJibuIOwZlEV0hlPahmWsIa6sAXarpFvPwFNNRW1rk
+# j41gmjoCTGmcvLMnoiWFAjfZfT7AbkdblmNxjmN2GrYBByzcPZ4VKVfbz2bIcELT
+# 1/xiyy2KQlPZqCxh9cNwKCjmAXBnzYFjAOQqMT+YVPJK+gvJ3Z1lLp5tgB0PTpkO
+# JoJtJmW6C62qJTXdQ3wHW6tv4vxATaj5NYt3rPFm5otpIML/DBc1gbYrnIb+zvJE
+# jkBXiwauPnkOzLa2xvumKZQBcuUzfsvWnHhHxwnutOKKZZSMuWGpBovqnXdVxJex
+# AGsLCo2xZHqFBBb/jW+FXSevRE+tR1H30d9I2hPsB6KigTQeeedeUiZFXsS7uiDm
+# Qi7hHUBnAmxyR8nnIOwxggKVMIICkQIBATBfMEcxLTArBgNVBAMMJEZDZ3Vlc3Rz
+# eXMgaW5zdGFsbGVyIChGUkMgVGVhbSA4ODA2KTEWMBQGA1UECgwNRlJDIFRlYW0g
+# ODgwNgIUJZxgPe83lv+3u1hqraX82cFRy0wwDQYJYIZIAWUDBAIBBQCggYgwGQYJ
+# KoZIhvcNAQkDMQwGCisGAQQBgjcCAQQwHAYJKoZIhvcNAQkFMQ8XDTI2MTIwMzA3
+# MTc0OFowHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkE
+# MSIEICvj/rwz6bxcA397IfxF0VoE+qzDGc6Szf0Ra1FRW/e1MA0GCSqGSIb3DQEB
+# AQUABIIBgLNbDqV0WHxaImNkcGG82r65YFotcwXl/ZOyvRN/n/99ERsYLZ9mEoOr
+# UVOP6n8CCNLGHYglIP3WbMTUK43cq3yLuV9BJv6BTeN0AtuHRa4EfmgTCoL7L4iV
+# oYfb7B6L255zwWmSRhFHunMrNOihxHrLLJnV+wlOq2oijst7u8LdoTSEYpobM7Jd
+# ZhLCUrQfcJMZ4WwRGHsEN5a1oyw/Vb8Q+6LVzv1fu+1+A0JxlkGLtHyF6DMWNXd2
+# 8bF8i5RndPALXzb7cYNs/Y1FW/TcxZK10/FYLaOMYZ2ulaBONF8QWYv3XMvhTKG+
+# g8wIQdzyRXniqyBpDXck5JBOZzv06VMoUcKYhfLZ32gVCBATI/1IXGsawWVrNxef
+# fUBVzEW68WlY4vBRRWryX/ESPi81FJ0NUTfjQvpaASzfSHQXVo9DNAcXzWLQW5l7
+# B9pfdi68nD17mJXfL3eEz+pPFMeJB0XJFg/EyqFRnz7EVuPJVmXSA6gLSiSR7zch
+# 8dxFm4zo1g==
+# SIG # End signature block

@@ -43,8 +43,10 @@ def get_people_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> Peo
     return PeopleService(db, faces, settings)
 
 
-def get_access_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> AccessService:
-    return AccessService(db, faces, settings)
+def get_access_service(
+    request: Request, db: DbDep, faces: FacesDep, settings: SettingsDep
+) -> AccessService:
+    return AccessService(db, faces, settings, request.app.state.sightings)
 
 
 def get_capture_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> CaptureService:

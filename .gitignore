@@ -21,3 +21,8 @@ models/*.onnx
 android/build/
 android/keystore.jks
 android/keystore.jks.pass
+
+# Code-signing keys (install-signing.cer, the public half, is committed)
+*.pfx
+*.p12
+*.pfx.pass
