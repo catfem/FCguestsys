@@ -50,6 +50,17 @@ visible, and are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00 by default). Their
 forgotten sign-out does not add a night of hours. Admins also have **Sign everyone out** on the overview,
 and every manual change of "inside" is logged with the source *admin*.
 
+**Several people at once.** A group can walk up together. The kiosk recognises up to
+`FC_KIOSK_MAX_FACES` (5) faces in one frame and signs each person in or out on their own, with nobody
+pressing anything. Each recognised person gets a card on the panel (photo, name, the decision and their
+hours); someone it does not know gets a card asking *"guest or team member?"*. A card leaves the screen as
+soon as its face leaves the camera, within about half a second, so the next person never reads someone
+else's greeting. Standing in front of the kiosk does not sign anyone out again: the kiosk repeats its
+decision until that person has been out of the camera's view for `FC_SCAN_COOLDOWN_SECONDS` (at least 5
+seconds). Everyone the camera can see is recorded, including people walking past behind the person at the
+kiosk, so point the camera where people face it only on their way in or out, or use *Entry only* and *Exit
+only* at separate doors. `FC_MIN_FACE_SIZE` ignores faces far in the background.
+
 **Unregistered faces.** When the kiosk asks someone it does not recognise *"guest or team member?"*, it
 saves that face once, shows the person the photo it kept, and logs a refused entry, so mentors know who came
 in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
@@ -223,9 +234,16 @@ thumbnail for the admin panel. Matching compares a frame against every stored sa
 a second the kiosk sends a 320 px frame to `/api/kiosk/detect`, which runs only YuNet (about 3 ms; its
 own detector instance, so a recognition scan never holds it up) and returns the boxes. Between answers
 the box glides toward the newest one and aims slightly ahead along the face's motion, so it does not
-trail behind; it fades out half a second after the face leaves. Recognition results only add the name
-and colour to that box. With `prefers-reduced-motion`, the box jumps to each new position instead of
-gliding.
+trail behind; it fades out half a second after the face leaves. With `prefers-reduced-motion`, the box
+jumps to each new position instead of gliding.
+
+**Recognition** runs on every face in a scanned frame (largest first, up to `FC_KIOSK_MAX_FACES`) and the
+server decides for each person separately. The kiosk pairs each result with the box at the same place in
+that frame, so names, colours and cards stay with the right faces, and a card lasts exactly as long as its
+box: when the detector stops seeing a face for 0.6 s, its card goes. The server keeps, in memory, when it
+last saw each person; someone seen again within `FC_SCAN_COOLDOWN_SECONDS` (at least 5 s) is still in front
+of the camera and gets the same decision again, not the opposite one. Scans pause while the detector sees
+nobody, apart from one every 3 seconds in case it missed someone.
 
 The engine sits behind a small `FaceEngine` protocol (`app/core/engine.py`). You can swap in another
 library, such as InsightFace or `face_recognition`, by implementing `analyze(image) -> list[DetectedFace]`.
@@ -498,7 +516,8 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
 | `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
-| `FC_SCAN_COOLDOWN_SECONDS` | `15` | Repeated scans of the same person within this window repeat the last decision |
+| `FC_SCAN_COOLDOWN_SECONDS` | `15` | Someone is recorded again only after being out of the camera's view this long (at least 5 seconds); until then the kiosk repeats its last decision |
+| `FC_KIOSK_MAX_FACES` | `5` | Faces the kiosk recognises in one frame (1 to 10), largest first. Each person is signed in or out on their own |
 | `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
@@ -518,7 +537,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
 | `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
-| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → recognition, decision, member hours and points, workshop status; with `capture`, an unrecognised face is saved once |
+| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, the largest unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
 | `GET` | `/api/kiosk/access` | – | Whether this browser may run the kiosk (`FC_KIOSK_ACCESS`) |
@@ -644,6 +663,10 @@ models are not downloaded.
 - **Unregistered faces:** the kiosk saves the face of anyone it does not recognise when it asks "guest or
   team member?", shows them the photo, and says it is deleted after `FC_UNKNOWN_RETENTION_DAYS` days unless
   they register. Only admins can see older ones. Shorten the period if your school asks.
+- **Everyone in view counts:** the kiosk recognises every face in the frame (up to `FC_KIOSK_MAX_FACES`),
+  not only the person at the screen, and logs them. Mount the camera so that it sees the doorway, not the
+  room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Only the largest unrecognised face in a
+  frame is saved.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.

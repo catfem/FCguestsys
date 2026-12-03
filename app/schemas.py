@@ -287,7 +287,23 @@ class CaptureInfo(BaseModel):
     first_seen_at: UTCDateTime
 
 
+class ScanFace(BaseModel):
+    """One face in a kiosk frame and what the kiosk did about it."""
+
+    status: Literal["recognized", "unknown"]
+    face: FaceBox
+    person: PersonPublic | None = None
+    similarity: float | None = None
+    access: AccessResult | None = None
+    hours: HoursSummary | None = None
+    points: int | None = None  # season points, team members only
+    capture: CaptureInfo | None = None
+
+
 class ScanResult(BaseModel):
+    """Every face in the frame (`faces`, largest first). The other fields describe the largest
+    face only; they are kept for clients written before the kiosk handled several people."""
+
     status: Literal["recognized", "unknown", "no_face"]
     face: FaceBox | None = None
     person: PersonPublic | None = None
@@ -297,6 +313,7 @@ class ScanResult(BaseModel):
     points: int | None = None  # season points, team members only
     site: SiteStatus | None = None
     capture: CaptureInfo | None = None
+    faces: list[ScanFace] = []
 
 
 class RegistrationResult(BaseModel):

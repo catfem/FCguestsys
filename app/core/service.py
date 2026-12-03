@@ -56,6 +56,27 @@ class FaceService:
         faces.sort(key=lambda f: f.box[2] * f.box[3], reverse=True)
         return faces, (width, height)
 
+    def identify_all(self, data: bytes, limit: int) -> list[Identification]:
+        """Every face big enough to be reliable (up to `limit`, largest first) and who it is.
+
+        One person is one face: when two faces match the same person (say, someone holding up
+        a photo of themselves), only the better match is kept.
+        """
+        image = self.load_image(data)
+        height, width = image.shape[:2]
+        faces = [f for f in self.engine.analyze(image) if f.box[2] >= self.min_face_size]
+        faces = sorted(faces, key=lambda f: f.area, reverse=True)[:limit]
+        found = [(face, self.index.search(face.embedding, self.match_threshold)) for face in faces]
+        best: dict[int, DetectedFace] = {}
+        for face, match in sorted(found, key=lambda pair: -(pair[1].similarity if pair[1] else 0)):
+            if match and match.person_id not in best:
+                best[match.person_id] = face
+        return [
+            Identification(face=face, match=match, image_size=(width, height))
+            for face, match in found
+            if match is None or best[match.person_id] is face
+        ]
+
     def identify(self, data: bytes) -> Identification:
         image = self.load_image(data)
         height, width = image.shape[:2]

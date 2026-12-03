@@ -160,6 +160,7 @@ export default {
       registered: ({ name, count }) => `Registered ${name} with ${n(count, 'photo', 'photos')}.`,
       cameraDown: 'The camera is not available. Ask a mentor to sign you in from the admin panel.',
       waitingServer: 'Waiting for the server. Scanning resumes on its own.',
+      group: '{count} people in front of the camera.',
     },
     locked: {
       kicker: 'Kiosk not set up',
@@ -220,6 +221,11 @@ export default {
       refusedText: 'Please speak to a mentor.',
       meta: '{type} · match {percent}',
       done: 'Done',
+    },
+    group: {
+      kicker: '{count} people at the kiosk',
+      register: 'Register once and the camera signs you in by name.',
+      hours: 'Today {today} · this week {week}',
     },
     unknown: {
       savedKicker: 'Photo saved',

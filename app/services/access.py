@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+import threading
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.core import FaceService
+from app.core import DetectedFace, FaceService
 from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
-from app.schemas import AccessCode, AccessResult, CaptureInfo, FaceBox, PersonPublic, ScanResult
+from app.schemas import (
+    AccessCode,
+    AccessResult,
+    CaptureInfo,
+    FaceBox,
+    PersonPublic,
+    ScanFace,
+    ScanResult,
+)
 from app.services.attendance import Attendance
 from app.services.captures import CaptureService
 from app.services.ledger import Points
@@ -19,6 +28,29 @@ from app.services.team import site_status
 
 DirectionMode = Literal["auto", "in", "out"]
 REGISTER_GRACE = timedelta(seconds=90)
+# However short the cooldown, someone must be out of the camera's sight this long before the
+# kiosk records them again; otherwise a person waiting in front of it would flip in and out.
+MIN_AWAY = timedelta(seconds=5)
+
+
+class Sightings:
+    """When a kiosk camera last saw each person (in memory, shared by every kiosk).
+
+    The kiosk scans everyone in view about once a second. While a person stays in view, each
+    scan only repeats the decision made when they arrived; they count as arriving again once
+    they have been out of sight for the cooldown.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._seen: dict[int, datetime] = {}
+
+    def see(self, person_id: int, now: datetime) -> datetime | None:
+        """Record a sighting; return the one before it, if any."""
+        with self._lock:
+            previous = self._seen.get(person_id)
+            self._seen[person_id] = now
+            return previous
 
 
 def evaluate_access(person: Person) -> tuple[AccessCode, str | None]:
@@ -37,53 +69,83 @@ def evaluate_access(person: Person) -> tuple[AccessCode, str | None]:
 
 
 class AccessService:
-    def __init__(self, db: Session, faces: FaceService, settings: Settings) -> None:
+    def __init__(
+        self,
+        db: Session,
+        faces: FaceService,
+        settings: Settings,
+        sightings: Sightings | None = None,
+    ) -> None:
         self.db = db
         self.faces = faces
         self.settings = settings
+        self.sightings = sightings or Sightings()
 
     def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
-        """Recognise the face in a frame and record the passage.
+        """Recognise every face in a frame and record each person's passage.
 
-        With `capture`, an unrecognised face is saved (once per face; see CaptureService). The
-        kiosk asks for that on the scan that leads to its "guest or team member?" screen.
+        With `capture`, the largest unrecognised face is saved (once per face; see
+        CaptureService). The kiosk asks for that once a stranger has stayed in view, on the scan
+        that brings up "guest or team member?" for them.
         """
-        result = self.faces.identify(image)
-        if result.face is None:
+        found = self.faces.identify_all(image, self.settings.kiosk_max_faces)
+        if not found:
             return ScanResult(status="no_face")
 
-        face = FaceBox(box=result.face.box, score=result.face.score, image_size=result.image_size)
-        person = self.db.get(Person, result.match.person_id) if result.match else None
-        if person is None:
-            info = None
-            if capture:
-                unknown, created = CaptureService(self.db, self.faces, self.settings).capture(
-                    result.face
-                )
-                info = CaptureInfo(
-                    token=unknown.token,
-                    new=created,
-                    sightings=unknown.sightings,
-                    samples=unknown.sample_count,
-                    first_seen_at=unknown.first_seen_at,
-                )
-            return ScanResult(status="unknown", face=face, capture=info)
+        faces = []
+        for seen in found:
+            face, match = seen.face, seen.match
+            box = FaceBox(box=face.box, score=face.score, image_size=seen.image_size)
+            person = self.db.get(Person, match.person_id) if match else None
+            if person is None:
+                info = None
+                if capture and not any(f.capture for f in faces):
+                    info = self._capture(face)
+                faces.append(ScanFace(status="unknown", face=box, capture=info))
+            else:
+                faces.append(self._recognized(person, box, match.similarity, mode))
 
-        similarity = result.match.similarity
+        site = site_status(self.db, self.settings) if any(f.person for f in faces) else None
+        first = faces[0]
+        return ScanResult(
+            status=first.status,
+            face=first.face,
+            person=first.person,
+            similarity=first.similarity,
+            access=first.access,
+            hours=first.hours,
+            points=first.points,
+            site=site,
+            capture=first.capture,
+            faces=faces,
+        )
+
+    def _recognized(
+        self, person: Person, box: FaceBox, similarity: float, mode: DirectionMode
+    ) -> ScanFace:
         access = self._record_passage(person, mode, similarity)
         hours = points = None
         if person.person_type == PersonType.USER:
             hours = Attendance(self.db, self.settings).summary(person)
             points = Points(self.db, self.settings).season_total(person)
-        return ScanResult(
+        return ScanFace(
             status="recognized",
-            face=face,
+            face=box,
             person=PersonPublic.model_validate(person),
             similarity=round(similarity, 4),
             access=access,
             hours=hours,
             points=points,
-            site=site_status(self.db, self.settings),
+        )
+
+    def _capture(self, face: DetectedFace) -> CaptureInfo:
+        unknown, created = CaptureService(self.db, self.faces, self.settings).capture(face)
+        return CaptureInfo(
+            token=unknown.token,
+            new=created,
+            sightings=unknown.sightings,
+            samples=unknown.sample_count,
+            first_seen_at=unknown.first_seen_at,
         )
 
     def sign_in_new(self, person: Person) -> AccessResult:
@@ -121,17 +183,22 @@ class AccessService:
         code, reason = evaluate_access(person)
         granted = code == "ok"
 
-        # Someone standing in front of the camera is scanned repeatedly: within the cooldown
-        # window, repeat the last decision instead of toggling them in and out. A changed
-        # outcome (e.g. reception just approved or disabled them) is always recorded at once.
+        # Someone in front of the camera is scanned about once a second: while they stay in
+        # view, and within the cooldown after their last passage, repeat the last decision
+        # instead of toggling them in and out. A changed outcome (e.g. a mentor just approved
+        # or disabled them) is always recorded at once.
         last = self._last_event(person.id)
         cooldown = timedelta(seconds=self.settings.scan_cooldown_seconds)
+        previous_sighting = self.sightings.see(person.id, now)
+        in_view = previous_sighting is not None and now - previous_sighting < max(
+            cooldown, MIN_AWAY
+        )
         if last and last.source == "register":
             # Just registered and signed in at the kiosk: don't sign them out if they linger.
             cooldown = max(cooldown, REGISTER_GRACE)
         if (
             last
-            and now - last.created_at < cooldown
+            and (in_view or now - last.created_at < cooldown)
             and last.granted == granted
             and (mode == "auto" or last.direction == direction)
         ):

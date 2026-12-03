@@ -82,7 +82,8 @@ def detect(
     [data] = read_uploads([image], settings.max_upload_bytes)
     found, size = faces.locate(data)
     return FaceDetection(
-        image_size=size, faces=[FaceSpot(box=f.box, score=f.score) for f in found[:5]]
+        image_size=size,
+        faces=[FaceSpot(box=f.box, score=f.score) for f in found[: settings.kiosk_max_faces]],
     )
 
 
@@ -92,8 +93,11 @@ def scan(
     settings: SettingsDep,
     image: Annotated[UploadFile, File(description="Camera frame (JPEG/PNG)")],
     mode: Annotated[DirectionMode, Form()] = "auto",
-    capture: Annotated[bool, Form(description="Save the face if it is not recognised")] = False,
+    capture: Annotated[
+        bool, Form(description="Save the largest face that is not recognised")
+    ] = False,
 ) -> ScanResult:
+    """Recognise everyone in the frame and sign each of them in or out."""
     [data] = read_uploads([image], settings.max_upload_bytes)
     return access.scan(data, mode, capture=capture)
 

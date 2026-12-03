@@ -1,8 +1,11 @@
 // Kiosk controller.
 //
-// Phases:  idle ──match──▶ result ──timer──▶ idle
-//            │  └─unknown×2─▶ unknown ──choose──▶ register ──photos──▶ success ──▶ idle
-//            └──────────────── "Register" links ──▶ register
+// Phases:  live ──"I'm on the team" / "I'm visiting"──▶ register ──photos──▶ success ──▶ live
+//
+// In the live phase the camera signs in everyone in view, several people at a time, without
+// anyone touching the screen. The panel shows a card for each recognised face (and for a
+// stranger who stays, an offer to register); a card goes as soon as its face leaves the camera.
+// tracks.js follows the faces; this file turns them into cards.
 //
 // Every phase owns its timers; leaving a phase clears them, so stale timers can never
 // navigate away from a screen someone is using.
@@ -21,21 +24,18 @@ import { keepScreenAwake } from '../lib/wakelock.js';
 import { drawSnapshot, FaceOverlay } from './overlay.js';
 import { Scanner } from './scanner.js';
 import { FaceTracker } from './tracker.js';
+import { FaceTracks } from './tracks.js';
 import {
-  applyType, capturePhotoUrl, chosenRole, idleView, lockedView, photoSource, registerView, renderSite, resultView,
-  setFieldError, showFormError, successView, unknownView,
+  applyType, capturePhotoUrl, chosenRole, groupView, idleView, lockedView, photoSource, registerView, renderSite,
+  resultView, setFieldError, showFormError, successView, unknownView,
 } from './views.js';
 
 const TIMING = {
-  resultGranted: 7000,
-  resultRefused: 11000,
-  unknownIdle: 30000,
   registerIdle: 120000,
   successIdle: 15000,
   cameraRetry: 5000,
   statusPoll: 20000,
 };
-const UNKNOWN_CONFIRMATIONS = 2; // consecutive unknown frames before offering registration
 const MODES = ['auto', 'in', 'out'];
 
 const els = {
@@ -75,8 +75,8 @@ const state = {
   },
   mode: 'auto',
   phase: 'boot',
-  unknownStreak: 0,
-  capture: null, // the unrecognised face the server saved for this visitor
+  liveKey: null, // what the panel shows in the live phase, so it is only rebuilt on a change
+  capture: null, // the unrecognised face the server saved for the person registering
   timers: [],
   objectUrls: [],
   site: null, // who is in the workshop: from /api/kiosk/status and every scan
@@ -88,18 +88,20 @@ const state = {
 };
 
 const camera = new Camera(els.video, { onLost: (err) => cameraFailed(err) });
-const overlay = new FaceOverlay($('#overlay'), els.video, els.stage);
+const tracks = new FaceTracks({ onChange: () => renderLive(), onMove: () => overlay.wake() });
+const overlay = new FaceOverlay($('#overlay'), els.video, els.stage, { tracks, describe });
 const scanner = new Scanner({
   camera,
   getMode: () => state.mode,
-  // Save the face on the scan that brings up "guest or team member?" (not on a passer-by).
-  getCapture: () => state.unknownStreak + 1 >= UNKNOWN_CONFIRMATIONS,
+  // Save a stranger's face on the scan that offers them registration (not a passer-by's).
+  getCapture: () => tracks.wantsCapture(),
+  isEmpty: () => tracks.empty(),
   onResult: handleScan,
   onConnection: showConnection,
   onLocked: () => lock(),
 });
-// Keeps the box on the face between scans, in every phase while the camera is on.
-const tracker = new FaceTracker({ camera, onDetection: (detection, at) => overlay.track(detection, at) });
+// Keeps the boxes on the faces between scans, in every phase while the camera is on.
+const tracker = new FaceTracker({ camera, onDetection: (detection, at) => tracks.detected(detection, at) });
 
 /* =================================================================== phases */
 
@@ -110,64 +112,100 @@ function enter(phase, view) {
   state.objectUrls.forEach((url) => URL.revokeObjectURL(url));
   state.objectUrls = [];
   state.phase = phase;
-  if (phase === 'idle') scanner.resume();
+  if (phase === 'live') scanner.resume();
   else scanner.pause();
   if (view) els.panel.replaceChildren(view);
+  overlay.wake(); // names on the boxes only show in the live phase
 }
 
 const later = (ms, fn) => state.timers.push(setTimeout(fn, ms));
 
-/** Show "Returning to the start in 28 s" in `el` and go idle when it reaches zero. */
-function countdownToIdle(el, ms) {
+/** Show "Returning to the start in 28 s" in `el` and go back to live when it reaches zero. */
+function countdownToLive(el, ms) {
   const ends = Date.now() + ms;
   const tick = () => {
     const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
     if (el) el.textContent = t('kiosk.returning', { s: left });
-    if (left === 0) goIdle();
+    if (left === 0) goLive();
   };
   tick();
   state.timers.push(setInterval(tick, 1000));
 }
 
-function goIdle() {
-  state.unknownStreak = 0;
+function goLive() {
   state.capture = null;
-  overlay.clear();
-  enter('idle', idleView(state.config, state.site));
-  if (camera.active) setCaption('kiosk.caption.looking');
+  state.liveKey = null;
+  enter('live');
+  renderLive();
 }
 
-function goResult(result, frame) {
-  if (result.site) state.site = result.site;
-  const refused = !result.access.granted;
-  const duration = refused ? TIMING.resultRefused : TIMING.resultGranted;
-  const view = resultView(result, { duration });
-  enter('result', view);
-  drawSnapshot($('[data-slot="snapshot"] canvas', view), frame.blob, result.face.box);
-  setCaption('kiosk.caption.matched', {
+/* ============================================================= live panel */
+
+const cardKey = (track) => (track.result
+  ? `${track.id}:${track.result.person.id}:${track.result.access.at}:${track.result.access.granted}`
+  : `${track.id}:?:${track.capture?.token ?? ''}`);
+
+/** Build the panel from the faces in view: the start screen, one card, or a list. */
+function renderLive() {
+  if (state.phase !== 'live') return;
+  const cards = tracks.cards();
+  if (camera.active) setCaption(...liveCaption(cards));
+  const key = [getLanguage(), ...cards.map(cardKey)].join('|');
+  if (key === state.liveKey) return;
+  state.liveKey = key;
+
+  let view;
+  if (!cards.length) view = idleView(state.config, state.site);
+  else if (cards.length > 1) view = groupView(cards);
+  else if (cards[0].result) view = resultView(cards[0].result, { site: cards[0].site });
+  else view = unknownView(state.config, cards[0].capture);
+  if (cards.length === 1) view.dataset.track = cards[0].id;
+  els.panel.replaceChildren(view);
+
+  for (const card of cards) {
+    if (!card.frame) continue;
+    const slot = cards.length === 1 ? view : $(`[data-track="${card.id}"]`, view);
+    drawSnapshot($('canvas', slot), card.frame.blob, card.frame.box);
+  }
+}
+
+function liveCaption(cards) {
+  if (!cards.length) return [tracks.visible().length ? 'kiosk.caption.holdStill' : 'kiosk.caption.looking'];
+  if (cards.length > 1) return ['kiosk.caption.group', { count: cards.length }];
+  const { result } = cards[0];
+  if (!result) return ['kiosk.caption.notOnFile'];
+  return ['kiosk.caption.matched', {
     name: result.person.full_name,
     percent: percent(result.similarity),
     time: formatTime(result.access.at),
-  });
-  later(duration, goIdle);
+  }];
 }
 
-function goUnknown() {
-  const view = unknownView(state.config, state.capture);
-  enter('unknown', view);
-  setCaption('kiosk.caption.notOnFile');
-  countdownToIdle($('[data-field="timeout"]', view), TIMING.unknownIdle);
+/** Tone and label of a face's box. */
+function describe(track) {
+  if (state.phase !== 'live') return { tone: 'neutral', label: '' };
+  const { result } = track;
+  if (result) {
+    return {
+      tone: result.access.granted ? 'granted' : 'refused',
+      label: `${result.person.full_name.toUpperCase()} · ${percent(result.similarity)}`,
+    };
+  }
+  if (track.unknownScans > 0) return { tone: 'unknown', label: t('kiosk.labelUnknown') };
+  return { tone: 'neutral', label: '' };
 }
 
-function goRegister(type) {
+/* ============================================================ other phases */
+
+function goRegister(type, capture = null) {
+  state.capture = capture;
   const form = registerView(state.config, type, state.capture);
   enter('register', form);
-  overlay.clear();
   setCaption('kiosk.caption.registering');
   const keepAlive = () => {
     state.timers.forEach(clearTimeout);
     state.timers = [];
-    later(TIMING.registerIdle, goIdle);
+    later(TIMING.registerIdle, goLive);
   };
   form.addEventListener('input', (event) => {
     keepAlive();
@@ -191,35 +229,17 @@ function goSuccess(person, blobs, { savedPhotoUrl = null, samples = blobs.length
   enter('success', view);
   if (photoUrl && !savedPhotoUrl) state.objectUrls.push(photoUrl);
   setCaption('kiosk.caption.registered', { name: person.full_name, count: samples });
-  countdownToIdle($('[data-field="timeout"]', view), TIMING.successIdle);
+  countdownToLive($('[data-field="timeout"]', view), TIMING.successIdle);
 }
 
 /* ============================================================ scan results */
 
 function handleScan(result, frame) {
-  if (state.phase !== 'idle') return;
-
-  if (result.status === 'no_face') {
-    state.unknownStreak = 0;
-    overlay.clear();
-    setCaption('kiosk.caption.looking');
-    return;
-  }
-
-  if (result.status === 'unknown') {
-    state.unknownStreak += 1;
-    if (result.capture) state.capture = result.capture;
-    overlay.draw(result.face, 'unknown', t('kiosk.labelUnknown'));
-    setCaption('kiosk.caption.holdStill');
-    if (state.unknownStreak >= UNKNOWN_CONFIRMATIONS) goUnknown();
-    return;
-  }
-
-  state.unknownStreak = 0;
-  const { person, access, similarity } = result;
-  const label = `${person.full_name.toUpperCase()} · ${percent(similarity)}`;
-  overlay.draw(result.face, access.granted ? 'granted' : 'refused', label);
-  goResult(result, frame);
+  if (state.phase !== 'live') return;
+  if (result.site) state.site = result.site;
+  // `faces` lists everyone in the frame; an older server only describes the largest face.
+  const faces = result.faces ?? (result.face ? [result] : []);
+  tracks.scanned(faces, frame, result.site ?? state.site);
 }
 
 /* ============================================================ registration */
@@ -296,7 +316,7 @@ function backToForm(form, message) {
   $('button[type="submit"]', form).textContent = t('kiosk.register.submit');
   showFormError(form, message);
   setCaption('kiosk.caption.registering');
-  later(TIMING.registerIdle, goIdle);
+  later(TIMING.registerIdle, goLive);
 }
 
 function setFormDisabled(form, disabled) {
@@ -330,7 +350,7 @@ async function startCamera() {
   try {
     await camera.start();
     setCameraState('kiosk.cameraLive', 'live');
-    if (state.phase === 'idle') setCaption('kiosk.caption.looking');
+    if (state.phase === 'live') setCaption('kiosk.caption.looking');
   } catch (err) {
     cameraFailed(err);
   }
@@ -338,6 +358,7 @@ async function startCamera() {
 
 function cameraFailed(err) {
   els.stage.classList.add('no-video');
+  tracks.clear();
   overlay.reset();
   setCameraState('kiosk.cameraUnavailable', 'error');
   state.cameraError = err.code ?? 'unknown';
@@ -371,7 +392,7 @@ function setCaption(key, vars = {}) {
 function showConnection(status) {
   state.connection = status;
   renderConnection();
-  if (status.state !== 'ok' && state.phase === 'idle') setCaption('kiosk.caption.waitingServer');
+  if (status.state !== 'ok' && state.phase === 'live') setCaption('kiosk.caption.waitingServer');
 }
 
 function renderConnection() {
@@ -412,7 +433,7 @@ function setupMode() {
 async function pollStatus() {
   try {
     state.site = await api.get('/api/kiosk/status', null, { timeout: 8000 });
-    if (state.phase === 'idle') renderSite(els.panel, state.site);
+    if (state.phase === 'live' && !tracks.cards().length) renderSite(els.panel, state.site);
   } catch { /* the scan loop reports connection problems */ }
 }
 
@@ -449,7 +470,7 @@ function onLanguage() {
     const form = $('form', els.panel);
     applyType(form, state.config, form.dataset.type); // keeps what was typed
   } else if (state.phase !== 'capturing') {
-    goIdle(); // other screens are short-lived; start over in the new language
+    goLive(); // the cards are rebuilt in the new language; a success screen starts over
   }
 }
 
@@ -491,7 +512,8 @@ function lock() {
   scanner.stop();
   tracker.stop();
   camera.stop();
-  overlay.clear();
+  tracks.clear();
+  overlay.reset();
   enter('locked', lockedView());
   setCaption('kiosk.caption.locked');
   setCameraState('kiosk.cameraOff', 'error');
@@ -504,19 +526,23 @@ async function recheck() {
 /* ==================================================================== boot */
 
 function bindPanelActions() {
+  // Buttons on a face's card act on that face.
+  const trackOf = (button) => tracks.get(Number(button.closest('[data-track]')?.dataset.track));
   const actions = {
-    'register-guest': () => goRegister('guest'),
-    'register-user': () => goRegister('user'),
-    retry: goIdle,
+    'register-guest': (button) => goRegister('guest', trackOf(button)?.capture ?? null),
+    'register-user': (button) => goRegister('user', trackOf(button)?.capture ?? null),
+    // "Scan again" on a stranger's card; "Continue" after registering.
+    retry: (button) => (trackOf(button) ? tracks.rescan(trackOf(button).id) : goLive()),
+    // "Done" on a person's card hides it while they stay.
+    done: (button) => (trackOf(button) ? tracks.dismiss(trackOf(button).id) : goLive()),
     recheck,
-    done: goIdle,
-    cancel: goIdle,
+    cancel: goLive,
   };
   // One delegated listener survives every view swap.
   els.panel.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button || button.disabled) return;
-    actions[button.dataset.action]?.();
+    actions[button.dataset.action]?.(button);
   });
 }
 
@@ -545,7 +571,8 @@ async function init() {
     lock();
     return;
   }
-  goIdle();
+  goLive();
+  tracks.start();
   scanner.start();
   tracker.start();
   startCamera();
