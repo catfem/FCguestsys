@@ -129,7 +129,9 @@ jobs:
               $failures++
             }
           }
+          # Explicitly: otherwise the step ends with the exit code of the last refused run.
           if ($failures) { exit 1 }
+          exit 0
       - name: install.cmd runs where scripts are disabled (Windows' default policy)
         shell: cmd
         run: |
