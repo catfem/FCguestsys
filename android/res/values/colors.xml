@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same palette as the web pages (web/assets/css/base.css). -->
+<resources>
+    <color name="bg">#121316</color>
+    <color name="surface">#17191D</color>
+    <color name="surface_2">#1D2025</color>
+    <color name="rule">#2C2E33</color>
+    <color name="rule_2">#3A3D44</color>
+    <color name="fg">#F2F2F3</color>
+    <color name="muted">#A8AAB1</color>
+    <color name="accent">#2A6DF4</color>
+    <color name="accent_fg">#6AA5FF</color>
+    <color name="danger">#E5534B</color>
+    <color name="danger_fg">#FF8A80</color>
+    <color name="icon_bg">#121316</color>
+</resources>

@@ -35,6 +35,16 @@ export const presence = (inside) =>
   h('span', { class: `presence${inside ? ' inside' : ''}` }, h('span', { class: 'sq' }), t(inside ? 'admin.presence.inside' : 'admin.presence.outside'));
 
 export const sampleUrl = (id) => `/api/admin/samples/${id}/image`;
+export const captureUrl = (id) => `/api/admin/captures/${id}/photo`;
+
+/** Name to show for an access-log entry: unregistered faces are logged as "Unregistered #12". */
+export function eventName(event) {
+  if (event.reason_code === 'unregistered' && !event.person_id) {
+    const n = /#(\d+)/.exec(event.person_name)?.[1];
+    if (n) return t('admin.captures.name', { n });
+  }
+  return event.person_name;
+}
 
 /** The team number the admin shell shows (filled in from /api/kiosk/config at start-up). */
 export const teamNumber = () => document.querySelector('[data-config="team_number"]')?.textContent.trim() || '8806';
@@ -101,7 +111,12 @@ export function filterTabs(labelKey, options, selected, onSelect) {
 }
 
 export function downloadText(filename, text, type = 'text/csv') {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  downloadBlob(filename, new Blob([text], { type: `${type};charset=utf-8` }));
+}
+
+/** Save a Blob as a file. (The Android app catches these links and saves to Downloads.) */
+export function downloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
   const link = h('a', { href: url, download: filename });
   document.body.append(link);
   link.click();

@@ -22,6 +22,7 @@ CLOSING_TIME=""
 LANGUAGE_CHOICE=""
 ADMIN_USER=""
 ADMIN_PASSWORD=""
+PUBLIC_URL=""
 PYTHON=""
 WANT_HTTPS=0
 WANT_DEMO=0
@@ -58,12 +59,15 @@ Settings written to .env (existing values are kept unless you pass the option)
   --location TEXT        Name on the kiosk masthead in English,
                          e.g. "Our Lady of Providence High School · Robotics workshop"
   --location-zh TEXT     The same in Chinese, e.g. "崇光高中 · 機器人工作室"
-  --closing-time HH:MM   When the workshop closes; anyone still signed in 15 minutes later
-                         is signed out automatically (default: 21:00)
+  --closing-time HH:MM   When the workshop closes (default: 21:00). Hours of people who never
+                         sign out stop there; anyone in after midnight is shown as a late night
   --language CODE        Interface language: auto (follow each browser), en, or zh-Hant
                          (Traditional Chinese; zh-TW and zh-HK are accepted too)
-  --admin-user NAME      Admin username (default: admin)
-  --admin-password PW    Admin password (default: ask, or generate one with --yes)
+  --admin-user NAME      Username of the first admin account (default: admin)
+  --admin-password PW    Its password (default: ask, or generate one with --yes). Only used to
+                         create the first account; later, change passwords in the admin panel
+  --public-url URL       The https:// address of your Cloudflare Tunnel (see README). Also makes
+                         kiosks need pairing (FC_KIOSK_ACCESS=paired). "off" clears it
   --host ADDR            Address the server listens on (default: $HOST)
   --port N               Port (default: $PORT)
 
@@ -93,6 +97,7 @@ while [[ $# -gt 0 ]]; do
     --language) need_value "$@"; LANGUAGE_CHOICE="$2"; shift 2 ;;
     --admin-user) need_value "$@"; ADMIN_USER="$2"; shift 2 ;;
     --admin-password) need_value "$@"; ADMIN_PASSWORD="$2"; shift 2 ;;
+    --public-url) need_value "$@"; PUBLIC_URL="$2"; shift 2 ;;
     --host) need_value "$@"; HOST="$2"; shift 2 ;;
     --port) need_value "$@"; PORT="$2"; shift 2 ;;
     --https) WANT_HTTPS=1; shift ;;
@@ -223,6 +228,7 @@ STEP=$((STEP + 1))
 FC_INSTALL_LOCATION="$LOCATION" FC_INSTALL_LOCATION_ZH="$LOCATION_ZH" \
 FC_INSTALL_CLOSING_TIME="$CLOSING_TIME" FC_INSTALL_LANGUAGE="$LANGUAGE_CHOICE" \
 FC_INSTALL_ADMIN_USER="$ADMIN_USER" FC_INSTALL_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+FC_INSTALL_PUBLIC_URL="$PUBLIC_URL" \
   "$VPY" scripts/install_helper.py configure --step "$STEP" ${configure_args[@]+"${configure_args[@]}"} || exit 1
 unset ADMIN_PASSWORD
 

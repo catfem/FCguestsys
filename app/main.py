@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import __version__
 from app.api import admin, auth, kiosk
@@ -21,9 +22,13 @@ from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
+from app.services.accounts import AccountService
 from app.services.attendance import Attendance
+from app.services.captures import CaptureService
 from app.services.errors import ServiceError
+from app.services.export import DataExport
 from app.services.people import PeopleService
+from app.services.presence import Presence
 
 logger = logging.getLogger("fcguestsys")
 
@@ -65,16 +70,25 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         )
         with session_factory() as db:
             PeopleService(db, faces, settings).reload_index()
+            CaptureService(db, faces, settings).reload_index()
+            first = AccountService(db, settings).ensure_first_account()
+            if first:
+                logger.info(
+                    "Created the first admin account %r from FC_ADMIN_USERNAME", first.username
+                )
 
         app.state.settings = settings
         app.state.session_factory = session_factory
         app.state.faces = faces
         app.state.login_throttle = LoginThrottle()
 
-        if settings.admin_password == "admin":
-            logger.warning("Using the default admin password. Set FC_ADMIN_PASSWORD!")
+        if settings.kiosk_access == "open" and settings.public_url:
+            logger.warning(
+                "FC_PUBLIC_URL is set but FC_KIOSK_ACCESS=open: anyone who finds the address can "
+                "use the kiosk. Set FC_KIOSK_ACCESS=paired."
+            )
         logger.info("Loaded %d face samples using %s", len(faces.index), face_engine.name)
-        watcher = asyncio.create_task(_closing_watch(session_factory, settings))
+        watcher = asyncio.create_task(_closing_watch(session_factory, faces, settings))
         yield
         watcher.cancel()
         db_engine.dispose()
@@ -86,7 +100,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         lifespan=lifespan,
     )
     app.add_middleware(
-        SessionMiddleware,
+        _Sessions,
         secret_key=settings.resolved_secret_key(),
         session_cookie="fc_admin",
         max_age=settings.session_max_age_seconds,
@@ -127,24 +141,54 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
 CLOSING_CHECK_SECONDS = 60
 
 
-async def _closing_watch(session_factory, settings: Settings) -> None:
-    """Sign out anyone still in the workshop after closing time.
+class _Sessions:
+    """The signed admin session cookie, marked Secure whenever the request came over HTTPS.
 
-    Runs once at start-up (catches a server that was off at closing time), then every minute.
+    Through a Cloudflare Tunnel (or any proxy that sends X-Forwarded-Proto, with uvicorn's
+    --proxy-headers) the cookie is never sent over plain HTTP, while the same server keeps
+    working at http://<LAN address> on the workshop network.
+    """
+
+    def __init__(self, app: ASGIApp, **options) -> None:
+        self.plain = SessionMiddleware(app, https_only=False, **options)
+        self.secure = SessionMiddleware(app, https_only=True, **options)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        secure = scope["type"] in {"http", "websocket"} and scope.get("scheme") in {"https", "wss"}
+        await (self.secure if secure else self.plain)(scope, receive, send)
+
+
+async def _closing_watch(session_factory, faces: FaceService, settings: Settings) -> None:
+    """Every minute: note who is still in after midnight, sign out who never signed out (at the
+    end of the night), delete unregistered faces past their retention period, and save the
+    daily data export once the night is over.
+
+    Runs once at start-up (catches a server that was off at the time), then every minute.
     A failure is logged and retried next round; it never stops the server.
     """
 
-    def run_once() -> list[str]:
+    def run_once() -> tuple[list[str], list[str], int, Path | None]:
         with session_factory() as db:
-            return Attendance(db, settings).auto_sign_out()
+            # Late nights first, so someone signed out at the end of the night was noted.
+            late = Presence(db, settings).note_late_nights()
+            signed_out = Attendance(db, settings).auto_sign_out()
+            purged = CaptureService(db, faces, settings).purge()
+            exported = DataExport(db, settings).auto_export()
+            return late, signed_out, purged, exported
 
     while True:
         try:
-            names = await run_in_threadpool(run_once)
-            if names:
-                logger.info("Closing time: signed out %s", ", ".join(names))
+            late, signed_out, purged, exported = await run_in_threadpool(run_once)
+            if late:
+                logger.warning("Still signed in after midnight: %s", ", ".join(late))
+            if signed_out:
+                logger.info("Signed out (never signed out): %s", ", ".join(signed_out))
+            if purged:
+                logger.info("Deleted %d unregistered face(s) past retention", purged)
+            if exported:
+                logger.info("Saved the daily data export: %s", exported)
         except Exception:
-            logger.exception("Automatic sign-out failed; will retry")
+            logger.exception("Workshop watcher failed; will retry")
         await asyncio.sleep(CLOSING_CHECK_SECONDS)
 
 

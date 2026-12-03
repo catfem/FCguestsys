@@ -1,6 +1,6 @@
 """Team 8806 workshop rules: roles, mentors on site, attendance hours and closing time."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from app.models import AccessEvent, Direction, Person, PersonType, Role
 from app.services.attendance import Attendance, Visit, visits_from_events
@@ -155,7 +155,7 @@ def test_scan_shows_hours_for_members_not_guests(client):
 
 
 # --------------------------------------------------------------- closing
-def test_auto_sign_out_after_closing_with_grace(client):
+def test_auto_sign_out_waits_for_the_end_of_the_night(client):
     register(client, RED, full_name="Late leaver")
     with client.app.state.session_factory() as db:
         person = db.query(Person).one()
@@ -164,14 +164,24 @@ def test_auto_sign_out_after_closing_with_grace(client):
         db.commit()
 
         attendance = Attendance(db, client.app.state.settings)
-        assert attendance.auto_sign_out(utc("2026-12-01 21:10")) == []  # within the grace period
-        assert attendance.auto_sign_out(utc("2026-12-01 21:20")) == ["Late leaver"]
-        assert attendance.auto_sign_out(utc("2026-12-01 21:30")) == []  # nothing left to do
+        # Still shown as inside after closing and after midnight, so a late stay is visible.
+        assert attendance.auto_sign_out(utc("2026-12-01 21:30")) == []
+        assert attendance.auto_sign_out(utc("2026-12-02 05:59")) == []
+        assert attendance.auto_sign_out(utc("2026-12-02 06:00")) == ["Late leaver"]
+        assert attendance.auto_sign_out(utc("2026-12-02 06:30")) == []  # nothing left to do
 
         last = db.query(AccessEvent).order_by(AccessEvent.id.desc()).first()
         assert last.direction == Direction.OUT and last.source == "auto"
+        # Hours stop at closing time, not at 06:00.
         assert last.created_at == utc("2026-12-01 21:00") and last.reason_code == "closing"
         assert db.get(Person, person.id).is_inside is False
+
+
+def test_auto_sign_out_time_is_configurable(client):
+    client.app.state.settings.auto_sign_out_time = time(21, 15)
+    with client.app.state.session_factory() as db:
+        attendance = Attendance(db, client.app.state.settings)
+        assert attendance.auto_sign_out_at(utc("2026-12-01 19:00")) == utc("2026-12-01 21:15")
 
 
 def test_entering_after_closing_lasts_until_midnight(client):
@@ -221,3 +231,16 @@ def test_env_template_values_parse(monkeypatch):
     assert settings.season_start is None and settings.closing_time.strftime("%H:%M") == "20:30"
     with pytest.raises(ValueError, match="Unknown time zone"):
         Settings(_env_file=None, timezone="Mars/Olympus")
+
+
+def test_entering_after_midnight_counts_nothing_unsigned(client):
+    register(client, RED, full_name="Night arrival")
+    with client.app.state.session_factory() as db:
+        person = db.query(Person).one()
+        db.add(_event(person, Direction.IN, utc("2026-12-03 00:21")))
+        person.is_inside = True
+        db.commit()
+        attendance = Attendance(db, client.app.state.settings)
+        assert attendance.sign_out_deadline(utc("2026-12-03 00:21")) == utc("2026-12-03 00:21")
+        assert attendance.auto_sign_out(utc("2026-12-03 05:59")) == []
+        assert attendance.auto_sign_out(utc("2026-12-03 06:00")) == ["Night arrival"]

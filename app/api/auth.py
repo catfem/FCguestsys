@@ -1,38 +1,54 @@
-"""Admin session login/logout."""
+"""Admin panel sign-in: accounts with their own passwords (see services.accounts)."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from app.api.deps import SettingsDep
-from app.schemas import LoginRequest, SessionInfo
-from app.security import credentials_match
+from app.api.deps import AccountDep, DbDep, SettingsDep
+from app.models import Account
+from app.schemas import LoginRequest, PasswordChange, SessionInfo
+from app.services.accounts import AccountService
 from app.services.errors import AuthenticationError, RateLimitedError
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _client_key(request: Request) -> str:
+    # Behind a Cloudflare Tunnel, uvicorn's proxy headers already put the visitor's IP here.
     return request.client.host if request.client else "unknown"
 
 
+def _info(account: Account) -> SessionInfo:
+    return SessionInfo(
+        authenticated=True,
+        username=account.username,
+        display_name=account.display_name,
+        role=account.role,
+        must_change_password=account.must_change_password,
+    )
+
+
+def _start_session(request: Request, account: Account) -> None:
+    request.session.clear()
+    request.session["account"] = account.id
+    request.session["v"] = account.session_version
+
+
 @router.post("/login")
-def login(body: LoginRequest, request: Request, settings: SettingsDep) -> SessionInfo:
+def login(body: LoginRequest, request: Request, db: DbDep, settings: SettingsDep) -> SessionInfo:
     throttle = request.app.state.login_throttle
     client = _client_key(request)
     if throttle.is_blocked(client):
         raise RateLimitedError("Too many attempts. Try again later.")
 
-    if not credentials_match(
-        body.username, body.password, settings.admin_username, settings.admin_password
-    ):
+    account = AccountService(db, settings).authenticate(body.username, body.password)
+    if account is None:
         throttle.record_failure(client)
         raise AuthenticationError("Invalid username or password", "invalid_credentials")
 
     throttle.reset(client)
-    request.session.clear()
-    request.session["admin"] = body.username
-    return SessionInfo(authenticated=True, username=body.username)
+    _start_session(request, account)
+    return _info(account)
 
 
 @router.post("/logout")
@@ -42,6 +58,26 @@ def logout(request: Request) -> SessionInfo:
 
 
 @router.get("/session")
-def session(request: Request) -> SessionInfo:
-    username = request.session.get("admin")
-    return SessionInfo(authenticated=bool(username), username=username)
+def session(request: Request, db: DbDep) -> SessionInfo:
+    account_id = request.session.get("account")
+    account = db.get(Account, account_id) if isinstance(account_id, int) else None
+    if (
+        account is None
+        or not account.is_active
+        or account.session_version != request.session.get("v")
+    ):
+        request.session.clear()
+        return SessionInfo(authenticated=False)
+    return _info(account)
+
+
+@router.post("/password")
+def change_password(
+    body: PasswordChange, request: Request, account: AccountDep, db: DbDep, settings: SettingsDep
+) -> SessionInfo:
+    """Change your own password. Signs out your other sessions; this one stays signed in."""
+    account = AccountService(db, settings).change_password(
+        account, body.current_password, body.new_password
+    )
+    _start_session(request, account)
+    return _info(account)

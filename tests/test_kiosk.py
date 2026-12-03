@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from app.models import AccessEvent, Person, utcnow
-from tests.conftest import BLACK, BLUE, GREEN, RED, register, scan
+from tests.conftest import BLACK, BLUE, GREEN, RED, make_image, register, scan
 
 
 def test_config(client):
@@ -11,6 +11,22 @@ def test_config(client):
     assert body["closing_time"] == "21:00"
     assert body["registration_samples"] >= 1
     assert body["guest_pass_hours"] == 24
+
+
+def test_detect_follows_faces_without_recording_anything(client):
+    def detect(color):
+        files = {"image": ("frame.png", make_image(color), "image/png")}
+        return client.post("/api/kiosk/detect", files=files).json()
+
+    assert detect(RED) == {
+        "image_size": [160, 160],
+        "faces": [{"box": [0, 0, 160, 160], "score": 0.99}],
+    }
+    assert detect(BLACK)["faces"] == []
+    with client.app.state.session_factory() as db:
+        assert db.query(AccessEvent).count() == 0  # unlike /scan, nothing is logged
+    bad = client.post("/api/kiosk/detect", files={"image": ("x.jpg", b"nope", "image/jpeg")})
+    assert bad.status_code == 422  # same as /scan for a corrupt image
 
 
 def test_no_face_and_unknown(client):

@@ -48,6 +48,7 @@ WINDOWS = os.name == "nt"
 WEAK_PASSWORDS = {"", "admin", "change-me"}
 MIN_PASSWORD = 10
 CLOSING = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
+PUBLIC_URL = re.compile(r"^https://[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$", re.IGNORECASE)
 HOST = re.compile(r"^[A-Za-z0-9.:\-]+$")
 LANGUAGES = {
     "auto": "auto",
@@ -239,7 +240,7 @@ def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> Non
     if env_get("FC_AUTO_SIGN_OUT").strip().lower() in {"0", "false", "no", "off"}:
         ok(f"Workshop closes at {closing}; automatic sign-out is off")
     else:
-        ok(f"Workshop closes at {closing}; anyone still signed in is signed out 15 minutes later")
+        ok(f"Workshop closes at {closing}; anyone still in after midnight shows as a late night")
 
     if args.language:
         env_set("FC_DEFAULT_LANGUAGE", args.language)
@@ -251,6 +252,8 @@ def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> Non
                 env_set("FC_DEFAULT_LANGUAGE", chosen)
                 break
             warn("Type auto, en or zh-Hant.")
+    _configure_public_url(args)
+
     language = env_get("FC_DEFAULT_LANGUAGE")
     if language == "en":
         ok("Interface language: English")
@@ -258,6 +261,25 @@ def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> Non
         ok("Interface language: 繁體中文 (Traditional Chinese)")
     else:
         ok("Interface language: follows each browser (English or 繁體中文)")
+
+
+def _configure_public_url(args: argparse.Namespace) -> None:
+    """A public address (Cloudflare Tunnel) means only paired screens may run the kiosk."""
+    if args.public_url == "off":
+        env_set("FC_PUBLIC_URL", "")
+        ok("Not published on the internet (FC_PUBLIC_URL cleared)")
+        return
+    if args.public_url:
+        env_set("FC_PUBLIC_URL", args.public_url)
+        env_set("FC_KIOSK_ACCESS", "paired")
+    url = env_get("FC_PUBLIC_URL")
+    if not url:
+        return
+    ok(f"Public address: {url}")
+    if env_get("FC_KIOSK_ACCESS") == "paired":
+        ok("Only kiosk screens an admin pairs can use the camera (FC_KIOSK_ACCESS=paired)")
+    else:
+        warn("FC_KIOSK_ACCESS is not 'paired': anyone who finds the address can use the kiosk.")
 
 
 def _configure_password(args: argparse.Namespace, interactive: bool, terminal: Terminal) -> None:
@@ -376,6 +398,14 @@ def has_tls() -> bool:
     return (TLS / "cert.pem").is_file() and (TLS / "key.pem").is_file()
 
 
+def cert_fingerprint() -> str:
+    """SHA-256 of the HTTPS certificate, as the Android app shows it before trusting it."""
+    import hashlib
+
+    der = ssl.PEM_cert_to_DER_cert((TLS / "cert.pem").read_text(encoding="ascii"))
+    return hashlib.sha256(der).digest().hex(":").upper()
+
+
 # -------------------------------------------------------------------- cert
 def make_cert(args: argparse.Namespace) -> None:
     step(args.step, "Creating a self-signed HTTPS certificate")
@@ -422,6 +452,7 @@ def make_cert(args: argparse.Namespace) -> None:
     ok(f"Certificate for {', '.join(dns + ips)} (valid 825 days)")
     info("Browsers will warn once per device. Accept the warning, or install data/tls/cert.pem")
     info("as a trusted certificate on that device.")
+    info(f"SHA-256 fingerprint (the phone app asks you to check it): {cert_fingerprint()}")
 
 
 def _cryptography():
@@ -505,6 +536,13 @@ def summary(args: argparse.Namespace) -> None:
     user = env_get("FC_ADMIN_USERNAME") or "admin"
     info(f"Admin:  {scheme}://localhost:{args.port}/admin   (user: {user})")
     lan = lan_ip()
+    if scheme == "https":
+        info(_style("2", f"Certificate fingerprint: {cert_fingerprint()}"))
+    public = env_get("FC_PUBLIC_URL")
+    if public:
+        info(f"Public: {public}/admin   (through your Cloudflare Tunnel)")
+        pair = "Pair each kiosk screen: sign in there as an admin, then System → Kiosk screens."
+        info(_style("2", pair))
     if lan and args.host == "0.0.0.0":
         info(f"On other devices: {scheme}://{lan}:{args.port}/")
         if scheme == "http":
@@ -546,6 +584,17 @@ def _language(value: str) -> str:
     return chosen
 
 
+def _public_url(value: str) -> str:
+    value = value.strip().rstrip("/")
+    if value.lower() in {"off", "none"}:
+        return "off"
+    if not PUBLIC_URL.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            "use the full https:// address, e.g. https://8806.example.org"
+        )
+    return value
+
+
 def _env(name: str) -> str:
     return os.environ.get(f"FC_INSTALL_{name}", "")
 
@@ -567,6 +616,7 @@ def build_parser() -> argparse.ArgumentParser:
     cfg.add_argument("--language", type=_language, default=_env("LANGUAGE") or None)
     cfg.add_argument("--admin-user", default=_env("ADMIN_USER"))
     cfg.add_argument("--admin-password", default=_env("ADMIN_PASSWORD"))
+    cfg.add_argument("--public-url", type=_public_url, default=_env("PUBLIC_URL") or None)
     cfg.add_argument("--no-input", action="store_true", help="never ask; use defaults")
 
     command("self-check", self_check)

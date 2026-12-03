@@ -44,6 +44,11 @@ class AuthenticationError(ServiceError):
     default_code = "login_required"
 
 
+class ForbiddenError(ServiceError):
+    status_code = 403
+    default_code = "forbidden"
+
+
 class RateLimitedError(ServiceError):
     status_code = 429
     default_code = "too_many_attempts"

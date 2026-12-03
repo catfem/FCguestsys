@@ -37,6 +37,18 @@ class Settings(BaseSettings):
         time(21, 0), description="Workshop closes; late leavers are signed out"
     )
     auto_sign_out: bool = True
+    # When people who never signed out are signed out (their exit is still recorded at closing
+    # time, so hours are not inflated). The end of the night, so that anyone still signed in
+    # after midnight shows up as a late night first. An earlier time such as 21:15 signs people
+    # out soon after closing instead, and late nights are then rarely seen.
+    auto_sign_out_time: time = time(6, 0)
+    # Unrecognised faces saved at the kiosk are deleted after this many days unless registered.
+    unknown_retention_days: int = Field(30, ge=1, le=365)
+
+    # Data export: a ZIP of CSV files saved every morning in export_dir; this many are kept
+    # (0 turns the automatic export off; the download on the System page always works).
+    auto_export_days: int = Field(14, ge=0, le=365)
+    export_dir: Path = PROJECT_ROOT / "data" / "exports"
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None
@@ -64,11 +76,21 @@ class Settings(BaseSettings):
     require_user_approval: bool = False
     registration_samples: int = Field(5, ge=1, le=20)
 
-    # Admin
+    # Admin. FC_ADMIN_USERNAME/FC_ADMIN_PASSWORD only create the first account (an admin) when
+    # there is none; after that, accounts and passwords are managed in the admin panel.
     admin_username: str = "admin"
     admin_password: str = "admin"
     secret_key: str = ""
     session_max_age_seconds: int = 8 * 60 * 60
+
+    # Publishing beyond the workshop network (e.g. through a Cloudflare Tunnel).
+    # public_url: the address people use, e.g. https://workshop.example.org (shown in the admin
+    # panel and the installer summary). Cookies are marked Secure on every HTTPS request anyway.
+    public_url: str = ""
+    # "open": any browser that reaches the server can be a kiosk (fine on the school network).
+    # "paired": only browsers a mentor set up as a kiosk, and the server's own screen. Use this
+    # whenever the server is reachable from the internet: the kiosk shows names to any face.
+    kiosk_access: Literal["open", "paired"] = "open"
 
     @field_validator("season_start", mode="before")
     @classmethod

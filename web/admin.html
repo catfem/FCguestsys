@@ -57,16 +57,23 @@
       </div>
       <nav class="nav">
         <a href="#/overview" data-route="overview"><span class="mono">01</span><span data-i18n="admin.nav.overview">Overview</span></a>
-        <a href="#/people" data-route="people"><span class="mono">02</span><span data-i18n="admin.nav.people">People</span></a>
-        <a href="#/hours" data-route="hours"><span class="mono">03</span><span data-i18n="admin.nav.hours">Hours</span></a>
-        <a href="#/log" data-route="log"><span class="mono">04</span><span data-i18n="admin.nav.log">Access log</span></a>
-        <a href="#/system" data-route="system"><span class="mono">05</span><span data-i18n="admin.nav.system">System</span></a>
+        <a href="#/presence" data-route="presence"><span class="mono">02</span><span data-i18n="admin.nav.presence">In &amp; out</span></a>
+        <a href="#/people" data-route="people"><span class="mono">03</span><span data-i18n="admin.nav.people">People</span></a>
+        <a href="#/calendar" data-route="calendar"><span class="mono">04</span><span data-i18n="admin.nav.calendar">Calendar</span></a>
+        <a href="#/points" data-route="points"><span class="mono">05</span><span data-i18n="admin.nav.points">Points</span></a>
+        <a href="#/hours" data-route="hours"><span class="mono">06</span><span data-i18n="admin.nav.hours">Hours</span></a>
+        <a href="#/log" data-route="log"><span class="mono">07</span><span data-i18n="admin.nav.log">Access log</span></a>
+        <a href="#/accounts" data-route="accounts" data-requires="admin"><span class="mono">08</span><span data-i18n="admin.nav.accounts">Accounts</span></a>
+        <a href="#/system" data-route="system"><span class="mono">09</span><span data-i18n="admin.nav.system">System</span></a>
       </nav>
       <div class="sidebar-foot">
         <span id="sidebar-lang-slot"></span>
         <a class="sidebar-link" href="/" target="_blank" rel="noopener"><span data-i18n="admin.nav.openKiosk">Open the kiosk</span> <i data-icon="external"></i></a>
         <p class="small muted" id="account-line">Signed in as admin</p>
-        <button class="link-action" id="logout" type="button" data-i18n="admin.nav.signOut">Sign out</button>
+        <div class="account-actions">
+          <button class="link-action" id="change-password" type="button" data-i18n="admin.nav.changePassword">Change password</button>
+          <button class="link-action" id="logout" type="button" data-i18n="admin.nav.signOut">Sign out</button>
+        </div>
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>

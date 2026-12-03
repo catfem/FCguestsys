@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -25,10 +25,11 @@ from app.models import (
     PersonStatus,
     PersonType,
     Role,
+    UnknownFace,
     utcnow,
 )
 from app.schemas import PersonFields, PersonUpdate, Stats
-from app.services.attendance import Attendance
+from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS, Attendance
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.team import member_only, resolve_role, site_status
 
@@ -99,6 +100,30 @@ class PeopleService:
             denied_24h=count_events(AccessEvent.granted.is_(False)),
             site=site_status(self.db, self.settings, now),
             team_hours_week=Attendance(self.db, self.settings).team_week_total(now),
+            late_night_names=self._late_night_names(now),
+            unregistered_today=self.db.scalar(
+                select(func.count(UnknownFace.id)).where(
+                    UnknownFace.last_seen_at >= self._local_midnight(now)
+                )
+            )
+            or 0,
+        )
+
+    def _local_midnight(self, now: datetime) -> datetime:
+        local = now.replace(tzinfo=UTC).astimezone(self.settings.tz)
+        midnight = datetime.combine(local.date(), time(0), tzinfo=self.settings.tz)
+        return midnight.astimezone(UTC).replace(tzinfo=None)
+
+    def _late_night_names(self, now: datetime) -> list[str]:
+        local = now.replace(tzinfo=UTC).astimezone(self.settings.tz).time()
+        if not NIGHT_STARTS <= local < NIGHT_ENDS:  # same window as services.presence
+            return []
+        return list(
+            self.db.scalars(
+                select(Person.full_name)
+                .where(Person.is_inside.is_(True))
+                .order_by(Person.full_name)
+            )
         )
 
     # ---------------------------------------------------------------- enrolment
@@ -112,9 +137,27 @@ class PeopleService:
         clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from profile fields plus one or more face images."""
+        return self.enroll_detected(
+            fields,
+            person_type,
+            self._extract_faces(images),
+            status=status,
+            valid_until=valid_until,
+            clearances=clearances,
+        )
+
+    def enroll_detected(
+        self,
+        fields: PersonFields,
+        person_type: PersonType,
+        detected: Sequence[DetectedFace],
+        status: PersonStatus = PersonStatus.ACTIVE,
+        valid_until: datetime | None = None,
+        clearances: Sequence[Clearance] = (),
+    ) -> tuple[Person, int]:
+        """Create a person from faces already found (e.g. a face saved at the kiosk)."""
         role = resolve_role(person_type, fields.role)
         subteam, cleared = member_only(person_type, fields.subteam, list(clearances))
-        detected = self._extract_faces(images)
         self._ensure_not_registered(detected)
         self._ensure_member_id_free(fields.member_id)
 

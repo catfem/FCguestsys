@@ -80,17 +80,20 @@ export class Camera {
     this.video.srcObject = null;
   }
 
-  /** Current frame as JPEG, scaled to at most `maxWidth` px wide. */
-  async capture({ maxWidth = 640, quality = 0.86 } = {}) {
+  /**
+   * Current frame as JPEG, scaled to at most `maxWidth` px wide. Pass your own `canvas` when
+   * capturing often at another size (the face tracker), so callers don't resize each other's.
+   */
+  async capture({ maxWidth = 640, quality = 0.86, canvas = this.canvas } = {}) {
     const { videoWidth: w, videoHeight: h } = this.video;
     if (!this.stream || !w || !h) return null;
     const scale = Math.min(1, maxWidth / w);
     const width = Math.round(w * scale);
     const height = Math.round(h * scale);
-    this.canvas.width = width;
-    this.canvas.height = height;
-    this.canvas.getContext('2d').drawImage(this.video, 0, 0, width, height);
-    const blob = await new Promise((resolve) => this.canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    canvas.getContext('2d').drawImage(this.video, 0, 0, width, height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
     return blob ? { blob, width, height } : null;
   }
 

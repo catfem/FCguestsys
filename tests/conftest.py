@@ -65,6 +65,7 @@ def settings(tmp_path) -> Settings:
         scan_cooldown_seconds=15,
         min_face_size=60,
         match_threshold=0.9,
+        export_dir=tmp_path / "exports",
     )
 
 

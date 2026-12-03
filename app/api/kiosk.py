@@ -1,14 +1,26 @@
-"""Public kiosk endpoints: scan a face, register as user or guest."""
+"""Public kiosk endpoints: follow and scan a face, register as user or guest."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 
-from app.api.deps import AccessDep, DbDep, PeopleDep, SettingsDep, read_uploads
+from app.api.deps import (
+    AccessDep,
+    CapturesDep,
+    DbDep,
+    FacesDep,
+    PeopleDep,
+    SettingsDep,
+    kiosk_guard,
+    read_uploads,
+)
 from app.models import PersonStatus, PersonType
 from app.schemas import (
+    FaceDetection,
+    FaceSpot,
+    KioskAccess,
     KioskConfig,
     PersonPublic,
     RegistrationForm,
@@ -17,6 +29,7 @@ from app.schemas import (
     SiteStatus,
 )
 from app.services.access import DirectionMode
+from app.services.kiosk_devices import KioskDevices
 from app.services.team import site_status
 
 router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
@@ -37,6 +50,16 @@ def kiosk_config(settings: SettingsDep) -> KioskConfig:
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,
         scan_cooldown_seconds=settings.scan_cooldown_seconds,
+        unknown_retention_days=settings.unknown_retention_days,
+    )
+
+
+@router.get("/access")
+def kiosk_access(request: Request, db: DbDep, settings: SettingsDep) -> KioskAccess:
+    """Whether this browser may be a kiosk (see FC_KIOSK_ACCESS)."""
+    allowed, device = KioskDevices(db, settings).allows(request)
+    return KioskAccess(
+        mode=settings.kiosk_access, allowed=allowed, device=device.name if device else None
     )
 
 
@@ -46,40 +69,87 @@ def status(db: DbDep, settings: SettingsDep) -> SiteStatus:
     return site_status(db, settings)
 
 
-@router.post("/scan")
+@router.post("/detect", dependencies=[Depends(kiosk_guard)])
+def detect(
+    faces: FacesDep,
+    settings: SettingsDep,
+    image: Annotated[UploadFile, File(description="Small camera frame (JPEG/PNG)")],
+) -> FaceDetection:
+    """Where the faces are, so the kiosk's box can follow a moving face.
+
+    Detection only: no recognition, nothing logged or stored. Called about ten times a second.
+    """
+    [data] = read_uploads([image], settings.max_upload_bytes)
+    found, size = faces.locate(data)
+    return FaceDetection(
+        image_size=size, faces=[FaceSpot(box=f.box, score=f.score) for f in found[:5]]
+    )
+
+
+@router.post("/scan", dependencies=[Depends(kiosk_guard)])
 def scan(
     access: AccessDep,
     settings: SettingsDep,
     image: Annotated[UploadFile, File(description="Camera frame (JPEG/PNG)")],
     mode: Annotated[DirectionMode, Form()] = "auto",
+    capture: Annotated[bool, Form(description="Save the face if it is not recognised")] = False,
 ) -> ScanResult:
     [data] = read_uploads([image], settings.max_upload_bytes)
-    return access.scan(data, mode)
+    return access.scan(data, mode, capture=capture)
 
 
-@router.post("/register", status_code=201)
+@router.get("/captures/{token}/photo", dependencies=[Depends(kiosk_guard)])
+def capture_photo(token: str, captures: CapturesDep) -> Response:
+    """The face the kiosk just saved, so the person can see which photo will be used.
+
+    Only for a face seen in the last 30 minutes; after that only admins can see it.
+    """
+    photo = captures.photo(captures.get_for_kiosk(token))
+    return Response(photo, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/register", status_code=201, dependencies=[Depends(kiosk_guard)])
 def register(
     people: PeopleDep,
+    captures: CapturesDep,
+    access: AccessDep,
     settings: SettingsDep,
     form: Annotated[RegistrationForm, Form()],
-    images: Annotated[list[UploadFile], File(description="Face captures of the same person")],
+    images: Annotated[
+        list[UploadFile] | None,
+        File(description="Face photos; not needed when registering a saved face"),
+    ] = None,
 ) -> RegistrationResult:
     needs_approval = form.person_type == PersonType.USER and settings.require_user_approval
     status = PersonStatus.PENDING if needs_approval else PersonStatus.ACTIVE
 
-    person, saved = people.enroll(
-        form,
-        person_type=form.person_type,
-        images=read_uploads(images, settings.max_upload_bytes),
-        status=status,
-    )
+    signed_in = None
+    if form.capture_token:
+        # Registered from the face saved at the door: they may never face the camera again in
+        # a crowd, so sign them in now. (With new photos they are at the camera and the next
+        # scan signs them in.)
+        unknown = captures.get_for_kiosk(form.capture_token)
+        person, saved = captures.register(unknown, form, form.person_type, status=status)
+        signed_in = access.sign_in_new(person)
+    else:
+        person, saved = people.enroll(
+            form,
+            person_type=form.person_type,
+            images=read_uploads(images or [], settings.max_upload_bytes),
+            status=status,
+        )
 
     if needs_approval:
         message = "Registration received. An administrator will approve your access shortly."
     elif person.person_type == PersonType.GUEST:
         message = f"Welcome! Your guest pass is valid for {settings.guest_pass_hours} hours."
+    elif signed_in and signed_in.granted:
+        message = "You're registered and signed in."
     else:
         message = "You're registered. Look at the camera to check in."
     return RegistrationResult(
-        person=PersonPublic.model_validate(person), samples_saved=saved, message=message
+        person=PersonPublic.model_validate(person),
+        samples_saved=saved,
+        message=message,
+        access=signed_in,
     )

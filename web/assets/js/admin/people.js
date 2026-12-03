@@ -112,11 +112,11 @@ export default {
         h('td', { class: 'hide-md mono nowrap' }, p.last_seen_at ? formatStamp(p.last_seen_at) : '—'),
         h('td', {}, h('div', { class: 'row-actions' },
           p.status === 'pending' && h('button', {
-            class: 'btn btn-sm btn-primary', type: 'button',
+            class: 'btn btn-sm btn-primary', type: 'button', dataset: { requires: 'mentor' },
             onclick: (e) => { e.stopPropagation(); approve(p, e.currentTarget); },
           }, t('admin.overview.approve')),
           h('button', {
-            class: 'btn btn-sm btn-quiet', type: 'button', 'aria-label': t('admin.people.deleteLabel', { name: p.full_name }),
+            class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'mentor' }, 'aria-label': t('admin.people.deleteLabel', { name: p.full_name }),
             onclick: (e) => { e.stopPropagation(); remove(p); },
           }, t('common.delete')))));
     };
@@ -163,7 +163,7 @@ export default {
     }, 250));
 
     setActions(h('button', {
-      class: 'btn btn-primary', type: 'button', onclick: () => openPersonEditor({ onChange: reload }),
+      class: 'btn btn-primary', type: 'button', dataset: { requires: 'mentor' }, onclick: () => openPersonEditor({ onChange: reload }),
     }, t('admin.overview.addPerson')));
 
     await reload();

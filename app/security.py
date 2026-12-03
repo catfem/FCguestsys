@@ -1,18 +1,10 @@
-"""Admin authentication helpers."""
+"""Login throttling (passwords themselves are in app/services/accounts.py)."""
 
 from __future__ import annotations
 
-import hmac
 import threading
 import time
 from collections import defaultdict, deque
-
-
-def credentials_match(username: str, password: str, expected_user: str, expected_pass: str) -> bool:
-    """Constant-time comparison of both fields (evaluated together to avoid timing leaks)."""
-    user_ok = hmac.compare_digest(username.encode(), expected_user.encode())
-    pass_ok = hmac.compare_digest(password.encode(), expected_pass.encode())
-    return user_ok and pass_ok
 
 
 class LoginThrottle:

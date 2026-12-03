@@ -9,14 +9,19 @@ import {
   applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t, tNodes,
 } from '../lib/i18n.js';
 import { hydrateIcons, toast } from '../lib/ui.js';
+import accounts from './accounts.js';
+import { account, changePasswordDialog, setAccount } from './auth.js';
+import calendar from './calendar.js';
+import hours from './hours.js';
 import log from './log.js';
 import overview from './overview.js';
 import people from './people.js';
-import hours from './hours.js';
+import points from './points.js';
+import presence from './presence.js';
 import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { overview, people, hours, log, system };
+const ROUTES = { overview, presence, people, calendar, points, hours, log, accounts, system };
 const DEFAULT_ROUTE = 'overview';
 
 const els = {
@@ -36,7 +41,7 @@ const els = {
 };
 
 const current = { controller: null, cleanup: null, name: null };
-const session = { username: null, notice: null, config: { location_name: '', location_name_zh: '' } };
+const session = { notice: null, config: { location_name: '', location_name_zh: '' } };
 
 /** The workshop's name in the current language. */
 const locationName = () => (getLanguage() === 'zh-Hant' && session.config.location_name_zh
@@ -125,16 +130,25 @@ function showLogin(noticeKey = null) {
   els.loginForm.elements.username.focus();
 }
 
-function showApp(username) {
-  session.username = username;
+async function showApp(info) {
+  setAccount(info);
   els.login.hidden = true;
   els.app.hidden = false;
   renderAccount();
+  // A temporary password has to be replaced before anything else works.
+  if (info.must_change_password) {
+    const changed = await changePasswordDialog({ forced: true });
+    if (!changed) return;
+    renderAccount();
+  }
   route();
 }
 
 const renderAccount = () => {
-  $('#account-line').textContent = t('admin.nav.signedInAs', { name: session.username ?? '' });
+  const me = account();
+  $('#account-line').textContent = me
+    ? t('admin.nav.signedInAs', { name: me.display_name ?? me.username, role: t(`admin.accounts.roles.${me.role}`) })
+    : '';
   $('#sidebar-location').textContent = locationName() || t('kiosk.workshop');
 };
 
@@ -152,7 +166,7 @@ async function submitLogin(event) {
   try {
     const result = await api.post('/api/auth/login', { username, password });
     els.loginForm.reset();
-    showApp(result.username);
+    showApp(result);
   } catch (err) {
     els.loginError.textContent = errorText(err);
     els.loginError.hidden = false;
@@ -164,6 +178,7 @@ async function submitLogin(event) {
 
 async function logout() {
   await api.post('/api/auth/logout').catch(() => {});
+  setAccount(null);
   showLogin('admin.login.signedOut');
 }
 
@@ -208,6 +223,7 @@ async function init() {
 
   els.loginForm.addEventListener('submit', submitLogin);
   $('#logout').addEventListener('click', logout);
+  $('#change-password').addEventListener('click', () => changePasswordDialog().then(() => renderAccount()));
   els.menuToggle.addEventListener('click', openMenu);
   els.scrim.addEventListener('click', closeMenu);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
@@ -219,7 +235,7 @@ async function init() {
 
   try {
     const result = await api.get('/api/auth/session');
-    if (result.authenticated) showApp(result.username);
+    if (result.authenticated) showApp(result);
     else showLogin();
   } catch (err) {
     showLogin();

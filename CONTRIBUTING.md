@@ -1,0 +1,90 @@
+# Contributing
+
+Thanks for helping with the Team 8806 workshop sign-in. Issues and pull requests are welcome, in
+English or 中文.
+
+## Set up
+
+Requires Python 3.12+ and, for the translation check, Node.js 20+.
+
+```bash
+python -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+python scripts/download_models.py
+```
+
+```bash
+python scripts/seed_demo.py
+```
+
+```bash
+uvicorn app.main:create_app --factory --reload
+```
+
+The demo team gives every admin page something to show. Its people have no face photos; register
+yourself at the kiosk (<http://localhost:8000>) to try recognition.
+
+## Before you open a pull request
+
+Run what CI runs:
+
+```bash
+ruff check . && ruff format --check .
+```
+
+```bash
+pytest
+```
+
+```bash
+node scripts/check_i18n.mjs
+```
+
+The API tests use a fake face engine, so they run anywhere. `tests/test_engine_integration.py` uses
+the real models when they are downloaded.
+
+If you changed the pages, check them in a browser in both languages, and at phone width (about 390 px)
+as well as desktop. Nothing should scroll sideways.
+
+## How the code is laid out
+
+- **Backend** (`app/`): FastAPI routers in `app/api` stay thin. The rules live in `app/services`, and
+  face code lives in `app/core`. Errors are `ServiceError`s with a stable `code`, which the pages
+  translate.
+- **Database**: SQLAlchemy models in `app/models.py`. Schema changes must be additive: new tables, or
+  new nullable columns, which `upgrade_schema` adds to existing databases. There are no migrations to
+  write, and no columns may be renamed or dropped.
+- **Pages** (`web/`): plain HTML, CSS and JavaScript modules. No build step, no framework and no CDN,
+  so the kiosk keeps working on a network without internet.
+- **Text**: every string on a page goes through `t('…')`, with the same key in
+  `web/assets/js/i18n/en.js` and `zh-Hant.js`. `check_i18n.mjs` fails when they differ. Every new API
+  error `code` needs a translation under `errors`.
+- **Roles**: a control that changes data gets `dataset: { requires: 'mentor' }` (or `'admin'`), so
+  viewers don't see it. The server enforces the same rule in `app/api/deps.py`; the page only hides.
+- **Android** (`android/`): Java with no libraries, built by `android/build.sh` without Gradle. The UI
+  is the server's own pages in a WebView. Native code is only for what a browser can't do: setup,
+  certificate trust, camera and file bridges, notifications.
+
+## Privacy
+
+Never commit real people's photos, names, databases (`data/`), exports or `.env` files. Test images
+are generated in code (see `tests/conftest.py`), and demo people are fictional.
+
+## Commit messages
+
+Write a short summary line (under about 70 characters), then say what changed and why. One topic per
+pull request is easiest to review.
+
+## License
+
+By contributing you agree that your contribution is released under the [MIT License](LICENSE).

@@ -107,5 +107,6 @@ export const api = {
   post: (url, json, opts) => request('POST', url, { json, ...opts }),
   postForm: (url, form, opts) => request('POST', url, { form, timeout: 60000, ...opts }),
   patch: (url, json, opts) => request('PATCH', url, { json, ...opts }),
+  put: (url, json, opts) => request('PUT', url, { json, ...opts }),
   del: (url, opts) => request('DELETE', url, opts),
 };

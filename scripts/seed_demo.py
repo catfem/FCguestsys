@@ -6,7 +6,10 @@ Everyone here is fictional. Two versions with the same story: Traditional Chines
 FC_DEFAULT_LANGUAGE.
 
 The schedule mirrors the team's real one: weekday evenings after school until 21:00, the
-Wednesday-night APCS class for 電控組, and Saturday build days for 工程組.
+Wednesday-night APCS class for 電控組, and Saturday build days for 工程組. Also: Saturdays marked
+as team days, one late build night past midnight, a few points mentors awarded by hand, and two
+faces the kiosk did not recognise (shown with a placeholder silhouette, as the demo has no
+real photos).
 
 Demo profiles have no face samples, so they cannot be recognized at the kiosk. Add photos for
 any of them from the admin panel (People -> open a person -> Use this camera), or register
@@ -26,12 +29,28 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import cv2
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.core.imaging import embedding_to_bytes, encode_jpeg
 from app.database import create_db_engine, create_session_factory, upgrade_schema
-from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, Role, utcnow
+from app.models import (
+    AccessEvent,
+    Direction,
+    LateNight,
+    Person,
+    PersonStatus,
+    PersonType,
+    PointAdjustment,
+    Role,
+    TeamDay,
+    UnknownFace,
+    UnknownSample,
+    utcnow,
+)
 
 USER, GUEST = PersonType.USER, PersonType.GUEST
 ALL_MACHINES = ["cnc", "large_machines", "laser_cutter"]
@@ -257,6 +276,9 @@ class Clock:
         return datetime.combine(day, clock, tzinfo=self.tz).astimezone(UTC).replace(tzinfo=None)
 
 
+LATE_NIGHT_DAYS_AGO = 3
+
+
 def _visits(
     demo: Demo, clock: Clock, rng: random.Random
 ) -> list[tuple[datetime, datetime | None, bool]]:
@@ -269,6 +291,11 @@ def _visits(
         # The builder forgot to sign out yesterday: always present, so the demo shows one
         # automatic sign-out at closing time.
         forgot = demo.key == "builder" and back == 1
+        if demo.key == "builder" and back == LATE_NIGHT_DAYS_AGO:
+            # A late build night: in at 19:00, signed out properly at 00:40 the next day.
+            next_day = day + timedelta(days=1)
+            visits.append((clock.at(day, time(19, 0)), clock.at(next_day, time(0, 40)), False))
+            continue
         if not forgot and (day.weekday() not in demo.weekdays or rng.random() > demo.attendance):
             continue
         if day.weekday() == 5:  # Saturday build day
@@ -364,7 +391,7 @@ def seed(
                     left,
                     source="auto",
                     reason_code="closing",
-                    reason=f"Signed out automatically at closing time ({clock.closing:%H:%M}).",
+                    reason=f"Never signed out; counted until closing time ({clock.closing:%H:%M}).",
                 )
             else:
                 log(person, Direction.OUT, left)
@@ -396,9 +423,93 @@ def seed(
         reason="Profile awaiting administrator approval.",
     )
 
+    _extras(db, people, events, clock, zh)
     db.add_all(events)
     db.commit()
     return len(people), len(events)
+
+
+def _silhouette(shade: int) -> np.ndarray:
+    """A plain head-and-shoulders placeholder: the demo has no real photos of strangers."""
+    image = np.full((112, 112, 3), 32, dtype=np.uint8)
+    cv2.ellipse(image, (56, 120), (46, 34), 0, 180, 360, (shade, shade, shade + 6), -1)
+    cv2.circle(image, (56, 48), 22, (shade + 14, shade + 14, shade + 20), -1)
+    return image
+
+
+def _extras(db: Session, people: dict[str, Person], events: list, clock: Clock, zh: bool) -> None:
+    """Team days, a late night, hand-awarded points and two unregistered faces."""
+    now, today = clock.now, clock.today
+    # Saturdays are team build days; the next one is the robot reveal.
+    for back in range(21, -1, -1):
+        day = today - timedelta(days=back)
+        if day.weekday() == 5:
+            db.add(TeamDay(day=day, title="製作日" if zh else "Build day"))
+    next_saturday = today + timedelta(days=(5 - today.weekday()) % 7 or 7)
+    db.add(TeamDay(day=next_saturday, title="機器人發表會" if zh else "Robot reveal"))
+
+    late = today - timedelta(days=LATE_NIGHT_DAYS_AGO)
+    builder = people["builder"]
+    db.add(
+        LateNight(
+            person_id=builder.id,
+            person_name=builder.full_name,
+            night=late,
+            entered_at=clock.at(late, time(19, 0)),
+            noted_at=clock.at(late + timedelta(days=1), time(0, 1)),
+        )
+    )
+
+    for key, points, reason, days_ago in (
+        ("captain", 20, ("帶頭重做底盤", "Led the drivetrain rebuild"), 2),
+        ("prog_lead", 10, ("主持 APCS 複習課", "Ran the APCS review session"), 5),
+        ("cad", 15, ("完成機構 CAD 定稿", "Finished the intake CAD"), 9),
+        ("builder", -5, ("CNC 區域未整理", "Left the CNC area untidy"), 1),
+    ):
+        db.add(
+            PointAdjustment(
+                person_id=people[key].id,
+                points=points,
+                reason=reason[0] if zh else reason[1],
+                awarded_by="admin",
+                created_at=now - timedelta(days=days_ago, hours=3),
+            )
+        )
+
+    rng = np.random.default_rng(8806)
+    for shade, first_seen, last_seen, sightings in (
+        (92, now - timedelta(hours=1, minutes=10), now - timedelta(minutes=50), 2),
+        (70, now - timedelta(days=3, hours=2), now - timedelta(days=3, hours=2), 1),
+    ):
+        vector = rng.normal(size=128).astype(np.float32)
+        face = UnknownFace(
+            token=f"demo{shade:04d}".ljust(32, "0"),
+            first_seen_at=first_seen,
+            last_seen_at=last_seen,
+            sightings=sightings,
+        )
+        face.samples.append(
+            UnknownSample(
+                embedding=embedding_to_bytes(vector / np.linalg.norm(vector)),
+                thumbnail=encode_jpeg(_silhouette(shade)),
+                detection_score=0.93,
+            )
+        )
+        db.add(face)
+        db.flush()
+        for at in {first_seen, last_seen}:
+            events.append(
+                AccessEvent(
+                    person_id=None,
+                    person_name=f"Unregistered #{face.id}",
+                    person_type=GUEST,
+                    direction=Direction.IN,
+                    granted=False,
+                    reason="Face not on file; photo saved as an unregistered face.",
+                    reason_code="unregistered",
+                    created_at=at,
+                )
+            )
 
 
 def main() -> int:

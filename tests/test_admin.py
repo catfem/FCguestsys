@@ -9,7 +9,9 @@ def test_admin_requires_login(client):
 def test_login_logout(client):
     assert client.post("/api/auth/login", json={**ADMIN, "password": "nope"}).status_code == 401
     assert client.post("/api/auth/login", json=ADMIN).status_code == 200
-    assert client.get("/api/auth/session").json() == {"authenticated": True, "username": "admin"}
+    session = client.get("/api/auth/session").json()
+    assert session == {**session, "authenticated": True, "username": "admin", "role": "admin"}
+    assert session["must_change_password"] is False
     client.post("/api/auth/logout")
     assert client.get("/api/admin/people").status_code == 401
 

@@ -1,38 +1,65 @@
-"""Admin endpoints: manage people, face samples, access log and maintenance."""
+"""Admin endpoints: people, faces, presence, calendar, points, access log, maintenance."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 
 from app import __version__
 from app.api.deps import (
     AccessDep,
+    AccountDep,
+    AdminDep,
+    CapturesDep,
     DbDep,
     FacesDep,
     PeopleDep,
     SettingsDep,
     read_uploads,
-    require_admin,
+    require_account,
 )
 from app.models import Direction, PersonStatus, PersonType
 from app.schemas import (
     AccessEventOut,
+    AccountCreate,
+    AccountOut,
+    AccountUpdate,
+    AccountWithPassword,
     AdminCreateForm,
+    CalendarDayDetail,
+    CalendarMonth,
+    ExportArchive,
+    ExportInfo,
     FaceSampleOut,
     HoursReport,
+    KioskDeviceIn,
+    KioskDeviceOut,
     Message,
     Page,
     PersonAdmin,
     PersonDetail,
     PersonUpdate,
+    PointAdjustmentIn,
+    PointAdjustmentOut,
+    PointsReport,
+    PresenceReport,
     Stats,
     SystemInfo,
+    TeamDayIn,
+    UnknownFaceOut,
 )
+from app.services.accounts import AccountService
 from app.services.attendance import Attendance
+from app.services.errors import NotFoundError
+from app.services.export import DataExport
+from app.services.kiosk_devices import COOKIE, COOKIE_MAX_AGE, KioskDevices
+from app.services.ledger import Points, TeamCalendar
+from app.services.presence import Presence
 
-router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_account)])
 
 
 # --------------------------------------------------------------------- overview
@@ -42,7 +69,7 @@ def stats(people: PeopleDep) -> Stats:
 
 
 @router.get("/system")
-def system_info(settings: SettingsDep, faces: FacesDep) -> SystemInfo:
+def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo:
     return SystemInfo(
         app_name=settings.app_name,
         version=__version__,
@@ -55,12 +82,18 @@ def system_info(settings: SettingsDep, faces: FacesDep) -> SystemInfo:
         scan_cooldown_seconds=settings.scan_cooldown_seconds,
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,
-        default_admin_password=settings.admin_password == "admin",
+        default_admin_password=any(
+            a.must_change_password for a in AccountService(db, settings).list() if a.is_active
+        ),
         timezone=settings.timezone,
         closing_time=settings.closing_time.strftime("%H:%M"),
         auto_sign_out=settings.auto_sign_out,
+        auto_sign_out_time=settings.auto_sign_out_time.strftime("%H:%M"),
+        unknown_retention_days=settings.unknown_retention_days,
         season_start=settings.season_start_date().isoformat(),
         require_mentor=settings.require_mentor,
+        public_url=settings.public_url,
+        kiosk_access=settings.kiosk_access,
     )
 
 
@@ -117,6 +150,230 @@ def delete_person(person_id: int, people: PeopleDep) -> Response:
     return Response(status_code=204)
 
 
+# --------------------------------------------------------------------- presence
+@router.get("/presence")
+def presence(db: DbDep, settings: SettingsDep) -> PresenceReport:
+    """Who is in now, which team members are not, unregistered faces today, late nights."""
+    return Presence(db, settings).report()
+
+
+# ------------------------------------------------------------ unregistered faces
+@router.get("/captures")
+def list_captures(captures: CapturesDep) -> list[UnknownFaceOut]:
+    return [UnknownFaceOut.model_validate(u) for u in captures.list()]
+
+
+@router.get("/captures/{capture_id}/photo")
+def capture_photo(capture_id: int, captures: CapturesDep) -> Response:
+    photo = captures.photo(captures.get(capture_id))
+    return Response(
+        photo, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=600"}
+    )
+
+
+@router.post("/captures/{capture_id}/register", status_code=201)
+def register_capture(
+    capture_id: int,
+    captures: CapturesDep,
+    people: PeopleDep,
+    form: Annotated[AdminCreateForm, Form()],
+) -> PersonDetail:
+    """Create a person from a saved unregistered face (no new photos needed)."""
+    person, _ = captures.register(
+        captures.get(capture_id),
+        form,
+        form.person_type,
+        status=form.status,
+        valid_until=form.valid_until,
+        clearances=form.clearances,
+    )
+    return PersonDetail.model_validate(people.get(person.id))
+
+
+@router.delete("/captures/{capture_id}", status_code=204)
+def delete_capture(capture_id: int, captures: CapturesDep) -> Response:
+    captures.delete(capture_id)
+    return Response(status_code=204)
+
+
+# --------------------------------------------------------------------- calendar
+@router.get("/calendar")
+def calendar_month(db: DbDep, settings: SettingsDep, month: str | None = None) -> CalendarMonth:
+    """Attendance per day for a month (YYYY-MM; default this month)."""
+    return TeamCalendar(db, settings).month(month)
+
+
+@router.get("/calendar/{day}")
+def calendar_day(day: date, db: DbDep, settings: SettingsDep) -> CalendarDayDetail:
+    """Who was in on a day and who was not."""
+    return TeamCalendar(db, settings).day(day)
+
+
+@router.put("/calendar/{day}/team-day")
+def set_team_day(day: date, body: TeamDayIn, db: DbDep, settings: SettingsDep) -> CalendarDayDetail:
+    """Mark a day the team is expected in (earns the team-day bonus)."""
+    team_calendar = TeamCalendar(db, settings)
+    team_calendar.set_team_day(day, body.title)
+    return team_calendar.day(day)
+
+
+@router.delete("/calendar/{day}/team-day")
+def clear_team_day(day: date, db: DbDep, settings: SettingsDep) -> CalendarDayDetail:
+    team_calendar = TeamCalendar(db, settings)
+    team_calendar.clear_team_day(day)
+    return team_calendar.day(day)
+
+
+# ----------------------------------------------------------------------- points
+@router.get("/points")
+def points_report(
+    db: DbDep,
+    settings: SettingsDep,
+    period: Literal["week", "month", "season"] = "season",
+) -> PointsReport:
+    return Points(db, settings).report(period)
+
+
+@router.post("/points/adjustments", status_code=201)
+def add_adjustment(
+    body: PointAdjustmentIn,
+    db: DbDep,
+    settings: SettingsDep,
+    account: AccountDep,
+) -> PointAdjustmentOut:
+    return Points(db, settings).adjust(
+        body.person_id, body.points, body.reason, account.display_name
+    )
+
+
+@router.delete("/points/adjustments/{adjustment_id}", status_code=204)
+def delete_adjustment(adjustment_id: int, db: DbDep, settings: SettingsDep) -> Response:
+    Points(db, settings).delete_adjustment(adjustment_id)
+    return Response(status_code=204)
+
+
+# ----------------------------------------------------------------------- export
+@router.get("/export")
+def export_data(db: DbDep, settings: SettingsDep) -> Response:
+    """Everything as CSV files in one ZIP (no face photos)."""
+    exporter = DataExport(db, settings)
+    return Response(
+        exporter.build(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{exporter.filename()}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/exports")
+def list_exports(db: DbDep, settings: SettingsDep) -> ExportInfo:
+    """The automatic daily exports kept on the server."""
+    exporter = DataExport(db, settings)
+    return ExportInfo(
+        keep_days=settings.auto_export_days,
+        folder=str(exporter.folder),
+        archives=[ExportArchive(name=p.name, size=p.stat().st_size) for p in exporter.archives()],
+    )
+
+
+@router.get("/exports/{name}")
+def download_export(name: str, db: DbDep, settings: SettingsDep) -> FileResponse:
+    path = DataExport(db, settings).archive(name)
+    if path is None:
+        raise NotFoundError("That export no longer exists.", "export_not_found")
+    return FileResponse(path, media_type="application/zip", filename=path.name)
+
+
+# --------------------------------------------------------------------- accounts
+@router.get("/accounts")
+def list_accounts(db: DbDep, settings: SettingsDep, _: AdminDep) -> list[AccountOut]:
+    return [AccountOut.model_validate(a) for a in AccountService(db, settings).list()]
+
+
+@router.post("/accounts", status_code=201)
+def create_account(
+    body: AccountCreate, db: DbDep, settings: SettingsDep, _: AdminDep
+) -> AccountWithPassword:
+    """A new account with a temporary password, shown once; it must be changed at sign-in."""
+    account, password = AccountService(db, settings).create(
+        body.username, body.display_name, body.role
+    )
+    return AccountWithPassword(
+        account=AccountOut.model_validate(account), temporary_password=password
+    )
+
+
+@router.patch("/accounts/{account_id}")
+def update_account(
+    account_id: int, body: AccountUpdate, db: DbDep, settings: SettingsDep, actor: AdminDep
+) -> AccountOut:
+    account = AccountService(db, settings).update(
+        account_id, actor, display_name=body.display_name, role=body.role, is_active=body.is_active
+    )
+    return AccountOut.model_validate(account)
+
+
+@router.post("/accounts/{account_id}/reset-password")
+def reset_password(
+    account_id: int, db: DbDep, settings: SettingsDep, _: AdminDep
+) -> AccountWithPassword:
+    account, password = AccountService(db, settings).reset_password(account_id)
+    return AccountWithPassword(
+        account=AccountOut.model_validate(account), temporary_password=password
+    )
+
+
+@router.delete("/accounts/{account_id}", status_code=204)
+def delete_account(account_id: int, db: DbDep, settings: SettingsDep, actor: AdminDep) -> Response:
+    AccountService(db, settings).delete(account_id, actor)
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- kiosk devices
+@router.get("/kiosk-devices")
+def list_kiosk_devices(request: Request, db: DbDep, settings: SettingsDep) -> list[KioskDeviceOut]:
+    devices = KioskDevices(db, settings)
+    mine = devices.find(request.cookies.get(COOKIE))
+    return [
+        KioskDeviceOut.model_validate(d).model_copy(
+            update={"this_device": mine is not None and d.id == mine.id}
+        )
+        for d in devices.list()
+    ]
+
+
+@router.post("/kiosk-devices", status_code=201)
+def pair_kiosk_device(
+    body: KioskDeviceIn,
+    request: Request,
+    response: Response,
+    db: DbDep,
+    settings: SettingsDep,
+    account: AdminDep,
+) -> KioskDeviceOut:
+    """Set up the browser making this request as a kiosk (a long-lived, HTTP-only cookie)."""
+    device, token = KioskDevices(db, settings).pair(body.name, account.display_name)
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+    return KioskDeviceOut.model_validate(device).model_copy(update={"this_device": True})
+
+
+@router.delete("/kiosk-devices/{device_id}", status_code=204)
+def remove_kiosk_device(
+    device_id: int, db: DbDep, settings: SettingsDep, _admin: AdminDep
+) -> Response:
+    KioskDevices(db, settings).delete(device_id)
+    return Response(status_code=204)
+
+
 # ----------------------------------------------------------------- face samples
 @router.post("/people/{person_id}/samples", status_code=201)
 def add_samples(
@@ -163,14 +420,14 @@ def list_events(
 
 
 @router.delete("/events")
-def clear_events(access: AccessDep) -> Message:
+def clear_events(access: AccessDep, _: AdminDep) -> Message:
     count = access.clear_events()
     return Message(message=f"Deleted {count} access events.", count=count)
 
 
 # ------------------------------------------------------------------ maintenance
 @router.post("/maintenance/purge-expired-guests")
-def purge_expired_guests(people: PeopleDep) -> Message:
+def purge_expired_guests(people: PeopleDep, _: AdminDep) -> Message:
     count = people.purge_expired_guests()
     return Message(message=f"Removed {count} expired guest(s).", count=count)
 
@@ -182,7 +439,7 @@ def sign_out_everyone(db: DbDep, settings: SettingsDep) -> Message:
 
 
 @router.post("/maintenance/reload-index")
-def reload_index(people: PeopleDep, faces: FacesDep) -> Message:
+def reload_index(people: PeopleDep, faces: FacesDep, _: AdminDep) -> Message:
     people.reload_index()
     return Message(
         message=f"Index rebuilt with {len(faces.index)} face samples.", count=len(faces.index)
