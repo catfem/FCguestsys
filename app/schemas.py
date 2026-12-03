@@ -271,7 +271,8 @@ class SiteStatus(BaseModel):
     students_inside: int
     mentors_inside: int
     guests_inside: int
-    open: bool
+    open: bool  # before closing time, or anyone still in: it closes when the last one leaves
+    past_closing: bool  # closing time has passed (or it is 00:00-06:00)
     closes_at: str  # "21:00", local time
 
 

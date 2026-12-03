@@ -38,7 +38,13 @@ signed in after **00:00** (local time, `Asia/Taipei` = GMT+8) turns the page and
 midnight: 2 people are still signed in"*, with a **Sign out** button per person. A watcher notes each late
 night once per person, and the page keeps the last 30 days of them; the calendar marks those nights too.
 
-**Closing time.** People who never sign out stay on the In & out page through the night, so a late stay is
+**Closing time.** The workshop does not close while anyone is in. Before `FC_CLOSING_TIME` (21:00) the kiosk
+header reads *"Open until 21:00"*; after it, *"Open until everyone leaves"* while anyone is signed in, and
+*"Closed"* once the last person has signed out. Signing in after closing time opens it again, and
+`GET /api/kiosk/status` reports the same (`open`, `past_closing`). Whoever signs out properly gets every
+hour they stayed.
+
+People who never sign out stay on the In & out page through the night, so a late stay is
 visible, and are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00 by default). Their exit is recorded at
 `FC_CLOSING_TIME` (21:00), or at midnight if they came in after closing, and marked *auto* in the log, so a
 forgotten sign-out does not add a night of hours. Admins also have **Sign everyone out** on the overview,
@@ -510,7 +516,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_LOCATION_NAME_ZH` | `崇光高中 · 機器人工作室` | Location shown in Chinese |
 | `FC_DEFAULT_LANGUAGE` | `auto` | `auto` follows each browser; `en` or `zh-Hant` sets the default (see [Languages](#languages)) |
 | `FC_TIMEZONE` | `Asia/Taipei` | Time zone for closing time, "today" and "this week". Checked at start-up |
-| `FC_CLOSING_TIME` | `21:00` | Workshop closing time (24-hour, local) |
+| `FC_CLOSING_TIME` | `21:00` | Closing time (24-hour, local). After it the workshop stays open until the last person signs out |
 | `FC_AUTO_SIGN_OUT` | `true` | Sign out people who never signed out, recorded at closing time |
 | `FC_AUTO_SIGN_OUT_TIME` | `06:00` | When that happens: the end of the night, so late nights show first |
 | `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |
@@ -550,7 +556,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | --- | --- | --- | --- |
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
-| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `open`, `closes_at` |
+| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `open` (before closing time or anyone in), `past_closing`, `closes_at` |
 | `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, each unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |

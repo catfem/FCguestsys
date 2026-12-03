@@ -1,9 +1,14 @@
-"""Team 8806 workshop rules: roles, mentors on site, attendance hours and closing time."""
+"""Team 8806 workshop rules: roles, who is in, attendance hours and closing time."""
 
 from datetime import datetime, time, timedelta
 
+import pytest
+
+from app.config import Settings
+from app.database import Base, create_db_engine, create_session_factory
 from app.models import AccessEvent, Direction, Person, PersonType, Role
 from app.services.attendance import Attendance, Visit, visits_from_events
+from app.services.team import site_status
 from tests.conftest import BLUE, GREEN, RED, make_image, register, scan
 
 # Asia/Taipei is UTC+8 all year, so local 19:00 is 11:00 UTC.
@@ -75,6 +80,29 @@ def test_site_status_counts_who_is_in(admin_client):
     status = admin_client.get("/api/kiosk/status").json()
     assert status == {**status, "students_inside": 1, "mentors_inside": 1}
     assert admin_client.get("/api/admin/stats").json()["site"]["mentors_inside"] == 1
+
+
+@pytest.mark.parametrize(
+    ("local", "anyone_in", "is_open", "past_closing"),
+    [
+        ("2026-12-02 19:30", False, True, False),  # before closing time: open, empty or not
+        ("2026-12-02 23:38", True, True, True),  # past closing, people still in: still open
+        ("2026-12-02 23:38", False, False, True),  # the last one has left: closed
+        ("2026-12-03 00:40", True, True, True),  # a late night is past closing too
+        ("2026-12-03 00:40", False, False, True),
+        ("2026-12-03 07:00", False, True, False),  # morning: before closing time again
+    ],
+)
+def test_workshop_stays_open_until_the_last_person_leaves(
+    tmp_path, local, anyone_in, is_open, past_closing
+):
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'site.db'}")
+    Base.metadata.create_all(engine)
+    with create_session_factory(engine)() as db:
+        db.add(Person(full_name="Late builder", person_type=PersonType.USER, is_inside=anyone_in))
+        db.commit()
+        site = site_status(db, Settings(), utc(local))
+    assert (site.open, site.past_closing, site.closes_at) == (is_open, past_closing, "21:00")
 
 
 def test_manual_presence_change_is_logged(admin_client):

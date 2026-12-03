@@ -119,7 +119,8 @@ export default {
     figure: 'Fig. 1',
     workshop: 'Workshop',
     openUntil: 'Open until {time}',
-    closedAt: 'Closed at {time}',
+    openLate: 'Open until everyone leaves',
+    closed: 'Closed',
     site: {
       label: 'In the workshop',
       empty: 'Nobody is signed in yet.',
@@ -592,7 +593,7 @@ export default {
       lateText: 'Check they are really still here. If someone went home without signing out, sign them out below.',
       open: 'See who',
       afterClosingTitle: ({ time, count }) => `Past closing time (${time}): ${n(count, 'person', 'people')} still in.`,
-      afterClosingText: 'From 00:00 this becomes a late night and is recorded.',
+      afterClosingText: 'The workshop stays open until the last one signs out. From 00:00 it counts as a late night and is recorded.',
       inside: 'In the workshop',
       out: 'Team members not in',
       sinceFor: 'In since {time} · {duration}',

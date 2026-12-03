@@ -191,7 +191,7 @@
     <string name="nobody_signed_in">目前沒有人簽到。</string>
     <string name="everyone_in">所有隊員都在場。</string>
     <string name="late_check_text">請確認他們是否真的還在，或幫他們簽退。</string>
-    <string name="after_closing_text">他們可能忘了簽退。已經離開的人請幫他們簽退。</string>
+    <string name="after_closing_text">工作室會開到最後一人簽退為止。已經離開的人請幫他們簽退。</string>
     <string name="in_since">%1$s 進入 · %2$s</string>
     <string name="last_in">上次進入：%1$s</string>
     <string name="never_in">尚未出現過</string>

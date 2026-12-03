@@ -114,7 +114,8 @@ export default {
     figure: '圖 1',
     workshop: '工作室',
     openUntil: '開放至 {time}',
-    closedAt: '已於 {time} 關閉',
+    openLate: '開放至所有人離開',
+    closed: '已關閉',
     site: {
       label: '目前在工作室',
       empty: '目前還沒有人簽到。',
@@ -586,7 +587,7 @@ export default {
       lateText: '請確認他們是否真的還在。若有人已回家卻忘了簽退，請在下方幫他簽退。',
       open: '查看名單',
       afterClosingTitle: '已過關門時間（{time}）：仍有 {count} 人在場。',
-      afterClosingText: '過了 00:00 即算深夜留校，並會記錄下來。',
+      afterClosingText: '工作室會開到最後一人簽退為止；過了 00:00 即算深夜留校，並會記錄下來。',
       inside: '在工作室內',
       out: '不在場的隊員',
       sinceFor: '{time} 進入 · {duration}',

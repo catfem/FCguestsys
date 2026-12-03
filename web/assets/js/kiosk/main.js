@@ -345,7 +345,7 @@ async function savedPhoto(capture) {
 
 function handleScan(result, frame) {
   if (state.phase !== 'live') return;
-  if (result.site) state.site = result.site;
+  if (result.site) { state.site = result.site; renderOpenNote(); }
   // `faces` lists everyone in the frame; an older server only describes the largest face.
   const faces = result.faces ?? (result.face ? [result] : []);
   tracks.scanned(faces, frame);
@@ -543,6 +543,7 @@ function setupMode() {
 async function pollStatus() {
   try {
     state.site = await api.get('/api/kiosk/status', null, { timeout: 8000 });
+    renderOpenNote();
     if (state.phase === 'live' && !tracks.cards().length) renderSite(els.panel, state.site);
   } catch { /* the scan loop reports connection problems */ }
 }
@@ -552,13 +553,20 @@ function renderLocation() {
   els.location.textContent = getLanguage() === 'zh-Hant' && zh ? zh : en;
 }
 
-/** "Open until 21:00", or "Closed at 21:00" once closing time has passed (local time). */
+/**
+ * "Open until 21:00". Past closing time the workshop stays open while anyone is in ("Open until
+ * everyone leaves") and is closed only once the last person has signed out.
+ */
 function renderOpenNote(now = new Date()) {
   const closing = state.config.closing_time;
   const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const closed = current >= closing;
-  els.openNote.textContent = t(closed ? 'kiosk.closedAt' : 'kiosk.openUntil', { time: closing });
-  els.openNote.toggleAttribute('data-closed', closed);
+  // Like the server: past closing time, or the small hours (00:00-06:00).
+  const past = current >= closing || now.getHours() < 6;
+  const site = state.site;
+  const inside = site ? site.students_inside + site.mentors_inside + site.guests_inside : 0;
+  const key = !past ? 'kiosk.openUntil' : inside > 0 ? 'kiosk.openLate' : 'kiosk.closed';
+  els.openNote.textContent = t(key, { time: closing });
+  els.openNote.toggleAttribute('data-closed', key === 'kiosk.closed');
 }
 
 /* ================================================================ language */

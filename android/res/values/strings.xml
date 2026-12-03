@@ -194,7 +194,7 @@
     <string name="nobody_signed_in">Nobody is signed in.</string>
     <string name="everyone_in">Every member is here.</string>
     <string name="late_check_text">Check they are really still there, or sign them out.</string>
-    <string name="after_closing_text">They may have forgotten to sign out. Sign out anyone who has already left.</string>
+    <string name="after_closing_text">The workshop stays open until the last one signs out. Sign out anyone who has already left.</string>
     <string name="in_since">In since %1$s · %2$s</string>
     <string name="last_in">Last in %1$s</string>
     <string name="never_in">Not seen yet</string>

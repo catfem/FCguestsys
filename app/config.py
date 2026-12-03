@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     # Workshop hours. Times are local to `timezone`.
     timezone: str = "Asia/Taipei"
     closing_time: time = Field(
-        time(21, 0), description="Workshop closes; late leavers are signed out"
+        time(21, 0),
+        description="After this the workshop stays open until the last person signs out",
     )
     auto_sign_out: bool = True
     # When people who never signed out are signed out (their exit is still recorded at closing
