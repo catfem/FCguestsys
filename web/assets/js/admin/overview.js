@@ -7,6 +7,7 @@ import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
   emptyLine, eventKind, eventName, eventReason, marker, personPortrait, roleTag, sectionHead, subteamLabel,
 } from './shared.js';
+import { downloadExport } from './system.js';
 
 const REFRESH_MS = 15000;
 
@@ -93,7 +94,18 @@ export default {
   ledeKey: 'admin.overview.lede',
 
   async render(view, { signal, setActions }) {
-    setActions(h('a', { class: 'btn btn-primary', href: '#/people?new=1' }, t('admin.overview.addPerson')));
+    setActions(
+      h('button', {
+        class: 'btn',
+        type: 'button',
+        onclick: (event) => withBusy(event.currentTarget, async () => {
+          try {
+            toast(t('admin.system.exported', { name: await downloadExport() }), 'success');
+          } catch (err) { toast(errorText(err), 'error'); }
+        }),
+      }, t('admin.system.export')),
+      h('a', { class: 'btn btn-primary', href: '#/people?new=1' }, t('admin.overview.addPerson')),
+    );
 
     const load = async () => {
       const opts = { signal };

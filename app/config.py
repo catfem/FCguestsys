@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     auto_sign_out_time: time = time(6, 0)
     # Unrecognised faces saved at the kiosk are deleted after this many days unless registered.
     unknown_retention_days: int = Field(30, ge=1, le=365)
+
+    # Data export: a ZIP of CSV files saved every morning in export_dir; this many are kept
+    # (0 turns the automatic export off; the download on the System page always works).
+    auto_export_days: int = Field(14, ge=0, le=365)
+    export_dir: Path = PROJECT_ROOT / "data" / "exports"
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None

@@ -16,3 +16,8 @@ models/*.onnx
 .vscode/
 .idea/
 .DS_Store
+
+# Android app build output and signing key (keep the key safe, outside git)
+android/build/
+android/keystore.jks
+android/keystore.jks.pass

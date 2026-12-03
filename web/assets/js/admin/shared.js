@@ -111,7 +111,12 @@ export function filterTabs(labelKey, options, selected, onSelect) {
 }
 
 export function downloadText(filename, text, type = 'text/csv') {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  downloadBlob(filename, new Blob([text], { type: `${type};charset=utf-8` }));
+}
+
+/** Save a Blob as a file. (The Android app catches these links and saves to Downloads.) */
+export function downloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
   const link = h('a', { href: url, download: filename });
   document.body.append(link);
   link.click();

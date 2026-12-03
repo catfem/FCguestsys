@@ -157,6 +157,7 @@ def test_windows_launcher(project):
 def test_certificate_is_usable_and_kept(project, capsys):
     pytest.importorskip("cryptography")
     from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
 
     helper.make_cert(parse("cert"))
     cert_path, key_path = helper.TLS / "cert.pem", helper.TLS / "key.pem"
@@ -165,6 +166,10 @@ def test_certificate_is_usable_and_kept(project, capsys):
     names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     assert "localhost" in names.get_values_for_type(x509.DNSName)
     assert key_path.stat().st_mode & 0o777 == 0o600
+
+    # The same fingerprint the phone app computes over the DER bytes.
+    expected = cert.fingerprint(hashes.SHA256())
+    assert helper.cert_fingerprint() == expected.hex(":").upper()
 
     before = cert_path.read_bytes()
     helper.make_cert(parse("cert"))

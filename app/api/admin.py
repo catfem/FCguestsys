@@ -6,6 +6,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi.responses import FileResponse
 
 from app import __version__
 from app.api.deps import (
@@ -24,6 +25,8 @@ from app.schemas import (
     AdminCreateForm,
     CalendarDayDetail,
     CalendarMonth,
+    ExportArchive,
+    ExportInfo,
     FaceSampleOut,
     HoursReport,
     Message,
@@ -41,6 +44,8 @@ from app.schemas import (
     UnknownFaceOut,
 )
 from app.services.attendance import Attendance
+from app.services.errors import NotFoundError
+from app.services.export import DataExport
 from app.services.ledger import Points, TeamCalendar
 from app.services.presence import Presence
 
@@ -229,6 +234,40 @@ def add_adjustment(
 def delete_adjustment(adjustment_id: int, db: DbDep, settings: SettingsDep) -> Response:
     Points(db, settings).delete_adjustment(adjustment_id)
     return Response(status_code=204)
+
+
+# ----------------------------------------------------------------------- export
+@router.get("/export")
+def export_data(db: DbDep, settings: SettingsDep) -> Response:
+    """Everything as CSV files in one ZIP (no face photos)."""
+    exporter = DataExport(db, settings)
+    return Response(
+        exporter.build(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{exporter.filename()}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/exports")
+def list_exports(db: DbDep, settings: SettingsDep) -> ExportInfo:
+    """The automatic daily exports kept on the server."""
+    exporter = DataExport(db, settings)
+    return ExportInfo(
+        keep_days=settings.auto_export_days,
+        folder=str(exporter.folder),
+        archives=[ExportArchive(name=p.name, size=p.stat().st_size) for p in exporter.archives()],
+    )
+
+
+@router.get("/exports/{name}")
+def download_export(name: str, db: DbDep, settings: SettingsDep) -> FileResponse:
+    path = DataExport(db, settings).archive(name)
+    if path is None:
+        raise NotFoundError("That export no longer exists.", "export_not_found")
+    return FileResponse(path, media_type="application/zip", filename=path.name)
 
 
 # ----------------------------------------------------------------- face samples

@@ -29,7 +29,7 @@ from app.models import (
     utcnow,
 )
 from app.schemas import PersonFields, PersonUpdate, Stats
-from app.services.attendance import Attendance
+from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS, Attendance
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
 from app.services.team import member_only, resolve_role, site_status
 
@@ -116,7 +116,7 @@ class PeopleService:
 
     def _late_night_names(self, now: datetime) -> list[str]:
         local = now.replace(tzinfo=UTC).astimezone(self.settings.tz).time()
-        if not time(0) <= local < time(6):  # same window as services.presence
+        if not NIGHT_STARTS <= local < NIGHT_ENDS:  # same window as services.presence
             return []
         return list(
             self.db.scalars(

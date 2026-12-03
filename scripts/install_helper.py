@@ -376,6 +376,14 @@ def has_tls() -> bool:
     return (TLS / "cert.pem").is_file() and (TLS / "key.pem").is_file()
 
 
+def cert_fingerprint() -> str:
+    """SHA-256 of the HTTPS certificate, as the Android app shows it before trusting it."""
+    import hashlib
+
+    der = ssl.PEM_cert_to_DER_cert((TLS / "cert.pem").read_text(encoding="ascii"))
+    return hashlib.sha256(der).digest().hex(":").upper()
+
+
 # -------------------------------------------------------------------- cert
 def make_cert(args: argparse.Namespace) -> None:
     step(args.step, "Creating a self-signed HTTPS certificate")
@@ -422,6 +430,7 @@ def make_cert(args: argparse.Namespace) -> None:
     ok(f"Certificate for {', '.join(dns + ips)} (valid 825 days)")
     info("Browsers will warn once per device. Accept the warning, or install data/tls/cert.pem")
     info("as a trusted certificate on that device.")
+    info(f"SHA-256 fingerprint (the phone app asks you to check it): {cert_fingerprint()}")
 
 
 def _cryptography():
@@ -505,6 +514,8 @@ def summary(args: argparse.Namespace) -> None:
     user = env_get("FC_ADMIN_USERNAME") or "admin"
     info(f"Admin:  {scheme}://localhost:{args.port}/admin   (user: {user})")
     lan = lan_ip()
+    if scheme == "https":
+        info(_style("2", f"Certificate fingerprint: {cert_fingerprint()}"))
     if lan and args.host == "0.0.0.0":
         info(f"On other devices: {scheme}://{lan}:{args.port}/")
         if scheme == "http":

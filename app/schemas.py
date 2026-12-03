@@ -534,3 +534,15 @@ class PointsReport(BaseModel):
     rules: PointRules
     items: list[PointsRow]
     adjustments: list[PointAdjustmentOut]
+
+
+# --------------------------------------------------------------------- export
+class ExportArchive(BaseModel):
+    name: str
+    size: int
+
+
+class ExportInfo(BaseModel):
+    keep_days: int  # automatic daily exports kept; 0 = automatic export off
+    folder: str
+    archives: list[ExportArchive]

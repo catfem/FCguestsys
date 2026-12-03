@@ -359,3 +359,6 @@
   .rank { font-size: 22px; }
   .points-table tr.is-rank-1 .rank { font-size: 26px; }
 }
+
+/* ------------------------------------------------------------------ export */
+.export-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: 10px 0; border-bottom: 1px solid var(--rule); }

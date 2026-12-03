@@ -70,6 +70,18 @@ points they earned, and who did not come. Mark a day as a **team day** (build da
 
 Members also see their season points on the kiosk after signing in or out.
 
+**Export data.** *System → Export data* (or *Export data* on the overview) downloads everything as
+spreadsheet files in one ZIP: people, the whole access log, hours, attendance day by day with points,
+the points leaderboard and awards, team days, late nights and unregistered faces (no face photos).
+Times are local, and the CSV files open in Excel with Chinese names intact. A copy is also saved every
+morning, after the night's sign-outs, in `data/exports/`; the last 14 are kept and listed on the
+System page.
+
+**Android app.** [`android/`](android/README.md) has an app for mentors' phones: the admin panel and
+kiosk with the phone's camera, photo picker and Downloads folder, plus a notification when someone is
+still signed in after midnight. Install [`android/dist/8806-workshop.apk`](android/dist/8806-workshop.apk)
+and enter the server address.
+
 **Approval.** In `.env.example` new team members who register at the kiosk wait for a mentor's approval
 (`FC_REQUIRE_USER_APPROVAL=true`); until then the kiosk recognises them and says so. Guests get a pass for
 24 hours (`FC_GUEST_PASS_HOURS`).
@@ -357,6 +369,9 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_AUTO_SIGN_OUT` | `true` | Sign out people who never signed out, recorded at closing time |
 | `FC_AUTO_SIGN_OUT_TIME` | `06:00` | When that happens: the end of the night, so late nights show first |
 | `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |
+| `FC_AUTO_EXPORT_DAYS` | `14` | Daily data exports kept in `FC_EXPORT_DIR`; `0` turns the automatic export off |
+| `FC_EXPORT_DIR` | `./data/exports` | Where the daily exports are saved |
+| `FC_SESSION_MAX_AGE_SECONDS` | `28800` | How long an admin stays signed in (`.env.example`: a day, for the app's alerts) |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
 | `FC_REQUIRE_MENTOR` | `true` | Warn on the kiosk and in the admin panel when students are in and no mentor is |
 
@@ -402,6 +417,8 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `PUT/DELETE` | `/api/admin/calendar/{date}/team-day` | admin | Mark or unmark a team day |
 | `GET` | `/api/admin/points?period=` | admin | Leaderboard for `season`, `month` or `week`, with rules |
 | `POST/DELETE` | `/api/admin/points/adjustments[/{id}]` | admin | Award or deduct points by hand |
+| `GET` | `/api/admin/export` | admin | Everything as CSV files in one ZIP |
+| `GET` | `/api/admin/exports` · `/exports/{name}` | admin | The automatic daily exports |
 | `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam, clearances |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
@@ -434,6 +451,7 @@ app/
     captures.py        Unrecognised faces saved at the kiosk; register from them
     presence.py        Who is in now and who is not; late nights after 00:00
     ledger.py          Calendar (per-day attendance, team days) and points
+    export.py          Everything as CSV files in a ZIP; the daily automatic export
   api/                 ── HTTP routers
     kiosk.py  auth.py  admin.py  deps.py
 web/
@@ -448,6 +466,7 @@ web/
   assets/js/admin/     main (router, session), overview, presence, people, person-editor, calendar,
                        points, hours, log, system
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
+android/                     Android app (Java, no libraries), build.sh, and dist/8806-workshop.apk
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/download_models.py   Fetch the ONNX models
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)

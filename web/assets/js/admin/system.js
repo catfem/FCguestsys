@@ -4,7 +4,21 @@ import { h } from '../lib/dom.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import { formatDate } from '../lib/format.js';
-import { sectionHead } from './shared.js';
+import { downloadBlob, emptyLine, sectionHead } from './shared.js';
+
+const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** Download everything as a ZIP of CSV files (built on the server). */
+export async function downloadExport() {
+  const response = await fetch('/api/admin/export', { credentials: 'same-origin' });
+  if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new CustomEvent('fc:unauthorized'));
+    throw new Error(t(response.status === 401 ? 'errors.login_required' : 'errors.offline'));
+  }
+  const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'fcguestsys-export.zip';
+  downloadBlob(name, await response.blob());
+  return name;
+}
 
 const facts = (rows) => h('dl', { class: 'facts-list' },
   rows.map(([label, env, value]) => h('div', {},
@@ -34,9 +48,10 @@ export default {
   ledeKey: 'admin.system.lede',
 
   async render(view, { signal }) {
-    const [info, config] = await Promise.all([
+    const [info, config, exports] = await Promise.all([
       api.get('/api/admin/system', null, { signal }),
       api.get('/api/kiosk/config', null, { signal }),
+      api.get('/api/admin/exports', null, { signal }),
     ]);
     const language = config.default_language;
     const languageLabel = language === 'auto' ? t('admin.system.languageAuto') : LANGUAGE_NAMES[language] ?? language;
@@ -78,6 +93,23 @@ export default {
           [t('admin.system.seasonStart'), 'FC_SEASON_START', formatDate(info.season_start)],
           [t('admin.system.timezone'), 'FC_TIMEZONE', info.timezone],
         ])),
+      h('section', {},
+        sectionHead(t('admin.system.export'), h('span', { class: 'eyebrow' }, exports.keep_days
+          ? t('admin.system.exportAuto', { days: exports.keep_days })
+          : t('admin.system.exportAutoOff'))),
+        h('ul', { class: 'actions-list' },
+          action({
+            title: t('admin.system.exportAll'),
+            text: t('admin.system.exportText'),
+            button: t('admin.system.exportButton'),
+            run: downloadExport,
+            done: async (name) => { toast(t('admin.system.exported', { name }), 'success'); },
+          })),
+        exports.archives.length
+          ? h('ul', { class: 'export-list' }, exports.archives.map((a) => h('li', {},
+            h('a', { class: 'link-action mono', href: `/api/admin/exports/${encodeURIComponent(a.name)}`, download: a.name }, a.name),
+            h('span', { class: 'mono small muted' }, fileSize(a.size)))))
+          : emptyLine(exports.keep_days ? t('admin.system.exportNone', { time: info.auto_sign_out_time }) : t('admin.system.exportAutoOff'))),
       h('section', {},
         sectionHead(t('admin.system.maintenance')),
         h('ul', { class: 'actions-list' },

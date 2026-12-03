@@ -15,10 +15,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import LateNight, Person, PersonStatus, PersonType, UnknownFace, utcnow
 from app.schemas import InsideEntry, LateNightOut, MemberBrief, PresenceReport, UnknownFaceOut
-from app.services.attendance import Attendance
+from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS, Attendance
 
-NIGHT_STARTS = time(0, 0)
-NIGHT_ENDS = time(6, 0)
 LATE_NIGHT_HISTORY_DAYS = 30
 
 

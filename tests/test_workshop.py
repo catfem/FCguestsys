@@ -231,3 +231,16 @@ def test_env_template_values_parse(monkeypatch):
     assert settings.season_start is None and settings.closing_time.strftime("%H:%M") == "20:30"
     with pytest.raises(ValueError, match="Unknown time zone"):
         Settings(_env_file=None, timezone="Mars/Olympus")
+
+
+def test_entering_after_midnight_counts_nothing_unsigned(client):
+    register(client, RED, full_name="Night arrival")
+    with client.app.state.session_factory() as db:
+        person = db.query(Person).one()
+        db.add(_event(person, Direction.IN, utc("2026-12-03 00:21")))
+        person.is_inside = True
+        db.commit()
+        attendance = Attendance(db, client.app.state.settings)
+        assert attendance.sign_out_deadline(utc("2026-12-03 00:21")) == utc("2026-12-03 00:21")
+        assert attendance.auto_sign_out(utc("2026-12-03 05:59")) == []
+        assert attendance.auto_sign_out(utc("2026-12-03 06:00")) == ["Night arrival"]

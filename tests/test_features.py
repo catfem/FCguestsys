@@ -246,3 +246,73 @@ def test_points_api_and_adjustments(admin_client):
 def test_scan_shows_season_points_for_members(client):
     register(client, RED, full_name="Member")
     assert scan(client, RED).json()["points"] == 0
+
+
+# -------------------------------------------------------------------- export
+def test_export_zip_has_every_table_as_csv(admin_client):
+    import io
+    import zipfile
+
+    _two_members_with_history(admin_client)
+    register(admin_client, BLUE, person_type="guest", full_name="=HYPERLINK(evil)")
+    response = admin_client.get("/api/admin/export")
+    assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
+    assert 'filename="fcguestsys-export-' in response.headers["content-disposition"]
+
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    names = set(archive.namelist())
+    assert {
+        "README.txt",
+        "people.csv",
+        "access_log.csv",
+        "attendance_by_day.csv",
+        "hours.csv",
+        "points.csv",
+        "point_awards.csv",
+        "team_days.csv",
+        "late_nights.csv",
+        "unregistered_faces.csv",
+    } <= names
+    people = archive.read("people.csv").decode("utf-8")
+    assert people.startswith("﻿id,member_id,name,")
+    assert "'=HYPERLINK(evil)" in people  # formulas are neutralised
+    attendance = archive.read("attendance_by_day.csv").decode("utf-8-sig").splitlines()
+    assert attendance[0].startswith("date,name,member_id")
+    assert any(line.startswith("2026-12-01,Ann,") for line in attendance)
+    assert "Pit crew at the regional" in archive.read("point_awards.csv").decode("utf-8")
+
+
+def test_automatic_export_once_a_day_and_old_ones_dropped(client):
+    from app.services.export import DataExport
+
+    settings = client.app.state.settings
+    settings.auto_export_days = 2
+    with client.app.state.session_factory() as db:
+        exporter = DataExport(db, settings)
+        for path in exporter.archives():  # one may have been made at start-up
+            path.unlink()
+        assert exporter.auto_export(utc("2026-12-01 05:00")) is None  # before the night ends
+        first = exporter.auto_export(utc("2026-12-01 06:30"))
+        assert first is not None and first.name == "fcguestsys-2026-12-01.zip"
+        assert exporter.auto_export(utc("2026-12-01 18:00")) is None  # already done today
+        exporter.auto_export(utc("2026-12-02 07:00"))
+        exporter.auto_export(utc("2026-12-03 07:00"))
+        assert [p.name for p in exporter.archives()] == [
+            "fcguestsys-2026-12-03.zip",
+            "fcguestsys-2026-12-02.zip",
+        ]
+
+
+def test_export_archives_api(admin_client):
+    from app.services.export import DataExport
+
+    settings = admin_client.app.state.settings
+    with admin_client.app.state.session_factory() as db:
+        DataExport(db, settings).auto_export(utc("2026-12-02 07:00"))
+    listing = admin_client.get("/api/admin/exports").json()
+    names = [a["name"] for a in listing["archives"]]
+    assert "fcguestsys-2026-12-02.zip" in names and listing["keep_days"] == 14
+    download = admin_client.get("/api/admin/exports/fcguestsys-2026-12-02.zip")
+    assert download.status_code == 200 and download.content[:2] == b"PK"
+    assert admin_client.get("/api/admin/exports/..%2F.env").status_code == 404
+    assert admin_client.get("/api/admin/exports/nope.zip").json()["code"] == "export_not_found"

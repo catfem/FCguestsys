@@ -43,6 +43,7 @@ export default {
   },
 
   errors: {
+    export_not_found: '這份匯出檔已不存在。',
     capture_not_found: '這張儲存的照片已無法使用，請重新掃描或拍攝新照片。',
     adjustment_not_found: '這筆加減分已不存在。',
     invalid_month: '請使用 2026-12 這樣的月份格式。',
@@ -656,6 +657,14 @@ export default {
     },
 
     system: {
+      export: '匯出資料',
+      exportAll: '下載全部資料',
+      exportText: '人員、出入紀錄、時數、每日出席、積分、團隊日、深夜留校與未登記臉孔，全部存成試算表（CSV）並打包為一個 ZIP。不含臉部照片。',
+      exportButton: '下載 ZIP',
+      exportAuto: '每天早上也會自動儲存 · 保留最近 {days} 天',
+      exportAutoOff: '每日自動匯出已關閉（FC_AUTO_EXPORT_DAYS=0）。',
+      exportNone: '還沒有每日匯出檔，下一份會在明天早上 {time} 後儲存。',
+      exported: '已下載 {name}。',
       autoSignOutTime: '未簽退者的自動簽退時間',
       retention: '未登記臉孔保留',
       retentionDays: '{days} 天',

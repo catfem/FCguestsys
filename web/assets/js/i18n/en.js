@@ -48,6 +48,7 @@ export default {
   },
 
   errors: {
+    export_not_found: 'That export no longer exists.',
     capture_not_found: 'That saved photo is no longer available. Scan again or take new photos.',
     adjustment_not_found: 'That award no longer exists.',
     invalid_month: 'Use a month like 2026-12.',
@@ -661,6 +662,14 @@ export default {
     },
 
     system: {
+      export: 'Export data',
+      exportAll: 'Download all data',
+      exportText: 'People, the access log, hours, attendance day by day, points, team days, late nights and unregistered faces: spreadsheet (CSV) files in one ZIP. Face photos are not included.',
+      exportButton: 'Download ZIP',
+      exportAuto: ({ days }) => `Also saved every morning · last ${n(days, 'day', 'days')} kept`,
+      exportAutoOff: 'Automatic daily export is off (FC_AUTO_EXPORT_DAYS=0).',
+      exportNone: 'No daily exports yet. The next one is saved after {time} tomorrow morning.',
+      exported: 'Downloaded {name}.',
       autoSignOutTime: 'Sign-out of people who never signed out',
       retention: 'Unregistered faces kept for',
       retentionDays: ({ days }) => n(days, 'day', 'days'),

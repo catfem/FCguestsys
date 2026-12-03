@@ -24,6 +24,7 @@ from app.security import LoginThrottle
 from app.services.attendance import Attendance
 from app.services.captures import CaptureService
 from app.services.errors import ServiceError
+from app.services.export import DataExport
 from app.services.people import PeopleService
 from app.services.presence import Presence
 
@@ -132,29 +133,33 @@ CLOSING_CHECK_SECONDS = 60
 
 async def _closing_watch(session_factory, faces: FaceService, settings: Settings) -> None:
     """Every minute: note who is still in after midnight, sign out who never signed out (at the
-    end of the night), and delete unregistered faces past their retention period.
+    end of the night), delete unregistered faces past their retention period, and save the
+    daily data export once the night is over.
 
     Runs once at start-up (catches a server that was off at the time), then every minute.
     A failure is logged and retried next round; it never stops the server.
     """
 
-    def run_once() -> tuple[list[str], list[str], int]:
+    def run_once() -> tuple[list[str], list[str], int, Path | None]:
         with session_factory() as db:
             # Late nights first, so someone signed out at the end of the night was noted.
             late = Presence(db, settings).note_late_nights()
             signed_out = Attendance(db, settings).auto_sign_out()
             purged = CaptureService(db, faces, settings).purge()
-            return late, signed_out, purged
+            exported = DataExport(db, settings).auto_export()
+            return late, signed_out, purged, exported
 
     while True:
         try:
-            late, signed_out, purged = await run_in_threadpool(run_once)
+            late, signed_out, purged, exported = await run_in_threadpool(run_once)
             if late:
                 logger.warning("Still signed in after midnight: %s", ", ".join(late))
             if signed_out:
                 logger.info("Signed out (never signed out): %s", ", ".join(signed_out))
             if purged:
                 logger.info("Deleted %d unregistered face(s) past retention", purged)
+            if exported:
+                logger.info("Saved the daily data export: %s", exported)
         except Exception:
             logger.exception("Workshop watcher failed; will retry")
         await asyncio.sleep(CLOSING_CHECK_SECONDS)

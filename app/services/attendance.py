@@ -18,6 +18,10 @@ from app.config import Settings
 from app.models import AccessEvent, Direction, Person, PersonType, utcnow
 from app.schemas import HoursReport, HoursSummary, MemberHours
 
+# Signed in between these local times is a late night (see services.presence).
+NIGHT_STARTS = time(0, 0)
+NIGHT_ENDS = time(6, 0)
+
 
 @dataclass(frozen=True)
 class Visit:
@@ -150,8 +154,12 @@ class Attendance:
     # ------------------------------------------------------------ closing
     def sign_out_deadline(self, entered: datetime) -> datetime:
         """When someone who entered at `entered` (UTC) and never signed out is taken to have
-        left: closing time that day, or midnight if they came in after closing."""
+        left: closing time that day, or midnight if they came in after closing. Coming in
+        after midnight (00:00-06:00) is part of that late night: nothing after the entry is
+        counted."""
         local = self._local(entered)
+        if NIGHT_STARTS <= local.time() < NIGHT_ENDS:
+            return entered
         closing = datetime.combine(
             local.date(), self.settings.closing_time, tzinfo=self.settings.tz
         )
