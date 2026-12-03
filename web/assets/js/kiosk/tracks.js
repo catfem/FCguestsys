@@ -130,6 +130,17 @@ export class FaceTracks {
   }
 
   /**
+   * A stranger registered from their saved face (which the server then deletes): drop their
+   * "not on file" card; the next scan puts their name on the face.
+   */
+  forgetCapture(token) {
+    for (const track of this.tracks) {
+      if (track.capture?.token === token) Object.assign(track, { unknownScans: 0, capture: null, cardSince: 0 });
+    }
+    this.#changed();
+  }
+
+  /**
    * From the tracker: where the faces are in a frame taken at `capturedAt` (performance.now()).
    * @param {{image_size: number[], faces: {box: number[]}[]}} detection
    */

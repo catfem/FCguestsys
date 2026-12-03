@@ -263,6 +263,23 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .group-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
 :lang(zh-Hant) .group-name { font-size: 24px; line-height: 1.3; }
 
+/* group registration: several people one after another */
+.group-register { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--rule-2); background: var(--surface); }
+.group-register-text { color: var(--fg-2); }
+.batch-strip { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border-left: 3px solid var(--accent); background: var(--accent-wash); }
+.batch-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.batch-dots { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.batch-dots li { width: 22px; height: 6px; background: var(--rule-2); }
+.batch-dots li[data-mark="done"] { background: var(--accent); }
+.batch-dots li[data-mark="skipped"] { background: transparent; box-shadow: inset 0 0 0 1px var(--rule-3); }
+.batch-dots li[data-mark="current"] { background: var(--fg); }
+.batch-done { font-weight: 600; }
+.batch-carried { margin-bottom: var(--s3); padding-left: var(--s3); border-left: 2px solid var(--rule-3); color: var(--fg-2); font-size: 14px; }
+.view-batch-done { gap: var(--s4); }
+.view-batch-done .group-item[data-tone="out"] .verdict-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg); }
+.view-batch-done .group-item[data-tone="refused"] .group-verdict { color: var(--fg-2); }
+.view-batch-done .group-item[data-tone="refused"] .verdict-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--danger); }
+
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 1100px) {
   body.kiosk { height: auto; }
