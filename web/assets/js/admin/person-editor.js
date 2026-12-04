@@ -172,11 +172,20 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
         h('figcaption', {}, h('span', {}, t('admin.captures.savedPhotos', { count: capture.sample_count })))));
       return;
     }
-    const saved = (current?.samples ?? []).map((s, i) => h('figure', { class: 'photo' },
-      h('div', { class: 'photo-frame' }, h('img', { src: sampleUrl(s.id), alt: t('admin.editor.photoAlt', { n: i + 1 }), loading: 'lazy' })),
-      h('figcaption', {},
-        h('span', {}, `#${i + 1} · ${Math.round(s.detection_score * 100)}%`),
-        h('button', { class: 'photo-remove', type: 'button', onclick: () => deleteSample(s) }, t('admin.editor.remove')))));
+    // Photos the kiosk learned from its own camera (see app/services/learning.py) are marked.
+    const saved = (current?.samples ?? []).map((s, i) => {
+      const learned = s.source === 'kiosk';
+      const when = learned ? t('admin.editor.learnedTitle', { when: formatStamp(s.created_at) }) : null;
+      return h('figure', { class: learned ? 'photo learned' : 'photo', title: when },
+        h('div', { class: 'photo-frame' },
+          h('img', { src: sampleUrl(s.id), alt: learned ? when : t('admin.editor.photoAlt', { n: i + 1 }), loading: 'lazy' }),
+          learned && h('span', { class: 'tag tag-ink photo-tag' }, t('admin.editor.learnedTag'))),
+        h('figcaption', {},
+          h('span', {}, `#${i + 1} · ${Math.round(s.detection_score * 100)}%`),
+          h('button', { class: 'photo-remove', type: 'button', onclick: () => deleteSample(s) }, t('admin.editor.remove'))));
+    });
+    const learnedCount = saved.filter((figure) => figure.classList.contains('learned')).length;
+    if (learnedCount) saved.push(h('p', { class: 'photos-note' }, t('admin.editor.learnedNote', { count: learnedCount })));
     const pending = queued.map((q, i) => h('figure', { class: 'photo pending' },
       h('div', { class: 'photo-frame' }, h('img', { src: q.url, alt: t('admin.editor.newPhotoAlt', { n: i + 1 }) })),
       h('figcaption', {},

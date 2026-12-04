@@ -272,6 +272,8 @@
     <string name="no_photos_text">No face photos. The kiosk cannot recognise this person until you add one.</string>
     <string name="photos_help">Clear photos that face the camera work best. Several, with the head turned a little, are better than one.</string>
     <string name="photo_n">Photo %1$d</string>
+    <string name="photo_n_learned">Photo %1$d, learned from the kiosk camera</string>
+    <string name="photo_learned_tag">KIOSK</string>
     <string name="take_photos">Take photos</string>
     <string name="take_photo">Take a photo</string>
     <string name="choose_photos">Choose photos</string>
@@ -657,6 +659,10 @@
     <plurals name="face_assign_text">
         <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
         <item quantity="other">The %1$d saved photos are added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+    </plurals>
+    <plurals name="photos_learned">
+        <item quantity="one">The photo marked KIOSK was learned from the kiosk camera when it was sure who this was, so it recognises them in the workshop\'s own light. Tap it to remove it if it is not this person.</item>
+        <item quantity="other">The %d photos marked KIOSK were learned from the kiosk camera when it was sure who this was, so it recognises them in the workshop\'s own light. It keeps a few and replaces them over time. Tap one to remove it if it is not this person.</item>
     </plurals>
     <plurals name="messages_unread">
         <item quantity="one">%d new message</item>

@@ -79,6 +79,18 @@ class FaceIndex:
                 return None
             return Match(person_id=int(person_ids[best]), similarity=similarity)
 
+    def runner_up(self, embedding: np.ndarray, person_id: int) -> float:
+        """The best similarity among everyone else's samples (-1 when nobody else is on file)."""
+        with self._lock:
+            if not self._entries:
+                return -1.0
+            matrix, person_ids = self._build()
+            others = person_ids != person_id
+            if not others.any():
+                return -1.0
+            scores = matrix[others] @ np.asarray(embedding, dtype=np.float32)
+            return float(scores.max())
+
     def _invalidate(self) -> None:
         self._matrix = None
         self._person_ids = None

@@ -1,6 +1,10 @@
 package org.frc8806.workshop.screens;
 
 import android.content.Intent;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -215,19 +219,39 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             int gap = Ui.dp(activity, 6);
             int size = (activity.getResources().getDisplayMetrics().widthPixels - Ui.dp(activity, 32) - gap * 3) / 4;
             size = Math.min(size, Ui.dp(activity, 120));
+            int learnedCount = 0;
             for (int i = 0; i < samples.size(); i++) {
                 JSONObject sample = samples.get(i);
+                // Learned from the kiosk camera (app/services/learning.py): marked, so a wrong
+                // one is easy to spot and remove.
+                boolean learned = "kiosk".equals(sample.optString("source"));
                 Avatar photo = new Avatar(activity, 80);
                 photo.show(activity, name, Photos.sampleKey(sample.optInt("id")));
-                photo.setContentDescription(str(R.string.photo_n, i + 1));
+                photo.setContentDescription(str(learned ? R.string.photo_n_learned : R.string.photo_n, i + 1));
                 if (activity.canEdit()) photo.setOnClickListener(v -> removePhoto(sample, samples.size()));
+                View cell = photo;
+                if (learned) {
+                    learnedCount++;
+                    FrameLayout frame = new FrameLayout(activity);
+                    frame.addView(photo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    TextView tag = Ui.text(activity, str(R.string.photo_learned_tag), 10, Ui.BG, Ui.MEDIUM);
+                    tag.setBackgroundColor(Ui.FG);
+                    int pad = Ui.dp(activity, 3);
+                    tag.setPadding(pad, 0, pad, 0);
+                    FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+                    corner.setMargins(pad, pad, 0, 0);
+                    frame.addView(tag, corner);
+                    cell = frame;
+                }
                 GridLayout.LayoutParams params = new GridLayout.LayoutParams();
                 params.width = size;
                 params.height = size;
                 params.setMargins(0, gap, (i % 4 == 3) ? 0 : gap, 0);
-                grid.addView(photo, params);
+                grid.addView(cell, params);
             }
             add(grid, 6);
+            if (learnedCount > 0) body.addView(Ui.small(activity, plural(R.plurals.photos_learned, learnedCount)), Ui.top(activity, 10));
         }
         body.addView(Ui.small(activity, str(R.string.photos_help)), Ui.top(activity, 10));
         if (activity.canEdit()) {

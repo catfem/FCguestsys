@@ -46,7 +46,8 @@ def get_people_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> Peo
 def get_access_service(
     request: Request, db: DbDep, faces: FacesDep, settings: SettingsDep
 ) -> AccessService:
-    return AccessService(db, faces, settings, request.app.state.sightings)
+    state = request.app.state
+    return AccessService(db, faces, settings, state.sightings, state.learning)
 
 
 def get_capture_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> CaptureService:

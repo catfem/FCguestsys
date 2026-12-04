@@ -190,6 +190,13 @@ class FaceSampleOut(BaseModel):
     id: int
     detection_score: float
     created_at: UTCDateTime
+    # "registered": a photo someone registered; "kiosk": learned from the kiosk camera.
+    source: Literal["registered", "kiosk"] = "registered"
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _registered_by_default(cls, value: str | None) -> str:
+        return value or "registered"
 
 
 class PersonAdmin(PersonPublic):

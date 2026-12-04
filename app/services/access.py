@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from datetime import datetime, timedelta
 from typing import Literal
@@ -23,8 +24,11 @@ from app.schemas import (
 )
 from app.services.attendance import Attendance
 from app.services.captures import CaptureService
+from app.services.learning import KioskLearning, LearningMemory
 from app.services.ledger import Points
 from app.services.team import site_status
+
+logger = logging.getLogger(__name__)
 
 DirectionMode = Literal["auto", "in", "out"]
 REGISTER_GRACE = timedelta(seconds=90)
@@ -75,11 +79,13 @@ class AccessService:
         faces: FaceService,
         settings: Settings,
         sightings: Sightings | None = None,
+        learning: LearningMemory | None = None,
     ) -> None:
         self.db = db
         self.faces = faces
         self.settings = settings
         self.sightings = sightings or Sightings()
+        self.learning = KioskLearning(db, faces, settings, learning or LearningMemory())
 
     def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
         """Recognise every face in a frame and record each person's passage.
@@ -104,6 +110,8 @@ class AccessService:
                 faces.append(ScanFace(status="unknown", face=box, capture=info, clear=face.clear))
             else:
                 faces.append(self._recognized(person, box, match.similarity, mode, face.clear))
+                if faces[-1].access.granted:
+                    self._learn(person, face, match.similarity)
 
         site = site_status(self.db, self.settings) if any(f.person for f in faces) else None
         first = faces[0]
@@ -138,6 +146,15 @@ class AccessService:
             points=points,
             clear=clear,
         )
+
+    def _learn(self, person: Person, face: DetectedFace, similarity: float) -> None:
+        """Keep a confident kiosk frame as an extra sample (services/learning.py). Learning is
+        a bonus: whatever goes wrong with it, the scan still answers."""
+        try:
+            self.learning.learn(person, face, similarity)
+        except Exception:
+            self.db.rollback()
+            logger.exception("Could not learn a sample for person %s", person.id)
 
     def _capture(self, face: DetectedFace) -> CaptureInfo:
         unknown, created = CaptureService(self.db, self.faces, self.settings).capture(face)

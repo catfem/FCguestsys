@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     kiosk_max_faces: int = Field(
         5, ge=1, le=10, description="Faces the kiosk recognises in one frame, largest first"
     )
+    # Learn up to this many extra samples per person from confident matches at the kiosk, so
+    # recognition improves in the room's own light (see services/learning.py). 0 turns it off.
+    kiosk_learned_samples: int = Field(5, ge=0, le=20)
     max_upload_bytes: int = 8 * 1024 * 1024
 
     # Access policy

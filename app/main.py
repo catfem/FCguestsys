@@ -29,6 +29,7 @@ from app.services.attendance import Attendance
 from app.services.captures import CaptureService
 from app.services.errors import ServiceError
 from app.services.export import DataExport
+from app.services.learning import LearningMemory
 from app.services.people import PeopleService
 from app.services.presence import Presence
 
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
         app.state.session_factory = session_factory
         app.state.faces = faces
         app.state.sightings = Sightings()
+        app.state.learning = LearningMemory()
         app.state.login_throttle = LoginThrottle()
 
         if settings.kiosk_access == "open" and settings.public_url:

@@ -105,6 +105,21 @@ or later in the admin panel - can use the saved photos, so in a crowded doorway 
 camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
 faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
 
+**Learning from the kiosk camera.** Photos taken at registration rarely look the way the kiosk's own
+camera sees people: other light, another angle, the dim workshop at night. So when the kiosk is *sure*
+who someone is, it keeps that frame as an extra photo of theirs, and recognises them more easily in the
+room's own conditions from then on. It only learns from a clear face (turned toward the camera, in focus)
+of someone allowed in, matched well above `FC_MATCH_THRESHOLD` (by 0.15) and well ahead of anyone else on
+file (by 0.15, so a look-alike is never learned as someone else), and only a look it does not have yet.
+It learns at most one photo per person an hour and keeps at most `FC_KIOSK_LEARNED_SAMPLES` (5) per person:
+after that, a new look replaces the learned photo most like it, so they keep up with a haircut or new
+glasses. Registered photos are never replaced. On the person's page the learned photos are marked
+**Kiosk**; remove any that is not them. Set `FC_KIOSK_LEARNED_SAMPLES=0` to turn learning off.
+
+Measured with fake-camera clips of a registered person standing in a dark room: before, 2 of 11 scans
+did not recognise her and the median similarity was 0.44 (the threshold is 0.40); after the kiosk had
+learned one photo from a *different* dark clip, every scan recognised her, with a median of 0.64.
+
 **Teaching the kiosk a face it missed.** Sometimes the kiosk does not recognise someone who *is* registered -
 a new angle, a hood, poor light - and saves them as an unregistered face. Each saved face says who it *may
 be*: the registered person it looks most like, when that is close but below `FC_MATCH_THRESHOLD`. On the
@@ -656,6 +671,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
 | `FC_SCAN_COOLDOWN_SECONDS` | `15` | Someone is recorded again only after being out of the camera's view this long (at least 5 seconds); until then the kiosk repeats its last decision |
 | `FC_KIOSK_MAX_FACES` | `5` | Faces the kiosk recognises in one frame (1 to 10), largest first. Each person is signed in or out on their own |
+| `FC_KIOSK_LEARNED_SAMPLES` | `5` | Extra photos per person the kiosk learns from its own camera when it is sure who someone is (0 to 20; 0 turns learning off). Marked **Kiosk** on the person's page |
 | `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
@@ -825,6 +841,9 @@ models are not downloaded.
   room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Unrecognised faces are saved once the
   kiosk has seen them clearly for half a second, people walking past included, so every face it finds is
   on record; every stranger in a frame is saved, so a group can register from their own photos.
+- The kiosk also keeps a few frames of registered people from its own camera (see *Learning from the
+  kiosk camera*), stored like their registered photos and deleted with them; `FC_KIOSK_LEARNED_SAMPLES=0`
+  turns this off.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.
