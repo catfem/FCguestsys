@@ -13,6 +13,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.recognizers import DEFAULT_WEIGHTS, parse_weights
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -63,6 +65,9 @@ class Settings(BaseSettings):
     models_dir: Path = PROJECT_ROOT / "models"
     detector_model: str = "face_detection_yunet_2023mar.onnx"
     recognizer_model: str = "face_recognition_sface_2021dec.onnx"
+    # Recognition models and how much each counts (see app/core/recognizers.py). SFace always
+    # runs; a model whose file is missing from models_dir is left out with a warning.
+    face_models: str = DEFAULT_WEIGHTS
 
     # Recognition tuning
     match_threshold: float = Field(
@@ -134,6 +139,15 @@ class Settings(BaseSettings):
         """`FC_SEASON_START=` (empty, as in .env.example) means "use 1 September"."""
         return None if isinstance(value, str) and not value.strip() else value
 
+    @field_validator("face_models")
+    @classmethod
+    def _known_face_models(cls, value: str) -> str:
+        try:
+            parse_weights(value)
+        except ValueError as exc:
+            raise ValueError(f"FC_FACE_MODELS: {exc}. Example: {DEFAULT_WEIGHTS}") from exc
+        return value
+
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str) -> str:
@@ -162,6 +176,9 @@ class Settings(BaseSettings):
     @property
     def recognizer_path(self) -> Path:
         return self.models_dir / self.recognizer_model
+
+    def face_model_weights(self) -> dict[str, float]:
+        return parse_weights(self.face_models)
 
     def resolved_secret_key(self) -> str:
         """Return the configured secret, or a random one (sessions then reset on restart)."""

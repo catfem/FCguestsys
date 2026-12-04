@@ -13,11 +13,11 @@ import secrets
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.config import Settings
 from app.core import DetectedFace, FaceService
-from app.core.imaging import decode_image, embedding_from_bytes, embedding_to_bytes, encode_jpeg
+from app.core.imaging import decode_image, encode_jpeg
 from app.models import (
     AccessEvent,
     Direction,
@@ -40,8 +40,10 @@ MAX_SAMPLES = 5
 NEW_ANGLE_BELOW = 0.92
 EVENT_REASON = "Face not on file; photo saved as an unregistered face."
 # Suggest the closest registered person down to this far below the match threshold: close
-# enough to be worth a look, not close enough for the kiosk to have recognised them.
-SUGGEST_MARGIN = 0.15
+# enough to be worth a look, not close enough for the kiosk to have recognised them. With SFace
+# and MobileFaceNet weighed together, about half of all strangers come this close to someone on
+# file (as with SFace alone 0.15 below), while 3 in 4 missed registered people are suggested.
+SUGGEST_MARGIN = 0.12
 
 
 def event_label(unknown_id: int) -> str:
@@ -57,11 +59,14 @@ class CaptureService:
 
     # ------------------------------------------------------------------ index
     def reload_index(self) -> None:
-        rows = self.db.execute(
-            select(UnknownSample.id, UnknownSample.unknown_face_id, UnknownSample.embedding)
+        samples = list(
+            self.db.scalars(select(UnknownSample).options(defer(UnknownSample.thumbnail)))
         )
+        vectors = self.faces.sample_vectors(samples)
+        self.db.commit()  # keeps the embeddings just computed for them, if any
         self.faces.unknown_index.bulk_load(
-            (sample_id, face_id, embedding_from_bytes(blob)) for sample_id, face_id, blob in rows
+            (sample.id, sample.unknown_face_id, vector)
+            for sample, vector in zip(samples, vectors, strict=True)
         )
 
     # ---------------------------------------------------------------- capture
@@ -106,7 +111,7 @@ class CaptureService:
     def _add_sample(self, unknown: UnknownFace, face: DetectedFace) -> UnknownSample:
         sample = UnknownSample(
             face=unknown,
-            embedding=embedding_to_bytes(face.embedding),
+            **self.faces.columns(face.embedding),
             thumbnail=encode_jpeg(face.thumbnail),
             detection_score=face.score,
         )
@@ -158,7 +163,7 @@ class CaptureService:
         matches = [
             match
             for sample in unknown.samples
-            if (match := self.faces.index.search(embedding_from_bytes(sample.embedding), floor))
+            if (match := self.faces.index.search(self.faces.sample_vector(sample), floor))
         ]
         best = max(matches, key=lambda m: m.similarity, default=None)
         person = self.db.get(Person, best.person_id) if best else None
@@ -205,13 +210,12 @@ class CaptureService:
         people.index_samples(samples)
         return person, len(samples)
 
-    @staticmethod
-    def _detected(unknown: UnknownFace) -> list[DetectedFace]:
+    def _detected(self, unknown: UnknownFace) -> list[DetectedFace]:
         detected = [
             DetectedFace(
                 box=(0, 0, 0, 0),
                 score=sample.detection_score,
-                embedding=embedding_from_bytes(sample.embedding),
+                embedding=self.faces.sample_vector(sample),
                 thumbnail=decode_image(sample.thumbnail),
             )
             for sample in unknown.samples

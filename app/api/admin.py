@@ -74,7 +74,7 @@ def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo
     return SystemInfo(
         app_name=settings.app_name,
         version=__version__,
-        engine=faces.engine.name,
+        engine=faces.description,
         indexed_samples=len(faces.index),
         indexed_people=faces.index.person_count,
         match_threshold=settings.match_threshold,

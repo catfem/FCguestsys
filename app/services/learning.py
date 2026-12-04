@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core import DetectedFace, FaceService
-from app.core.imaging import embedding_from_bytes, embedding_to_bytes, encode_jpeg
+from app.core.imaging import encode_jpeg
 from app.models import FaceSample, Person, utcnow
 
 SOURCE = "kiosk"  # FaceSample.source of a learned sample
@@ -102,12 +102,14 @@ class KioskLearning:
         replaced: list[FaceSample] = []
         if surplus > 0:
             # The learned samples most like this one: the same conditions, seen again.
-            learned.sort(key=lambda s: float(embedding_from_bytes(s.embedding) @ face.embedding))
+            learned.sort(
+                key=lambda s: self.faces.similarity(self.faces.sample_vector(s), face.embedding)
+            )
             replaced = learned[-surplus:]
             for sample in replaced:
                 person.samples.remove(sample)
         sample = FaceSample(
-            embedding=embedding_to_bytes(face.embedding),
+            **self.faces.columns(face.embedding),
             thumbnail=encode_jpeg(face.thumbnail),
             detection_score=face.score,
             source=SOURCE,

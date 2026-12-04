@@ -33,7 +33,7 @@ class FakeEngine:
         # Colours (BGR) whose faces count as unclear: turned away or blurred.
         self.unclear: set[tuple[int, int, int]] = set()
 
-    def analyze(self, image: np.ndarray) -> list[DetectedFace]:
+    def analyze(self, image: np.ndarray, min_width: int = 0) -> list[DetectedFace]:
         height, width = image.shape[:2]
         columns = image.mean(axis=0)  # one colour per column
         changes = np.flatnonzero(np.abs(np.diff(columns, axis=0)).max(axis=1) > 8) + 1

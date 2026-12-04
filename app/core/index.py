@@ -1,4 +1,8 @@
-"""In-memory nearest-neighbour index over face embeddings (cosine similarity)."""
+"""In-memory nearest-neighbour index over face embeddings.
+
+Similarity is the cosine of the embeddings, or with several recognition models their weighted,
+calibrated combination (recognizers.Fusion).
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
+
+from app.core.recognizers import Fusion
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +28,8 @@ class FaceIndex:
     handles tens of thousands of samples; swap for FAISS/pgvector if you need more.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, fusion: Fusion | None = None) -> None:
+        self.fusion = fusion or Fusion()
         self._lock = threading.RLock()
         self._entries: dict[int, tuple[int, np.ndarray]] = {}  # sample_id -> (person_id, vector)
         self._matrix: np.ndarray | None = None
@@ -72,7 +79,7 @@ class FaceIndex:
             if not self._entries:
                 return None
             matrix, person_ids = self._build()
-            scores = matrix @ np.asarray(embedding, dtype=np.float32)
+            scores = self.fusion.scores(matrix, embedding)
             best = int(np.argmax(scores))
             similarity = float(scores[best])
             if similarity < threshold:
@@ -88,8 +95,7 @@ class FaceIndex:
             others = person_ids != person_id
             if not others.any():
                 return -1.0
-            scores = matrix[others] @ np.asarray(embedding, dtype=np.float32)
-            return float(scores.max())
+            return float(self.fusion.scores(matrix[others], embedding).max())
 
     def _invalidate(self) -> None:
         self._matrix = None
@@ -99,5 +105,5 @@ class FaceIndex:
         if self._matrix is None or self._person_ids is None:
             values = list(self._entries.values())
             self._person_ids = np.array([pid for pid, _ in values], dtype=np.int64)
-            self._matrix = np.vstack([vec for _, vec in values])
+            self._matrix = self.fusion.prepare(np.vstack([vec for _, vec in values]))
         return self._matrix, self._person_ids

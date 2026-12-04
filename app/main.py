@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import cv2
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,6 +22,7 @@ from app.api import admin, auth, kiosk, messages, phones
 from app.config import PROJECT_ROOT, Settings, get_settings
 from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
+from app.core.recognizers import MODELS, SFACE
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
 from app.services.access import Sightings
@@ -49,6 +51,44 @@ SECURITY_HEADERS = {
 }
 
 
+def build_engine(settings: Settings) -> OpenCVFaceEngine:
+    """YuNet + SFace, and the other recognition models FC_FACE_MODELS weighs. One whose file is
+    missing or will not load is left out with a warning: faces are recognised without it."""
+    extras = []
+    for name, weight in settings.face_model_weights().items():
+        model = MODELS[name]
+        if model is SFACE or weight <= 0:
+            continue
+        path = settings.models_dir / model.file
+        if path.is_file():
+            extras.append((model, path))
+        else:
+            logger.warning(
+                "%s (%s) is not in %s, so faces are recognised without it. "
+                "Run: python scripts/download_models.py",
+                model.title,
+                model.file,
+                settings.models_dir,
+            )
+
+    def engine(extra_models: list) -> OpenCVFaceEngine:
+        return OpenCVFaceEngine(
+            settings.detector_path,
+            settings.recognizer_path,
+            score_threshold=settings.detection_score_threshold,
+            extra_models=extra_models,
+        )
+
+    try:
+        return engine(extras)
+    except cv2.error as exc:
+        if not extras:
+            raise
+        names = ", ".join(model.file for model, _ in extras)
+        logger.warning("Could not load %s (%s); recognising faces with SFace only", names, exc)
+        return engine([])
+
+
 def create_app(settings: Settings | None = None, engine: FaceEngine | None = None) -> FastAPI:
     """Build the FastAPI app. ``engine`` can be injected (e.g. a fake in tests)."""
     settings = settings or get_settings()
@@ -60,16 +100,13 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
             logger.info("Database upgraded: added column %s", column)
         session_factory = create_session_factory(db_engine)
 
-        face_engine = engine or OpenCVFaceEngine(
-            settings.detector_path,
-            settings.recognizer_path,
-            score_threshold=settings.detection_score_threshold,
-        )
+        face_engine = engine or build_engine(settings)
         faces = FaceService(
             face_engine,
             match_threshold=settings.match_threshold,
             min_face_size=settings.min_face_size,
             max_image_side=settings.max_image_side,
+            weights=settings.face_model_weights(),
         )
         with session_factory() as db:
             PeopleService(db, faces, settings).reload_index()
@@ -92,7 +129,7 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
                 "FC_PUBLIC_URL is set but FC_KIOSK_ACCESS=open: anyone who finds the address can "
                 "use the kiosk. Set FC_KIOSK_ACCESS=paired."
             )
-        logger.info("Loaded %d face samples using %s", len(faces.index), face_engine.name)
+        logger.info("Loaded %d face samples using %s", len(faces.index), faces.description)
         watcher = asyncio.create_task(_closing_watch(session_factory, faces, settings))
         yield
         watcher.cancel()

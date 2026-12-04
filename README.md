@@ -120,6 +120,15 @@ Measured with fake-camera clips of a registered person standing in a dark room: 
 did not recognise her and the median similarity was 0.44 (the threshold is 0.40); after the kiosk had
 learned one photo from a *different* dark clip, every scan recognised her, with a median of 0.64.
 
+**Two recognition models, weighed together.** Every face is recognised by two models, SFace and
+InsightFace's MobileFaceNet, and their scores are combined, 30% SFace and 70% MobileFaceNet
+(`FC_FACE_MODELS`). Their mistakes are only partly the same, so together they are wrong less often than
+either alone, mostly in the dim workshop at night. Measured with fake-camera clips of a registered person
+standing in two dark rooms, with the kiosk's learning turned off: SFace alone did not recognise her in 6
+of 26 scans; with both models, every scan did. Someone not registered stayed unknown in every scan. The
+second model adds about 5 ms a face; walking past is still named as fast. See
+[How recognition works](#how-recognition-works).
+
 **Teaching the kiosk a face it missed.** Sometimes the kiosk does not recognise someone who *is* registered -
 a new angle, a hood, poor light - and saves them as an unregistered face. Each saved face says who it *may
 be*: the registered person it looks most like, when that is close but below `FC_MATCH_THRESHOLD`. On the
@@ -306,23 +315,48 @@ Adding a language means a new catalog file next to the two above plus one line i
                         ┌──────────────────────┐
                         │ align & crop 112×112 │
                         └──────────┬───────────┘
+              ┌────────────────────┴────────────────────┐
+              ▼                                         ▼
+   ┌──────────────────────┐                  ┌──────────────────────┐
+   │ SFace embedding      │ 128-d            │ MobileFaceNet        │ 512-d
+   └──────────┬───────────┘                  └──────────┬───────────┘
+              └────────────────────┬────────────────────┘
                                    ▼
                         ┌──────────────────────┐
-                        │ SFace embedding      │  → 128-d L2-normalised vector
-                        └──────────┬───────────┘
-                                   ▼
-                        ┌──────────────────────┐
-                        │ FaceIndex (cosine)   │  → best person ≥ threshold?
+                        │ FaceIndex: weighted  │  → best person ≥ threshold?
+                        │ similarity (30 / 70) │
                         └──────────┬───────────┘
                                    ▼
                         AccessService: rules → direction → AccessEvent
 ```
 
-Both models are open source and come from the [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo)
-(YuNet: MIT, SFace: Apache-2.0). They run on the CPU through OpenCV's DNN module, so you need no GPU and
-no dlib build. Each enrolled photo is stored as an embedding (`float32[128]`) plus a small aligned face
-thumbnail for the admin panel. Matching compares a frame against every stored sample at once
-(a single matrix-vector product), which handles tens of thousands of samples easily.
+YuNet and SFace come from the [OpenCV Model Zoo](https://github.com/opencv/opencv_zoo) (YuNet: MIT,
+SFace: Apache-2.0). MobileFaceNet (`w600k_mbf.onnx`, trained on WebFace600K) comes from
+[InsightFace](https://github.com/deepinsight/insightface)'s `buffalo_sc` pack, whose pretrained models are
+licensed **for non-commercial research only**. All three run on the CPU through OpenCV's DNN module, so
+you need no GPU and no dlib build. Each enrolled photo is stored as its embeddings (SFace's `float32[128]`,
+and MobileFaceNet's `float32[512]` beside it) plus a small aligned face thumbnail for the admin panel.
+Matching compares a frame against every stored sample at once (a single matrix-vector product), which
+handles tens of thousands of samples easily.
+
+**Weighing the two models.** Each model scores how alike two faces are (the cosine similarity of their
+embeddings), but on its own scale: MobileFaceNet calls two different people 0.24 alike as rarely as SFace
+calls them 0.40 alike. So each score is first put on SFace's scale, along the straight line through the
+model's threshold (to 0.40) and a perfect match (to 1), and the similarity is the weighted average of
+those. `FC_MATCH_THRESHOLD` and the margins built on it keep their meaning with any weights, and a face
+compared with itself still scores 1. The weights and the thresholds were chosen on 3,000 simulated kiosk
+faces of 34 people (photos made dark and noisy, blurred, small, turned, in coloured light). At 0.40:
+
+| Models | Faces not recognised | Pairs of different people taken for the same person |
+| --- | --- | --- |
+| SFace alone | 84 | 11 of 54,192 |
+| SFace 30% + MobileFaceNet 70% | 46 | 5 of 54,192 |
+
+ArcFace (ResNet-100, Apache-2.0, from the ONNX Model Zoo) was tried as well: weighed with SFace at the
+same strictness it recognised no more faces, and it costs 50 ms a face, so it is not used. Faces saved
+before MobileFaceNet was turned on get its embedding from their thumbnail when the server starts, once.
+Without `w600k_mbf.onnx` (download skipped or failed) the server logs a warning and recognises with SFace
+alone; set `FC_FACE_MODELS=sface:1` to choose that.
 
 **The live face box** uses a second, lighter path so it can follow a moving face: about ten times
 a second the kiosk sends a 640 px frame to `/api/kiosk/detect`, which runs only YuNet, on the frame and on
@@ -352,7 +386,8 @@ it sideways). Only clear unrecognised faces count toward taking someone for a st
 are saved, so the photos mentors see and teach the kiosk with are usable.
 
 The engine sits behind a small `FaceEngine` protocol (`app/core/engine.py`). You can swap in another
-library, such as InsightFace or `face_recognition`, by implementing `analyze(image) -> list[DetectedFace]`.
+library by implementing `analyze(image) -> list[DetectedFace]`; recognition models and their weights are
+described in `app/core/recognizers.py`.
 
 ## Quick start
 
@@ -493,6 +528,9 @@ pip install -r requirements.txt
 ```bash
 python scripts/download_models.py
 ```
+
+This fetches YuNet, SFace and MobileFaceNet into `models/`. MobileFaceNet's licence allows non-commercial
+research only; add `--no-mobilefacenet` to skip it, and faces are recognised with SFace alone.
 
 ```bash
 cp .env.example .env   # then set FC_ADMIN_PASSWORD and FC_SECRET_KEY
@@ -675,11 +713,13 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
-| `FC_MATCH_THRESHOLD` | `0.40` | Minimum cosine similarity to accept a match. Higher means stricter |
+| `FC_FACE_MODELS` | `sface:0.3,mobilefacenet:0.7` | Recognition models and how much each counts (see [Weighing the two models](#how-recognition-works)). `sface:1` recognises with SFace alone. A model whose file is missing is left out with a warning |
+| `FC_MATCH_THRESHOLD` | `0.40` | Minimum similarity to accept a match (on SFace's scale, whatever the models). Higher means stricter |
 | `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence in a full-size frame (the live box, and scans at 640 and 400 px, use the lower of this and 0.7) |
 | `FC_MIN_FACE_SIZE` | `60` | Ignore faces narrower than this many pixels (too far away) |
 
-**Tuning tip:** SFace's reference threshold is 0.363. The default of 0.40 is a little stricter. Raise it
+**Tuning tip:** SFace's reference threshold is 0.363. The default of 0.40 is a little stricter, and with
+MobileFaceNet weighed in it lets different people through even more rarely than SFace alone. Raise it
 (for example to 0.5) if strangers are ever matched, or lower it if enrolled people are often reported as
 unknown. Enrolling several samples per person, in the workshop's own lighting, matters more than the
 threshold. If people arrive already wearing safety glasses, enrol one photo with them on.
@@ -752,8 +792,9 @@ app/
   schemas.py           Pydantic request/response models
   security.py          Login throttling
   core/                ── Face recognition core (no web or DB code)
-    engine.py          FaceEngine protocol + OpenCV YuNet/SFace engine
-    index.py           In-memory cosine-similarity index
+    engine.py          FaceEngine protocol + OpenCV YuNet/SFace(/MobileFaceNet) engine
+    recognizers.py     Recognition models and how their scores are weighed together
+    index.py           In-memory similarity index
     service.py         Detect → embed → match helpers
     imaging.py         Image decode/encode, embedding (de)serialisation
   services/            ── Business rules
@@ -860,4 +901,6 @@ Found a security problem? Please report it privately, as described in [SECURITY.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The face models are downloaded, not included, and have their own licences:
+YuNet MIT, SFace Apache-2.0, and MobileFaceNet (InsightFace) **non-commercial research only**. See
+[models/README.md](models/README.md).
