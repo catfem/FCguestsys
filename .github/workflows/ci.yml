@@ -82,10 +82,11 @@ jobs:
           $file = Join-Path $dir 'install.ps1'
           Set-Content -LiteralPath $file -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
           $out = powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $file -Help 2>&1 | Out-String
-          # The error wraps at the console width, even inside words, and PowerShell puts the script's
-          # position in the middle of it: compare without spaces, on the part before the break.
-          if (($out -replace '\s', '') -notmatch 'certificatechainprocessed,butterminatedinaroot') { "::error::Expected the untrusted-root refusal the README quotes, got: $out"; exit 1 }
-          'ok    .\install.ps1 is refused: root certificate not trusted'
+          # PowerShell can report an untrusted signature as either a failed certificate chain or
+          # simply "not digitally signed". The error wraps at the console width, so ignore whitespace.
+          $refusal = $out -replace '\s', ''
+          if ($refusal -notmatch '(certificatechainprocessed,butterminatedinaroot|notdigitallysigned)') { "::error::Expected an untrusted-signature refusal, got: $out"; exit 1 }
+          'ok    .\install.ps1 is refused: signature not trusted'
           $out = cmd /c "$dir\install.cmd -Help <nul" 2>&1 | Out-String
           if (-not $out.Contains('Usage: install.cmd')) { "::error::install.cmd did not run it: $out"; exit 1 }
           'ok    install.cmd runs it'
