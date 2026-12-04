@@ -17,6 +17,10 @@
 // times over half a second, walking or not. It only counts as a stranger (offered registration)
 // once it has also stopped, or stayed a while, which a passer-by never does.
 //
+// A face the server takes for a photo or a screen held up to the camera ("spoof") gets a card
+// saying so, until a scan names it or finds it is a real stranger after all. It never takes a
+// name off a face: a real person caught in one dark frame keeps the name they were given.
+//
 // When the tracker stops seeing a face, its track is gone within LOST_MS: that person walked
 // off, and their card leaves the panel with them. If the tracker is not answering (an older
 // server, or a slow connection), tracks live on scans alone and last a little longer.
@@ -63,6 +67,7 @@ const NOT_YET_UNKNOWN = {
   firstClearAt: 0,
   stranger: false, // offered registration
   capture: null, // an unrecognised face the server saved
+  spoof: false, // the last scan took it for a photo or a screen
 };
 
 const toUnits = ([x, y, w, h], [width]) => {
@@ -142,7 +147,7 @@ export class FaceTracks {
    */
   cards(now = performance.now()) {
     return this.visible(now)
-      .filter((track) => !track.dismissed && (track.result || track.stranger))
+      .filter((track) => !track.dismissed && (track.result || track.stranger || track.spoof))
       .sort((a, b) => a.cardSince - b.cardSince || b.box.x + b.box.w - (a.box.x + a.box.w));
   }
 
@@ -247,7 +252,10 @@ export class FaceTracks {
       track.scanAt = Math.max(track.scanAt, frame.at);
       if (track.trackerAt < frame.at) this.#remember(track, box, frame.at);
       if (face.status === 'recognized') this.#name(track, face, frame, now);
-      else if (!track.result) {
+      else if (face.status === 'spoof') {
+        if (!track.result && !track.spoof) Object.assign(track, { spoof: true, cardSince: now, dismissed: false });
+      } else if (!track.result) {
+        track.spoof = false;
         // An unrecognised scan never takes the name off a face (one bad angle is enough to
         // miss someone); it only counts toward offering registration.
         track.unknownScans += 1;
@@ -388,7 +396,7 @@ export class FaceTracks {
         const r = track.result;
         return r
           ? `${track.id}:${r.person.id}:${r.access.at}:${r.access.granted}:${r.access.direction}`
-          : `${track.id}:?:${track.capture?.token ?? ''}`;
+          : `${track.id}:?:${track.capture?.token ?? ''}:${track.spoof}`;
       }),
     ].join('|');
     this.onMove();

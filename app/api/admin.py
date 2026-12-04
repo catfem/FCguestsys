@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app import __version__
 from app.api.deps import (
@@ -21,7 +27,7 @@ from app.api.deps import (
     read_uploads,
     require_account,
 )
-from app.models import Direction, PersonStatus, PersonType
+from app.models import Account, Direction, PersonStatus, PersonType
 from app.schemas import (
     AccessEventOut,
     AccountCreate,
@@ -29,6 +35,7 @@ from app.schemas import (
     AccountUpdate,
     AccountWithPassword,
     AdminCreateForm,
+    BackupInfo,
     CalendarDayDetail,
     CalendarMonth,
     CaptureAssign,
@@ -47,17 +54,23 @@ from app.schemas import (
     PointAdjustmentOut,
     PointsReport,
     PresenceReport,
+    RestoreResult,
     Stats,
     SystemInfo,
     TeamDayIn,
     UnknownFaceOut,
 )
+from app.services.access import LivenessMemory, Sightings
 from app.services.accounts import KEEP, AccountService
 from app.services.attendance import Attendance
+from app.services.backup import Backups
+from app.services.captures import CaptureService
 from app.services.errors import NotFoundError
 from app.services.export import DataExport
 from app.services.kiosk_devices import COOKIE, COOKIE_MAX_AGE, KioskDevices
+from app.services.learning import LearningMemory
 from app.services.ledger import Points, TeamCalendar
+from app.services.people import PeopleService
 from app.services.presence import Presence
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_account)])
@@ -75,6 +88,8 @@ def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo
         app_name=settings.app_name,
         version=__version__,
         engine=faces.description,
+        liveness=faces.liveness_description,
+        liveness_threshold=settings.liveness_threshold,
         indexed_samples=len(faces.index),
         indexed_people=faces.index.person_count,
         match_threshold=settings.match_threshold,
@@ -292,6 +307,115 @@ def download_export(name: str, db: DbDep, settings: SettingsDep) -> FileResponse
     if path is None:
         raise NotFoundError("That export no longer exists.", "export_not_found")
     return FileResponse(path, media_type="application/zip", filename=path.name)
+
+
+# ----------------------------------------------------------------------- backup
+def _backups(request: Request) -> Backups:
+    return Backups(request.app.state.db_engine, request.app.state.settings)
+
+
+@router.get("/backup")
+def download_backup(request: Request, _: AdminDep) -> FileResponse:
+    """Everything, faces and accounts included, in one file that can be restored. Admins only:
+    it holds every face photo and password hash."""
+    backups = _backups(request)
+    with tempfile.NamedTemporaryFile(prefix="fcguestsys-", suffix=".zip", delete=False) as out:
+        try:
+            backups.write(out)
+        except BaseException:
+            out.close()
+            os.unlink(out.name)
+            raise
+    return FileResponse(
+        out.name,
+        media_type="application/zip",
+        filename=backups.filename(),
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(os.unlink, out.name),
+    )
+
+
+@router.get("/backups")
+def list_backups(request: Request, settings: SettingsDep, _: AdminDep) -> BackupInfo:
+    """The backups kept on the server: the daily ones and those saved before a restore."""
+    backups = _backups(request)
+    return BackupInfo(
+        keep_days=settings.auto_backup_days,
+        folder=str(backups.folder),
+        archives=[ExportArchive(name=p.name, size=p.stat().st_size) for p in backups.archives()],
+    )
+
+
+@router.get("/backups/{name}")
+def download_saved_backup(name: str, request: Request, _: AdminDep) -> FileResponse:
+    path = _backups(request).archive(name)
+    if path is None:
+        raise NotFoundError("That backup no longer exists.", "backup_not_found")
+    return FileResponse(path, media_type="application/zip", filename=path.name)
+
+
+@router.post("/backups/restore")
+def restore_backup(
+    request: Request,
+    db: DbDep,
+    actor: AdminDep,
+    file: Annotated[UploadFile, File(description="A backup file (.zip) from this system")],
+) -> RestoreResult:
+    """Replace everything with an uploaded backup. The data as it was is saved first."""
+    with tempfile.NamedTemporaryFile(prefix="fcguestsys-", suffix=".zip", delete=False) as out:
+        shutil.copyfileobj(file.file, out, 1 << 20)
+    try:
+        return _restore(request, db, actor, Path(out.name))
+    finally:
+        os.unlink(out.name)
+
+
+@router.post("/backups/{name}/restore")
+def restore_saved_backup(name: str, request: Request, db: DbDep, actor: AdminDep) -> RestoreResult:
+    """Restore a backup kept on the server: say, the one saved before the last restore."""
+    path = _backups(request).archive(name)
+    if path is None:
+        raise NotFoundError("That backup no longer exists.", "backup_not_found")
+    return _restore(request, db, actor, path)
+
+
+def _restore(request: Request, db: Session, actor: Account, path: Path) -> RestoreResult:
+    state = request.app.state
+    actor_id, username, version = actor.id, actor.username, request.session.get("v")
+    backups = _backups(request)
+    backups.read_manifest(path)  # a file that is not a backup changes nothing, not even below
+    db.rollback()  # end this request's read, so the restore can write
+    # Until the faces are reloaded, nobody is recognised: a face must never be matched to the
+    # person who had that id before the restore.
+    state.faces.index.clear()
+    state.faces.unknown_index.clear()
+    try:
+        result = backups.restore(path)
+    finally:
+        with state.session_factory() as fresh:
+            PeopleService(fresh, state.faces, state.settings).reload_index()
+            CaptureService(fresh, state.faces, state.settings).reload_index()
+            AccountService(fresh, state.settings).ensure_first_account()
+            account = fresh.get(Account, actor_id)
+            signed_in = bool(
+                account
+                and account.username == username
+                and account.is_active
+                and account.session_version == version
+            )
+        state.sightings = Sightings()
+        state.liveness_memory = LivenessMemory()
+        state.learning = LearningMemory()
+    if not signed_in:
+        request.session.clear()
+    manifest = result["manifest"]
+    return RestoreResult(
+        made_at=manifest.get("created_at"),
+        app_version=manifest.get("app_version"),
+        tables=result["tables"],
+        before=result["before"].name if result["before"] else None,
+        signed_in=signed_in,
+    )
 
 
 # --------------------------------------------------------------------- accounts

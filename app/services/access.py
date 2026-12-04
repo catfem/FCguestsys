@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import deque
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -57,6 +58,36 @@ class Sightings:
             return previous
 
 
+class LivenessMemory:
+    """Each person's last few anti-spoofing scores (in memory, shared by every kiosk).
+
+    One frame can mislead in either direction: a real face caught in a dark or blurred frame,
+    a phone held at a lucky angle. A person counts as a real face by the average of their last
+    LIVENESS_SCANS scans within LIVENESS_WINDOW.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._scores: dict[int, deque[tuple[datetime, float]]] = {}
+
+    def add(self, person_id: int, score: float, now: datetime) -> tuple[float, int]:
+        """Record a score; return the average of the recent ones and how many there are."""
+        with self._lock:
+            recent = self._scores.setdefault(person_id, deque(maxlen=LIVENESS_SCANS))
+            while recent and now - recent[0][0] > LIVENESS_WINDOW:
+                recent.popleft()
+            recent.append((now, score))
+            return sum(s for _, s in recent) / len(recent), len(recent)
+
+
+# A person's anti-spoofing scores from this many scans, this recent, are averaged.
+LIVENESS_SCANS = 3
+LIVENESS_WINDOW = timedelta(seconds=10)
+# A photo is logged as a refusal once this many scans in a row say so; one dark frame of a
+# real person (named a moment later) is not worth a line in the access log.
+LIVENESS_FIRM = 2
+
+
 def evaluate_access(person: Person) -> tuple[AccessCode, str | None]:
     """Return a machine-readable code plus a log-friendly reason (``None`` when granted).
 
@@ -80,11 +111,13 @@ class AccessService:
         settings: Settings,
         sightings: Sightings | None = None,
         learning: LearningMemory | None = None,
+        liveness: LivenessMemory | None = None,
     ) -> None:
         self.db = db
         self.faces = faces
         self.settings = settings
         self.sightings = sightings or Sightings()
+        self.liveness = liveness or LivenessMemory()
         self.learning = KioskLearning(db, faces, settings, learning or LearningMemory())
 
     def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
@@ -95,6 +128,9 @@ class AccessService:
         that bring up "guest or team member?" for them; saving each stranger in a group lets
         them register one after another from their own photo. A face turned away or blurred is
         not saved: it would make a poor photo to register from, or to teach the kiosk with.
+
+        A face that looks like a photo or a screen held up to the camera (FC_LIVENESS_MODELS) is
+        not named, signed in, saved or learned from; a registered person's is logged as refused.
         """
         found = self.faces.identify_all(image, self.settings.kiosk_max_faces)
         if not found:
@@ -105,11 +141,30 @@ class AccessService:
             face, match = seen.face, seen.match
             box = FaceBox(box=face.box, score=face.score, image_size=seen.image_size)
             person = self.db.get(Person, match.person_id) if match else None
+            liveness = None if seen.liveness is None else round(seen.liveness, 3)
             if person is None:
+                if not self.faces.is_live(seen.liveness):
+                    faces.append(
+                        ScanFace(status="spoof", face=box, clear=face.clear, liveness=liveness)
+                    )
+                    continue
                 info = self._capture(face) if capture and face.clear else None
-                faces.append(ScanFace(status="unknown", face=box, capture=info, clear=face.clear))
+                faces.append(
+                    ScanFace(
+                        status="unknown",
+                        face=box,
+                        capture=info,
+                        clear=face.clear,
+                        liveness=liveness,
+                    )
+                )
+            elif not self._live_person(person, seen.liveness, match.similarity, mode):
+                faces.append(
+                    ScanFace(status="spoof", face=box, clear=face.clear, liveness=liveness)
+                )
             else:
                 faces.append(self._recognized(person, box, match.similarity, mode, face.clear))
+                faces[-1].liveness = liveness
                 if faces[-1].access.granted:
                     self._learn(person, face, match.similarity)
 
@@ -127,6 +182,21 @@ class AccessService:
             capture=first.capture,
             faces=faces,
         )
+
+    def _live_person(
+        self, person: Person, score: float | None, similarity: float, mode: DirectionMode
+    ) -> bool:
+        """Whether a registered person's face is a real one, by their last few scans (see
+        LivenessMemory). Once LIVENESS_FIRM scans in a row say it is a photo, that is logged."""
+        if score is None:
+            return True
+        average, scans = self.liveness.add(person.id, score, utcnow())
+        if self.faces.is_live(average):
+            return True
+        if scans >= LIVENESS_FIRM:
+            reason = f"Looked like a photo or a screen, not a face (liveness {average:.2f})."
+            self._record_passage(person, mode, similarity, refusal=("spoof", reason))
+        return False
 
     def _recognized(
         self, person: Person, box: FaceBox, similarity: float, mode: DirectionMode, clear: bool
@@ -193,12 +263,18 @@ class AccessService:
         )
 
     def _record_passage(
-        self, person: Person, mode: DirectionMode, similarity: float
+        self,
+        person: Person,
+        mode: DirectionMode,
+        similarity: float,
+        refusal: tuple[AccessCode, str] | None = None,
     ) -> AccessResult:
+        """Sign `person` in or out (or log why not). `refusal`: refused for this code and
+        reason whatever their profile says (a photo held up to the camera)."""
         now = utcnow()
         direction = self._resolve_direction(person, mode)
 
-        code, reason = evaluate_access(person)
+        code, reason = refusal or evaluate_access(person)
         granted = code == "ok"
 
         # Someone in front of the camera is scanned about once a second: while they stay in
@@ -218,6 +294,7 @@ class AccessService:
             last
             and (in_view or now - last.created_at < cooldown)
             and last.granted == granted
+            and (granted or last.reason_code == code)
             and (mode == "auto" or last.direction == direction)
         ):
             return AccessResult(

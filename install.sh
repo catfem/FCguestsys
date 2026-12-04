@@ -4,8 +4,9 @@
 # From a checkout:        ./install.sh
 # On a fresh machine:     curl -fsSL <raw url of this file> | bash -s -- --dir ~/fcguestsys
 #
-# Steps: check Python 3.12+ → (clone) → virtualenv + packages → face models → .env with a
-# secret key and admin password → optional HTTPS certificate, demo data, systemd service.
+# Steps: check Python 3.12+ → (clone) → virtualenv + packages → face models → a backup of the
+# data already there → .env with a secret key and admin password → optional restore of a backup,
+# HTTPS certificate, demo data, systemd service.
 # Linux and macOS. On Windows, use install.ps1 (PowerShell) instead.
 
 set -euo pipefail
@@ -29,6 +30,7 @@ WANT_DEMO=0
 WANT_SERVICE=0
 WANT_START=0
 ASSUME_YES=0
+RESTORE_FILE=""
 SERVICE_NAME="fcguestsys"
 MIN_PY_MINOR=12
 
@@ -77,6 +79,9 @@ Extras
                          network can use their camera (browsers require HTTPS for that)
   --demo                 Add a demo team (13 people, three weeks of workshop visits; only into
                          an empty database)
+  --restore FILE         Restore a backup (System → Backup and restore → Download backup, or
+                         data/backups): everyone, their face photos, the log, points, accounts.
+                         Replaces what the database holds; that is saved as a backup first
   --service              Install a systemd service that starts on boot (Linux, uses sudo)
   --start                Start the server in the foreground when the install finishes
   -y, --yes              Never ask questions; generate anything that is missing
@@ -103,6 +108,7 @@ while [[ $# -gt 0 ]]; do
     --port) need_value "$@"; PORT="$2"; shift 2 ;;
     --https) WANT_HTTPS=1; shift ;;
     --demo) WANT_DEMO=1; shift ;;
+    --restore) need_value "$@"; RESTORE_FILE="$2"; shift 2 ;;
     --service) WANT_SERVICE=1; shift ;;
     --start) WANT_START=1; shift ;;
     -y|--yes) ASSUME_YES=1; shift ;;
@@ -127,6 +133,12 @@ if [[ -n "$CLOSING_TIME" ]]; then
   [[ "$CLOSING_TIME" =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--closing-time must look like 21:00 (24-hour clock)."
 fi
 (( WANT_SERVICE && WANT_START )) && die "Use either --service (runs in the background) or --start, not both."
+if [[ -n "$RESTORE_FILE" ]]; then
+  (( WANT_DEMO )) && die "Use either --restore or --demo, not both."
+  [[ -f "$RESTORE_FILE" && -r "$RESTORE_FILE" ]] || die "--restore: cannot read $RESTORE_FILE."
+  # Absolute: the install changes to the project folder.
+  RESTORE_FILE="$(cd "$(dirname "$RESTORE_FILE")" && pwd)/$(basename "$RESTORE_FILE")"
+fi
 
 # Can we ask questions? (Not when piped from curl without a terminal, or with --yes.)
 INTERACTIVE=0
@@ -220,6 +232,15 @@ ok "$("$VPY" -c 'import cv2, fastapi; print(f"OpenCV {cv2.__version__}, FastAPI 
 step "Downloading face models"
 "$VPY" scripts/download_models.py | sed 's/^/    /'
 
+# ------------------------------------------------------------------ backup
+# Running the installer again (to update) never loses data: what the database holds is saved
+# first, faces included. Restore it with --restore, or on the System page.
+if [[ -f .env ]]; then
+  step "Backing up the existing data"
+  "$VPY" -m app.backup save --label before-install --if-data | sed 's/^/    /' \
+    || die "The existing data could not be backed up (see above), so nothing was changed."
+fi
+
 # ------------------------------------------------------------- shared steps
 # Settings, the self-check, the certificate and the summary are in scripts/install_helper.py,
 # which install.ps1 runs on Windows too. Values go in through the environment, unquoted.
@@ -233,6 +254,16 @@ FC_INSTALL_PUBLIC_URL="$PUBLIC_URL" \
   "$VPY" scripts/install_helper.py configure --step "$STEP" ${configure_args[@]+"${configure_args[@]}"} || exit 1
 unset ADMIN_PASSWORD
 
+if [[ -n "$RESTORE_FILE" ]]; then
+  step "Restoring the backup"
+  "$VPY" -m app.backup restore --yes "$RESTORE_FILE" | sed 's/^/    /' \
+    || die "The backup was not restored (see above). Nothing in the database was changed."
+  if (( ! WANT_SERVICE )) && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+    warn "The $SERVICE_NAME service is running. Restart it to load the restored data: sudo systemctl restart $SERVICE_NAME"
+  fi
+fi
+
+# After a restore, this also checks that the server starts with the restored data.
 STEP=$((STEP + 1))
 "$VPY" scripts/install_helper.py self-check --step "$STEP" || exit 1
 
@@ -287,7 +318,9 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
   $SUDO systemctl daemon-reload
-  $SUDO systemctl enable --now "$SERVICE_NAME" >/dev/null 2>&1 || die "systemd could not start the service. See: sudo journalctl -u $SERVICE_NAME"
+  # restart, not just start: a service already running loads the new code and data.
+  { $SUDO systemctl enable "$SERVICE_NAME" && $SUDO systemctl restart "$SERVICE_NAME"; } >/dev/null 2>&1 \
+    || die "systemd could not start the service. See: sudo journalctl -u $SERVICE_NAME"
   ok "Running as $RUN_AS; starts on boot. Logs: sudo journalctl -u $SERVICE_NAME -f"
   "$VPY" scripts/install_helper.py wait --host "$HOST" --port "$PORT" --seconds 30 \
     || warn "The service started but does not answer yet. See: sudo journalctl -u $SERVICE_NAME"
@@ -297,6 +330,7 @@ fi
 summary_args=(--host "$HOST" --port "$PORT")
 (( WANT_SERVICE )) && summary_args+=(--service)
 (( WANT_START )) && summary_args+=(--start)
+[[ -n "$RESTORE_FILE" ]] && summary_args+=(--restored)
 STEP=$((STEP + 1))
 "$VPY" scripts/install_helper.py summary --step "$STEP" "${summary_args[@]}"
 

@@ -50,6 +50,7 @@ def test_placeholder_password_must_be_changed(tmp_path):
         admin_password="admin",
         secret_key="s",
         export_dir=tmp_path / "exports",
+        backup_dir=tmp_path / "backups",
     )
     with TestClient(create_app(settings, FakeEngine())) as client:
         info = login(client, "admin", "admin").json()

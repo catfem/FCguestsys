@@ -166,6 +166,7 @@
     <string name="reason_closing">Did not sign out; counted until closing time.</string>
     <string name="reason_unregistered">Not recognised; the photo was saved.</string>
     <string name="reason_admin_sign_out">Signed out by an admin.</string>
+    <string name="reason_spoof">Looked like a photo or a screen, not a face.</string>
     <string name="inside">Inside</string>
     <string name="outside">Out</string>
 
@@ -466,6 +467,7 @@
     <string name="system_app">Name</string>
     <string name="system_address">Address</string>
     <string name="system_engine">Face engine</string>
+    <string name="system_liveness">Photo and screen check</string>
     <string name="system_faces">Face photos in memory</string>
     <string name="system_faces_value">%1$d photos of %2$d people</string>
     <string name="system_kiosks">Kiosks</string>

@@ -29,6 +29,17 @@ class Identification:
     face: DetectedFace | None
     match: Match | None
     image_size: tuple[int, int]  # width, height
+    # How likely the face is a real one rather than a photo or a screen, 0..1 (liveness.py);
+    # None when anti-spoofing is off.
+    liveness: float | None = None
+
+
+class LivenessScorer(Protocol):
+    """Anti-spoofing (app/core/liveness.py): LivenessChecker, or a fake in tests."""
+
+    def describe(self) -> str: ...
+
+    def score(self, image: np.ndarray, box: Sequence[float]) -> float: ...
 
 
 class SavedFace(Protocol):
@@ -48,10 +59,15 @@ class FaceService:
         min_face_size: int = 0,
         max_image_side: int | None = None,
         weights: Mapping[str, float] | None = None,
+        liveness: LivenessScorer | None = None,
+        liveness_threshold: float = 0.5,
     ) -> None:
         """`weights`: how much each of the engine's recognition models counts (FC_FACE_MODELS);
-        see recognizers.py."""
+        see recognizers.py. `liveness`: tells real faces from photos and screens (None: off),
+        with `liveness_threshold` the score below which a face is taken for one."""
         self.engine = engine
+        self.liveness = liveness
+        self.liveness_threshold = liveness_threshold
         # The recognition models behind each block of an embedding; none for a plain engine.
         self.models: tuple[ModelSpec, ...] = tuple(getattr(engine, "models", ()) or ())
         if weights is None:
@@ -73,6 +89,33 @@ class FaceService:
             return self.engine.name
         detector = getattr(self.engine, "detector", self.engine.name)
         return f"{detector} + {self.fusion.describe()}"
+
+    @property
+    def liveness_description(self) -> str | None:
+        """The anti-spoofing models' weights, for the System page; None when it is off."""
+        return self.liveness.describe() if self.liveness else None
+
+    def is_live(self, score: float | None) -> bool:
+        """Whether a liveness score passes (always, with anti-spoofing off)."""
+        return score is None or score >= self.liveness_threshold
+
+    def liveness_of(self, image: np.ndarray, face: DetectedFace) -> float | None:
+        return self.liveness.score(image, face.box) if self.liveness else None
+
+    def liveness_of_images(self, images: Sequence[bytes]) -> float | None:
+        """The average liveness of the main face in each image (kiosk registration photos);
+        None with anti-spoofing off or no face found."""
+        if not self.liveness:
+            return None
+        scores = []
+        for data in images:
+            try:
+                image = self.load_image(data)
+            except ValueError:
+                continue
+            if face := self.primary_face(image):
+                scores.append(self.liveness.score(image, face.box))
+        return sum(scores) / len(scores) if scores else None
 
     def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
         return self.fusion.similarity(a, b)
@@ -116,7 +159,12 @@ class FaceService:
             if match and match.person_id not in best:
                 best[match.person_id] = face
         return [
-            Identification(face=face, match=match, image_size=(width, height))
+            Identification(
+                face=face,
+                match=match,
+                image_size=(width, height),
+                liveness=self.liveness_of(image, face),
+            )
             for face, match in found
             if match is None or best[match.person_id] is face
         ]

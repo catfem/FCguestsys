@@ -129,6 +129,18 @@ of 26 scans; with both models, every scan did. Someone not registered stayed unk
 second model adds about 5 ms a face; walking past is still named as fast. See
 [How recognition works](#how-recognition-works).
 
+**Photos and screens cannot sign anyone in.** Holding up a friend's photo on a phone, or a printed one,
+does not sign them in. Two small anti-spoofing networks look at each face together with what is around
+it (the edge of a phone or of a sheet of paper, the screen's glare and pixels) and say how likely it is to
+be a real face; their scores are weighed, 25% and 75% (`FC_LIVENESS_MODELS`). A face scoring below 0.5
+(`FC_LIVENESS_THRESHOLD`), averaged over the person's last three scans, is not signed in: the kiosk shows
+*"Photos and screens can't sign anyone in. Not signed in"* with no name, and after a second such scan the log
+records a refusal, **Looks like a photo or a screen**, against the person it showed. Nothing is learned
+from such a face, it is not saved as a stranger, and it cannot register at the kiosk. One dark or blurred
+frame of a real person only delays them a moment: the next good frame lifts the average. Photos an admin
+uploads in the admin panel are not checked. See [Photos and screens](#photos-and-screens) for how well it
+works and how to try it.
+
 **Teaching the kiosk a face it missed.** Sometimes the kiosk does not recognise someone who *is* registered -
 a new angle, a hood, poor light - and saves them as an unregistered face. Each saved face says who it *may
 be*: the registered person it looks most like, when that is close but below `FC_MATCH_THRESHOLD`. On the
@@ -168,6 +180,20 @@ the points leaderboard and awards, team days, late nights and unregistered faces
 Times are local, and the CSV files open in Excel with Chinese names intact. A copy is also saved every
 morning, after the night's sign-outs, in `data/exports/`; the last 14 are kept and listed on the
 System page.
+
+**Backup and restore.** *System → Backup and restore* (admins only) downloads **everything** in one file
+that can be restored: people with their face photos and embeddings, the access log, hours, points, team
+days, messages, kiosk screens, linked phones and accounts (with their password hashes). Restore it there,
+on the same server or a new one, or give it to the installer (`--restore`, see
+[Reinstalling or moving to another computer](#reinstalling-or-moving-to-another-computer)). Restoring
+replaces everything in the database with the backup; what was there is saved as a backup first, listed on
+the same page, so a restore can be undone with one click. Faces are recognised again straight away. A
+backup from an older version restores into a newer one (settings added since take their defaults, and a
+newly added recognition model computes its embeddings from the photos); a newer one is refused by an older
+server. One is also saved every morning in `data/backups/` and the last 7 are kept
+(`FC_AUTO_BACKUP_DAYS`). Running the installer again saves one first, too. From a shell:
+`python -m app.backup save`, `python -m app.backup restore FILE` and `python -m app.backup list`.
+Keep backups as carefully as the server itself: whoever has one has every face photo.
 
 **Android app.** [`android/`](android/README.md) has a native app for mentors' and admins' phones to
 run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
@@ -385,6 +411,27 @@ the eyes and the mouth, and the aligned crop keeps enough detail in its blurrier
 it sideways). Only clear unrecognised faces count toward taking someone for a stranger, and only clear ones
 are saved, so the photos mentors see and teach the kiosk with are usable.
 
+### Photos and screens
+
+The anti-spoofing networks are MiniFASNetV2 and MiniFASNetV1SE from Minivision's
+[Silent-Face-Anti-Spoofing](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing) (Apache-2.0).
+`scripts/download_models.py` downloads their published PyTorch weights and turns them into ONNX files with
+`scripts/minifasnet.py` (no PyTorch needed; the weights are read without running any code from the file,
+and the result is checked against a known SHA-256). Each network sees the face box redrawn the way their
+training's detector drew it, widened to a square 2.7 (V2) or 4 (V1SE) face boxes across, shrunk to 80 ×
+80 pixels; the two take under 2 ms a face on the CPU. V1SE, which sees more of what is around the face, is
+the better judge of a phone held up, so it counts 75%.
+
+Measured on simulated kiosk frames (34 faces in six kinds of light and blur, three frames each), at the
+defaults: 6% of real faces scored below 0.5 in a single frame, nearly all of them very dark or blurred
+(averaging three scans makes a real person being refused rarer still); 85% of faces shown on a phone
+screen and 65% of faces printed on paper were stopped. A large, sharp print held close enough to fill the
+camera is the hardest case. Real rooms, cameras and phones differ, so **try it at your kiosk**: hold up a
+registered person's photo on a phone, at the distance someone would, and look for the *Not signed in*
+card; then check that real people, in the evening light too, still sign in at once. The System page shows
+the models and the threshold. If real people are refused, lower `FC_LIVENESS_THRESHOLD` (say to 0.35); if
+photos get through, raise it (say to 0.65). `FC_LIVENESS_MODELS=off` turns the check off.
+
 The engine sits behind a small `FaceEngine` protocol (`app/core/engine.py`). You can swap in another
 library by implementing `analyze(image) -> list[DetectedFace]`; recognition models and their weights are
 described in `app/core/recognizers.py`.
@@ -498,6 +545,7 @@ curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh |
 | `-ClosingTime 21:30` | `--closing-time 21:30` | When the workshop closes; forgotten sign-outs count until then |
 | `-Language zh-Hant` | `--language zh-Hant` | Interface language when a browser has not chosen one: `auto`, `en` or `zh-Hant` |
 | `-Demo` | `--demo` | Adds a demo team and three weeks of workshop visits (only into an empty database) |
+| `-Restore FILE` | `--restore FILE` | Restores a backup: everyone, their face photos, the log, points and accounts (see below) |
 | `-Service` | `--service` | Starts the server at boot (see the table above) |
 | `-Start` | `--start` | Starts the server when the install finishes |
 | `-PublicUrl https://…` | `--public-url https://…` | Publishes through a Cloudflare Tunnel: sets `FC_PUBLIC_URL` and makes kiosks need pairing (see [Deploying](#deploying)) |
@@ -506,6 +554,25 @@ curl -fsSL https://raw.githubusercontent.com/catfem/FCguestsys/main/install.sh |
 
 All options: `.\install.ps1 -Help` or `./install.sh --help`. Both installers download the `main`
 branch when they are not run from inside the project.
+
+#### Reinstalling or moving to another computer
+
+1. On the old server, sign in as an admin and download a backup: *System → Backup and restore →
+   Download backup*. (If it no longer starts, take the newest file in its `data/backups/` folder.)
+2. Install on the new computer, or in a new folder, as above, and add the backup:
+
+   ```bash
+   ./install.sh --restore ~/Downloads/fcguestsys-backup-2026-12-04-2130.zip
+   ```
+
+   On Windows: `install.cmd -Restore C:\Users\mentor\Downloads\fcguestsys-backup-2026-12-04-2130.zip`.
+   Or install without it and restore the file on the new server's System page.
+3. Sign in with your accounts from the backup, with their own passwords. Pair the kiosk screens again if
+   the address changed (`FC_KIOSK_ACCESS=paired`), and link phones again if the server's address or
+   certificate changed.
+
+Running the installer again in the same folder (to update) keeps the data; it saves a backup in
+`data/backups/` (`…-before-install.zip`) before changing anything, just in case.
 
 ### By hand
 
@@ -564,6 +631,20 @@ docker build -t fcguestsys .
 ```bash
 docker run -p 8000:8000 -v fcdata:/app/data -e FC_ADMIN_PASSWORD=change-me -e FC_SECRET_KEY=$(openssl rand -hex 32) fcguestsys
 ```
+
+Backups are saved in the `fcdata` volume (`/app/data/backups`). To save one, or restore one, from the
+shell (with `docker compose`, use `docker compose exec app` instead of `docker exec <container>`;
+copy the file into the container first with `docker cp`):
+
+```bash
+docker exec <container> python -m app.backup save
+```
+
+```bash
+docker exec <container> python -m app.backup restore --yes /app/data/backups/fcguestsys-backup-2026-12-04-2130.zip
+```
+
+Then restart the container so the server loads the restored faces.
 
 ### Using the camera from another device (HTTPS)
 
@@ -691,6 +772,8 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |
 | `FC_AUTO_EXPORT_DAYS` | `14` | Daily data exports kept in `FC_EXPORT_DIR`; `0` turns the automatic export off |
 | `FC_EXPORT_DIR` | `./data/exports` | Where the daily exports are saved |
+| `FC_AUTO_BACKUP_DAYS` | `7` | Daily backups (everything, faces included) kept in `FC_BACKUP_DIR`; `0` turns the automatic backup off. Backups saved before a restore or an install are kept until you delete them |
+| `FC_BACKUP_DIR` | `./data/backups` | Where backups are saved. Put it on another disk, or copy it off the server now and then, so a failed disk does not take the backups with it |
 | `FC_SESSION_MAX_AGE_SECONDS` | `28800` | How long an admin stays signed in (`.env.example`: a day, for the app's alerts) |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
 
@@ -714,6 +797,8 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
 | `FC_FACE_MODELS` | `sface:0.3,mobilefacenet:0.7` | Recognition models and how much each counts (see [Weighing the two models](#how-recognition-works)). `sface:1` recognises with SFace alone. A model whose file is missing is left out with a warning |
+| `FC_LIVENESS_MODELS` | `minifasnetv2:0.25,minifasnetv1se:0.75` | Anti-spoofing networks and how much each counts (see [Photos and screens](#photos-and-screens)). `off` turns the check off. A network whose file is missing is left out with a warning |
+| `FC_LIVENESS_THRESHOLD` | `0.5` | Faces scoring below this (0 to 1, averaged over a person's last three scans) are taken for a photo or a screen and not signed in |
 | `FC_MATCH_THRESHOLD` | `0.40` | Minimum similarity to accept a match (on SFace's scale, whatever the models). Higher means stricter |
 | `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence in a full-size frame (the live box, and scans at 640 and 400 px, use the lower of this and 0.7) |
 | `FC_MIN_FACE_SIZE` | `60` | Ignore faces narrower than this many pixels (too far away) |
@@ -767,6 +852,9 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST/DELETE` | `/api/admin/points/adjustments[/{id}]` | admin | Award or deduct points by hand |
 | `GET` | `/api/admin/export` | admin | Everything as CSV files in one ZIP |
 | `GET` | `/api/admin/exports` · `/exports/{name}` | admin | The automatic daily exports |
+| `GET` | `/api/admin/backup` | admin role | A backup of everything, faces and accounts included (ZIP) |
+| `GET` | `/api/admin/backups` · `/backups/{name}` | admin role | Backups kept on the server (daily, before a restore, before an install) |
+| `POST` | `/api/admin/backups/restore` · `/backups/{name}/restore` | admin role | Replace everything with an uploaded or a kept backup; what was there is saved first |
 | `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
@@ -787,6 +875,7 @@ the index need an admin. Kiosk endpoints marked – are limited to paired screen
 app/
   main.py              App factory: wiring, middleware, static pages, closing-time watcher
   config.py            Settings (FC_* environment variables)
+  backup.py            python -m app.backup save | restore FILE | list
   database.py          SQLAlchemy engine / sessions, additive schema upgrades
   models.py            Person (role, subteam), FaceSample, AccessEvent
   schemas.py           Pydantic request/response models
@@ -794,6 +883,7 @@ app/
   core/                ── Face recognition core (no web or DB code)
     engine.py          FaceEngine protocol + OpenCV YuNet/SFace(/MobileFaceNet) engine
     recognizers.py     Recognition models and how their scores are weighed together
+    liveness.py        Anti-spoofing: photos and screens held up to the camera
     index.py           In-memory similarity index
     service.py         Detect → embed → match helpers
     imaging.py         Image decode/encode, embedding (de)serialisation
@@ -806,6 +896,7 @@ app/
     presence.py        Who is in now and who is not; late nights after 00:00
     ledger.py          Calendar (per-day attendance, team days) and points
     export.py          Everything as CSV files in a ZIP; the daily automatic export
+    backup.py          Backups that can be restored (faces included); the daily backup
     accounts.py        Admin-panel accounts and roles, scrypt password hashes, temporary passwords
     kiosk_devices.py   Paired kiosk screens (FC_KIOSK_ACCESS=paired)
   api/                 ── HTTP routers
@@ -830,6 +921,7 @@ android/                     Native Android admin app (Java, no libraries), buil
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
+scripts/minifasnet.py        Turn the anti-spoofing networks' PyTorch weights into ONNX (no PyTorch)
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
 scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
@@ -867,9 +959,13 @@ models are not downloaded.
   random token (hashed in the database) that can only read that student's name, ID and whether they
   are in; mentors see every linked phone and can unlink it, and turning the student off locks it out.
 - Responses include a strict Content-Security-Policy and other hardening headers.
-- **No liveness detection:** a good printed photo or a phone screen may fool a standard 2D camera. For
-  high-security doors, add an anti-spoofing / liveness model or an IR or depth camera. Treat this system as
-  a sign-in book and hours counter, not as the lock on the machine room.
+- **Photos and screens** held up to the camera are refused (see [Photos and screens](#photos-and-screens)),
+  but no check on an ordinary camera stops everything: a large, sharp print can get through. For
+  high-security doors, use an IR or depth camera. Treat this system as a sign-in book and hours counter,
+  not as the lock on the machine room.
+- **Backups** hold every face photo and embedding and the accounts' password hashes. Only admins can
+  download or restore them. Keep the files somewhere only the people who run the system can read, and
+  delete old ones you no longer need; the daily ones on the server are rotated (`FC_AUTO_BACKUP_DAYS`).
 - The kiosk endpoints are open to the screen in the workshop by design (anyone at the kiosk can
   register). Keep `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted. If the server is
   reachable from the internet, set `FC_KIOSK_ACCESS=paired` (the installer's `--public-url` does) so

@@ -152,7 +152,7 @@ export function groupView(cards) {
   fill(node, { kicker: t('kiosk.group.kicker', { count: cards.length }) });
   $('[data-slot="list"]', node).replaceChildren(...cards.map(groupItem));
   // Several strangers: offer to register them together, one form each.
-  const strangers = cards.filter((card) => !card.result).length;
+  const strangers = cards.filter((card) => !card.result && !card.spoof).length;
   if (strangers > 1) {
     $('[data-slot="group-register"]', node).hidden = false;
     fill(node, { 'group-register-kicker': t('kiosk.batch.groupKicker', { count: strangers }) });
@@ -161,6 +161,14 @@ export function groupView(cards) {
 }
 
 function groupItem(card) {
+  if (!card.result && card.spoof) {
+    return h('li', { class: 'group-item', dataset: { tone: 'refused', track: card.id } },
+      h('div', { class: 'group-photo' }),
+      h('div', { class: 'group-body' },
+        h('p', { class: 'group-name' }, t('kiosk.spoof.kicker')),
+        h('p', { class: 'group-verdict' }, h('span', { class: 'verdict-mark', 'aria-hidden': 'true' }), t('kiosk.spoof.title')),
+        h('p', { class: 'group-text' }, t('kiosk.spoof.text'))));
+  }
   if (!card.result) {
     return h('li', { class: 'group-item', dataset: { tone: 'unknown', track: card.id } },
       h('div', { class: 'group-photo' },
@@ -185,6 +193,13 @@ function groupItem(card) {
       hours && h('p', { class: 'group-hours mono' }, t('kiosk.group.hours', {
         today: formatDuration(hours.today), week: formatDuration(hours.week),
       }))));
+}
+
+/* --------------------------------------------------------------- spoof */
+
+/** A face that looks like a photo or a screen held up to the camera. */
+export function spoofView() {
+  return view('view-spoof');
 }
 
 /* ------------------------------------------------------------- unknown */

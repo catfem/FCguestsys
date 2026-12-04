@@ -22,12 +22,15 @@ from app.api import admin, auth, kiosk, messages, phones
 from app.config import PROJECT_ROOT, Settings, get_settings
 from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
+from app.core.liveness import load_checker
 from app.core.recognizers import MODELS, SFACE
+from app.core.service import LivenessScorer
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.security import LoginThrottle
-from app.services.access import Sightings
+from app.services.access import LivenessMemory, Sightings
 from app.services.accounts import AccountService
 from app.services.attendance import Attendance
+from app.services.backup import Backups
 from app.services.captures import CaptureService
 from app.services.errors import ServiceError
 from app.services.export import DataExport
@@ -89,8 +92,34 @@ def build_engine(settings: Settings) -> OpenCVFaceEngine:
         return engine([])
 
 
-def create_app(settings: Settings | None = None, engine: FaceEngine | None = None) -> FastAPI:
-    """Build the FastAPI app. ``engine`` can be injected (e.g. a fake in tests)."""
+def build_liveness(settings: Settings) -> LivenessScorer | None:
+    """The anti-spoofing models FC_LIVENESS_MODELS weighs. One whose file is missing or will not
+    load is left out with a warning; with none left, photos are not told from faces."""
+    weights = settings.liveness_weights()
+    if not weights:
+        logger.info("Anti-spoofing is off (FC_LIVENESS_MODELS=off)")
+        return None
+    try:
+        checker, missing = load_checker(settings.models_dir, weights)
+    except cv2.error as exc:
+        logger.warning("Could not load the anti-spoofing models (%s): photos are not refused", exc)
+        return None
+    for path in missing:
+        logger.warning(
+            "%s is missing, so the kiosk %s. Run: python scripts/download_models.py",
+            path,
+            "does without it" if checker else "cannot tell photos and screens from faces",
+        )
+    return checker
+
+
+def create_app(
+    settings: Settings | None = None,
+    engine: FaceEngine | None = None,
+    liveness: LivenessScorer | None = None,
+) -> FastAPI:
+    """Build the FastAPI app. ``engine`` can be injected (e.g. a fake in tests), and with it
+    ``liveness`` (anti-spoofing; none unless given)."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -107,6 +136,8 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
             min_face_size=settings.min_face_size,
             max_image_side=settings.max_image_side,
             weights=settings.face_model_weights(),
+            liveness=liveness if engine else build_liveness(settings),
+            liveness_threshold=settings.liveness_threshold,
         )
         with session_factory() as db:
             PeopleService(db, faces, settings).reload_index()
@@ -118,9 +149,11 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
                 )
 
         app.state.settings = settings
+        app.state.db_engine = db_engine
         app.state.session_factory = session_factory
         app.state.faces = faces
         app.state.sightings = Sightings()
+        app.state.liveness_memory = LivenessMemory()
         app.state.learning = LearningMemory()
         app.state.login_throttle = LoginThrottle()
 
@@ -130,7 +163,13 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
                 "use the kiosk. Set FC_KIOSK_ACCESS=paired."
             )
         logger.info("Loaded %d face samples using %s", len(faces.index), faces.description)
-        watcher = asyncio.create_task(_closing_watch(session_factory, faces, settings))
+        if faces.liveness_description:
+            logger.info(
+                "Photos and screens are refused: %s, below %.2f",
+                faces.liveness_description,
+                settings.liveness_threshold,
+            )
+        watcher = asyncio.create_task(_closing_watch(db_engine, session_factory, faces, settings))
         yield
         watcher.cancel()
         db_engine.dispose()
@@ -213,27 +252,30 @@ class _Sessions:
         await (self.secure if secure else self.plain)(scope, receive, send)
 
 
-async def _closing_watch(session_factory, faces: FaceService, settings: Settings) -> None:
+async def _closing_watch(
+    db_engine, session_factory, faces: FaceService, settings: Settings
+) -> None:
     """Every minute: note who is still in after midnight, sign out who never signed out (at the
     end of the night), delete unregistered faces past their retention period, and save the
-    daily data export once the night is over.
+    daily data export and backup once the night is over.
 
     Runs once at start-up (catches a server that was off at the time), then every minute.
     A failure is logged and retried next round; it never stops the server.
     """
 
-    def run_once() -> tuple[list[str], list[str], int, Path | None]:
+    def run_once() -> tuple[list[str], list[str], int, Path | None, Path | None]:
         with session_factory() as db:
             # Late nights first, so someone signed out at the end of the night was noted.
             late = Presence(db, settings).note_late_nights()
             signed_out = Attendance(db, settings).auto_sign_out()
             purged = CaptureService(db, faces, settings).purge()
             exported = DataExport(db, settings).auto_export()
-            return late, signed_out, purged, exported
+        backed_up = Backups(db_engine, settings).auto_backup()
+        return late, signed_out, purged, exported, backed_up
 
     while True:
         try:
-            late, signed_out, purged, exported = await run_in_threadpool(run_once)
+            late, signed_out, purged, exported, backed_up = await run_in_threadpool(run_once)
             if late:
                 logger.warning("Still signed in after midnight: %s", ", ".join(late))
             if signed_out:
@@ -242,6 +284,8 @@ async def _closing_watch(session_factory, faces: FaceService, settings: Settings
                 logger.info("Deleted %d unregistered face(s) past retention", purged)
             if exported:
                 logger.info("Saved the daily data export: %s", exported)
+            if backed_up:
+                logger.info("Saved the daily backup: %s", backed_up)
         except Exception:
             logger.exception("Workshop watcher failed; will retry")
         await asyncio.sleep(CLOSING_CHECK_SECONDS)

@@ -32,7 +32,7 @@ import { FaceTracker } from './tracker.js';
 import { FaceTracks } from './tracks.js';
 import {
   applyType, batchDoneView, capturePhotoUrl, chosenRole, groupView, idleView, lockedView, photoSource, registerView,
-  renderSite, resultView, setFieldError, sharedFields, showFormError, successView, unknownView,
+  renderSite, resultView, setFieldError, sharedFields, showFormError, spoofView, successView, unknownView,
 } from './views.js';
 
 const TIMING = {
@@ -168,7 +168,7 @@ function goLive() {
 
 const cardKey = (track) => (track.result
   ? `${track.id}:${track.result.person.id}:${track.result.access.at}:${track.result.access.granted}`
-  : `${track.id}:?:${track.capture?.token ?? ''}`);
+  : `${track.id}:?:${track.capture?.token ?? ''}:${track.spoof}`);
 
 /** Build the panel from the faces in view: the start screen, one card, or a list. */
 function renderLive() {
@@ -183,6 +183,7 @@ function renderLive() {
   if (!cards.length) view = idleView(state.config, state.site);
   else if (cards.length > 1) view = groupView(cards);
   else if (cards[0].result) view = resultView(cards[0].result);
+  else if (cards[0].spoof) view = spoofView();
   else view = unknownView(state.config, cards[0].capture);
   if (cards.length === 1) view.dataset.track = cards[0].id;
   els.panel.replaceChildren(view);
@@ -201,7 +202,7 @@ function liveCaption(cards) {
   }
   if (cards.length > 1) return ['kiosk.caption.group', { count: cards.length }];
   const { result } = cards[0];
-  if (!result) return ['kiosk.caption.notOnFile'];
+  if (!result) return [cards[0].spoof ? 'kiosk.caption.spoof' : 'kiosk.caption.notOnFile'];
   return ['kiosk.caption.matched', {
     name: result.person.full_name,
     percent: percent(result.similarity),
@@ -219,6 +220,7 @@ function describe(track) {
       label: `${result.person.full_name.toUpperCase()} · ${percent(result.similarity)}`,
     };
   }
+  if (track.spoof) return { tone: 'refused', label: t('kiosk.labelSpoof') };
   // Not known yet is not "unknown": a passer-by caught turned away is often named a moment later.
   if (track.stranger) return { tone: 'unknown', label: t('kiosk.labelUnknown') };
   return { tone: 'neutral', label: '' };

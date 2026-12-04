@@ -407,6 +407,8 @@
 
 /* ------------------------------------------------------------------ export */
 .export-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.export-list a { min-width: 0; overflow-wrap: anywhere; }
+.backup-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 
 /* ---------------------------------------------------------- accounts, roles */
 /* Controls an account's role cannot use are hidden; the server refuses them anyway. */

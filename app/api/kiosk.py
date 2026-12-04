@@ -29,6 +29,7 @@ from app.schemas import (
     SiteStatus,
 )
 from app.services.access import DirectionMode
+from app.services.errors import InvalidInputError
 from app.services.kiosk_devices import KioskDevices
 from app.services.team import site_status
 
@@ -115,6 +116,7 @@ def register(
     people: PeopleDep,
     captures: CapturesDep,
     access: AccessDep,
+    faces: FacesDep,
     settings: SettingsDep,
     form: Annotated[RegistrationForm, Form()],
     images: Annotated[
@@ -134,11 +136,16 @@ def register(
         person, saved = captures.register(unknown, form, form.person_type, status=status)
         signed_in = access.sign_in_new(person)
     else:
+        photos = read_uploads(images or [], settings.max_upload_bytes)
+        # The kiosk camera's own photos: a face on a phone or on paper cannot register.
+        if not faces.is_live(faces.liveness_of_images(photos)):
+            raise InvalidInputError(
+                "That looks like a photo or a screen, not a face. Put it away and look at the "
+                "camera yourself.",
+                "spoof",
+            )
         person, saved = people.enroll(
-            form,
-            person_type=form.person_type,
-            images=read_uploads(images or [], settings.max_upload_bytes),
-            status=status,
+            form, person_type=form.person_type, images=photos, status=status
         )
 
     if needs_approval:

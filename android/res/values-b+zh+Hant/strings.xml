@@ -163,6 +163,7 @@
     <string name="reason_closing">未簽退，時數計到關門時間。</string>
     <string name="reason_unregistered">查無資料，已儲存照片。</string>
     <string name="reason_admin_sign_out">由管理員簽退。</string>
+    <string name="reason_spoof">看起來像照片或螢幕，不是真人。</string>
     <string name="inside">在場</string>
     <string name="outside">不在場</string>
 
@@ -463,6 +464,7 @@
     <string name="system_app">名稱</string>
     <string name="system_address">網址</string>
     <string name="system_engine">臉部辨識引擎</string>
+    <string name="system_liveness">照片與螢幕檢查</string>
     <string name="system_faces">記憶體中的臉部照片</string>
     <string name="system_faces_value">%2$d 人共 %1$d 張照片</string>
     <string name="system_kiosks">簽到機</string>

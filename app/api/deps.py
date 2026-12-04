@@ -47,7 +47,9 @@ def get_access_service(
     request: Request, db: DbDep, faces: FacesDep, settings: SettingsDep
 ) -> AccessService:
     state = request.app.state
-    return AccessService(db, faces, settings, state.sightings, state.learning)
+    return AccessService(
+        db, faces, settings, state.sightings, state.learning, state.liveness_memory
+    )
 
 
 def get_capture_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> CaptureService:

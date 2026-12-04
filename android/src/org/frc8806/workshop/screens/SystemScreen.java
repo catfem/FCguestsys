@@ -56,6 +56,8 @@ public final class SystemScreen extends Screen<SystemScreen.Data> {
         fact(str(R.string.system_app), Json.str(system, "app_name"));
         fact(str(R.string.system_address), Json.str(system, "public_url", "").isEmpty() ? activity.api().base() : Json.str(system, "public_url"));
         fact(str(R.string.system_engine), Json.str(system, "engine"));
+        fact(str(R.string.system_liveness), system.isNull("liveness") ? str(R.string.off)
+                : Json.str(system, "liveness") + String.format(Locale.ROOT, " · < %.2f", system.optDouble("liveness_threshold")));
         fact(str(R.string.system_faces), str(R.string.system_faces_value, system.optInt("indexed_samples"), system.optInt("indexed_people")));
         fact(str(R.string.system_kiosks), str("paired".equals(Json.str(system, "kiosk_access")) ? R.string.system_kiosks_paired : R.string.system_kiosks_open));
 

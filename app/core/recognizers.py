@@ -57,19 +57,23 @@ MODELS: dict[str, ModelSpec] = {model.name: model for model in (SFACE, MOBILEFAC
 DEFAULT_WEIGHTS = "sface:0.3,mobilefacenet:0.7"
 
 
-def parse_weights(text: str) -> dict[str, float]:
+def parse_weights(
+    text: str, known: Mapping[str, object] | None = None, kind: str = "face model"
+) -> dict[str, float]:
     """``"sface:0.3, mobilefacenet:0.7"`` -> ``{"sface": 0.3, "mobilefacenet": 0.7}``.
 
-    Raises ValueError for an unknown model, a bad weight, or no weight above zero.
+    `known`: the model names allowed (the face models by default). Raises ValueError for an
+    unknown model, a bad weight, or no weight above zero.
     """
+    known = MODELS if known is None else known
     weights: dict[str, float] = {}
     for item in text.replace(";", ",").split(","):
         if not item.strip():
             continue
         name, _, value = item.partition(":")
         name = name.strip().lower()
-        if name not in MODELS:
-            raise ValueError(f"unknown face model {name!r} (known: {', '.join(MODELS)})")
+        if name not in known:
+            raise ValueError(f"unknown {kind} {name!r} (known: {', '.join(known)})")
         try:
             weight = float(value) if value.strip() else 1.0
         except ValueError:
@@ -78,7 +82,7 @@ def parse_weights(text: str) -> dict[str, float]:
             raise ValueError(f"weight of {name} must be between 0 and 100")
         weights[name] = weight
     if not any(weights.values()):
-        raise ValueError("at least one face model needs a weight above 0")
+        raise ValueError(f"at least one {kind} needs a weight above 0")
     return weights
 
 

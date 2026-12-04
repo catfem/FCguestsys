@@ -6,8 +6,9 @@
     Checks for Python 3.12+ (offers to install it with winget), downloads the project if this
     file is not inside it, creates .venv, installs the packages and face models, writes .env
     with a secret key and admin password, and starts the real server once to prove it works.
-    Optional: a self-signed HTTPS certificate, demo data, and a scheduled task that starts the
-    server when Windows boots.
+    Run again (to update), it first saves a backup of the data already there.
+    Optional: restoring a backup, a self-signed HTTPS certificate, demo data, and a scheduled
+    task that starts the server when Windows boots.
 
     The same steps as install.sh on Linux and macOS; the settings, the self-check and the
     summary run from scripts/install_helper.py in both.
@@ -20,6 +21,9 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1 -Https -Demo -ClosingTime 21:30
+
+.EXAMPLE
+    install.cmd -Restore C:\Users\mentor\Downloads\fcguestsys-backup-2026-12-04-2130.zip
 
 .EXAMPLE
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/catfem/FCguestsys/main/install.ps1))) -Dir C:\fcguestsys -Https
@@ -46,6 +50,7 @@ param(
     [string]$ListenAddress = '0.0.0.0',
     [int]$Port = 8000,
     # Extras
+    [string]$Restore = '',
     [switch]$Https,
     [switch]$Demo,
     [switch]$Service,
@@ -93,6 +98,9 @@ Extras
   -Https                 Create a self-signed certificate, so tablets and other PCs on the
                          network can use their camera (browsers require HTTPS for that)
   -Demo                  Add a demo team and three weeks of workshop visits (empty database only)
+  -Restore FILE          Restore a backup (System > Backup and restore > Download backup, or
+                         data\backups): everyone, their face photos, the log, points, accounts.
+                         Replaces what the database holds; that is saved as a backup first
   -Service               Start the server whenever Windows boots, even before anyone signs in
                          (a scheduled task; needs PowerShell opened with "Run as administrator")
   -Start                 Start the server in this window when the install finishes
@@ -249,6 +257,12 @@ try {
         throw '-Language must be auto, en or zh-Hant.'
     }
     if ($Service -and $Start) { throw 'Use either -Service (runs in the background) or -Start, not both.' }
+    if ($Restore) {
+        if ($Demo) { throw 'Use either -Restore or -Demo, not both.' }
+        if (-not (Test-Path -LiteralPath $Restore -PathType Leaf)) { throw "-Restore: cannot find $Restore." }
+        # Full path: the install changes to the project folder.
+        $Restore = (Resolve-Path -LiteralPath $Restore).ProviderPath
+    }
     if ($Service -and -not $OnWindows) { throw '-Service is for Windows. On Linux, run install.sh --service.' }
     if ($Service -and -not (Test-Administrator)) {
         throw '-Service needs an administrator PowerShell: right-click PowerShell, choose "Run as administrator", and run this again.'
@@ -383,6 +397,14 @@ try {
     Write-Step 'Downloading face models'
     Invoke-Checked $VPy @('scripts/download_models.py') 'The face models could not be downloaded (see above).'
 
+    # ---------------------------------------------------------------- backup
+    # Running the installer again (to update) never loses data: what the database holds is
+    # saved first, faces included. Restore it with -Restore, or on the System page.
+    if (Test-Path -LiteralPath '.env') {
+        Write-Step 'Backing up the existing data'
+        Invoke-Checked $VPy @('-m', 'app.backup', 'save', '--label', 'before-install', '--if-data') 'The existing data could not be backed up (see above), so nothing was changed.'
+    }
+
     # ------------------------------------------------------- shared steps
     # Settings, the self-check, the certificate and the summary are in
     # scripts/install_helper.py, shared with install.sh. Values travel in FC_INSTALL_*
@@ -392,6 +414,12 @@ try {
     Invoke-Helper $configure
     [Environment]::SetEnvironmentVariable('FC_INSTALL_ADMIN_PASSWORD', $null)
 
+    if ($Restore) {
+        Write-Step 'Restoring the backup'
+        Invoke-Checked $VPy @('-m', 'app.backup', 'restore', '--yes', $Restore) 'The backup was not restored (see above). Nothing in the database was changed.'
+    }
+
+    # After a restore, this also checks that the server starts with the restored data.
     Invoke-Helper @('self-check', '--step', (Get-NextStep))
     if ($Https) { Invoke-Helper @('cert', '--step', (Get-NextStep)) }
     if ($OnWindows) { Invoke-Helper @('launcher', '--host', $ListenAddress, '--port', $Port) }
@@ -443,6 +471,7 @@ try {
     $summary = @('summary', '--step', (Get-NextStep), '--host', $ListenAddress, '--port', $Port)
     if ($Service) { $summary += '--service' }
     if ($Start) { $summary += '--start' }
+    if ($Restore) { $summary += '--restored' }
     Invoke-Helper $summary
 
     if ($Start) {
@@ -485,8 +514,8 @@ if ($failed) {
 # SIG # Begin signature block
 # MIIHswYJKoZIhvcNAQcCoIIHpDCCB6ACAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAhgyY0WfpWmJvn
-# g26DB8YsVk7vAuC4dGDAedrWJr1dXqCCBHQwggRwMIIC2KADAgECAhQlnGA97zeW
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAIcOs6E5395DtN
+# 1eBRNrFXb4FgjqbO0BMKJx+lredln6CCBHQwggRwMIIC2KADAgECAhQlnGA97zeW
 # /7e7WGqtpfzZwVHLTDANBgkqhkiG9w0BAQsFADBHMS0wKwYDVQQDDCRGQ2d1ZXN0
 # c3lzIGluc3RhbGxlciAoRlJDIFRlYW0gODgwNikxFjAUBgNVBAoMDUZSQyBUZWFt
 # IDg4MDYwHhcNMjYxMjAzMDcxMzAwWhcNMzYxMjAzMDcxMzAwWjBHMS0wKwYDVQQD
@@ -513,16 +542,16 @@ if ($failed) {
 # Qi7hHUBnAmxyR8nnIOwxggKVMIICkQIBATBfMEcxLTArBgNVBAMMJEZDZ3Vlc3Rz
 # eXMgaW5zdGFsbGVyIChGUkMgVGVhbSA4ODA2KTEWMBQGA1UECgwNRlJDIFRlYW0g
 # ODgwNgIUJZxgPe83lv+3u1hqraX82cFRy0wwDQYJYIZIAWUDBAIBBQCggYgwGQYJ
-# KoZIhvcNAQkDMQwGCisGAQQBgjcCAQQwHAYJKoZIhvcNAQkFMQ8XDTI2MTIwNDE0
-# MjMwOFowHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkE
-# MSIEIN66O81b8rhv9ZNRCY9L3xZsAldpzpfISbSYjQ1NVirsMA0GCSqGSIb3DQEB
-# AQUABIIBgH1eQICvTVZEheM0f/4o8vfRC2MpS1xsAF8nPW1uQB3j7ISHGOsO26L0
-# vhGvXQwczFy7AtZ9uhLZmoKaUZKC+c5ImuhqYG5gL7T4pvHLes4h3lbRug+BQX6z
-# MybQdZ/I9PVMcIl0WK5HMYZyD+YoaKQq53wjI2zzIyBzG8/gWD3Zgbo3i7I4/O1g
-# 1kwIN962OI3sXcGniKP9MYFnaQBzv4tdvRsIR8EHwyF2V1QsEls6iSRvFiG1+B0J
-# 3HPVqkUzleJs/+9sZH0pMDsqJLIb6+a+bb/FYYawTE1ay4msLTtQ8D833vn2g286
-# mrkd+O22Rs08BkuFXlGLd8cqsJQgEd5aeGOXaFkpFVhEQ/0o5NayFnW/A9u0xxkT
-# t51479yYVZ28M17akBT+SzJBMwaX8uw2dlDu0Ct/mCjego/9zx3SlgouWQhgn4dU
-# qacjIgR9mL4pkyhLTnvzUmmCwt3mUorGKtbTeDTVL8Zauj9IBs1mer9yehRucau5
-# xYkD46HVww==
+# KoZIhvcNAQkDMQwGCisGAQQBgjcCAQQwHAYJKoZIhvcNAQkFMQ8XDTI2MTIwNDIx
+# MjYxMFowHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkE
+# MSIEIN0VOpYE6xS1li9jtLBNACCicc+jVlAHJiybMQz8uM/SMA0GCSqGSIb3DQEB
+# AQUABIIBgCSjN+pE9NinJjbMRvcpBg9Ui4fOpL+VwZROIUlgDAKHgEQJ+E6op7JM
+# GZCQrxezlxWb5ZhJI6dX/0lCaLwN+DshpaqUlin8vaJkIAfIRvgdzXnD9g9HjiBT
+# HBoBu59LoM4SP0gcBjnvIEv6Z5dMjkQ7s+qjXHL64EK2hXRtbIJ+1/mbWuKeCNIn
+# GIyaR70xsAlUiuCK7XR5Ql0JaRr8vGw+rJTh3Zo/y2IEXrA9S4x4F8OPrGZ4oYeS
+# B4Iihg7im2FgO5eSxBetZLdMrnEqSFWBHJnC/zYEKbwthxrEqm4nxcobJ3RSE/ZM
+# 80GmMlFyWI4mn9JGiB0Kin8TVSLQ2aT98M/dafGv37SR87T46YnAgAdqh5dlKaK+
+# 6svxwWbZXmIDQLmkCtZ7VlTvgnKBlDkBu0c69DB2blJYk0WnIXRWCecvyr+5eHEL
+# DmIE0meoH+f9VynvgAF/QzJxegVC/m8q3JfQTA2ChRP8q9gGXimz+vUbw/4ReRgl
+# uCbgIUYH1w==
 # SIG # End signature block

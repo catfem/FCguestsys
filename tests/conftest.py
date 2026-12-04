@@ -89,6 +89,7 @@ def settings(tmp_path) -> Settings:
         min_face_size=60,
         match_threshold=0.9,
         export_dir=tmp_path / "exports",
+        backup_dir=tmp_path / "backups",
     )
 
 

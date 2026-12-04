@@ -10,6 +10,7 @@ virtualenv's Python from the project folder:
   launcher     write data/run-server.cmd, which starts the server on Windows
   wait         wait until the server answers (after a service was started)
   summary      print the addresses, a newly generated admin password, and how to start
+               (--restored: the accounts came from a backup)
 
 Values that may contain spaces or quotes (location names, the admin password) can also be
 given in FC_INSTALL_* environment variables, so no shell has to quote them.
@@ -554,6 +555,10 @@ def summary(args: argparse.Namespace) -> None:
             info(_style("2", "If Windows asks whether Python may accept connections, allow it on"))
             info(_style("2", "private networks, or tablets cannot reach the kiosk."))
 
+    if args.restored:
+        # The accounts are the backup's now: the password made for a new one is not used.
+        PASSWORD_MARKER.unlink(missing_ok=True)
+        info(_style("1", "Sign in with the accounts from the backup, with their own passwords."))
     if PASSWORD_MARKER.exists():
         print(f"\n    {_style('1', 'Admin password: ' + env_get('FC_ADMIN_PASSWORD'))}")
         info(f"Shown once. It is stored in {ENV} (readable only by you).")
@@ -631,6 +636,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "summary":
             cmd.add_argument("--service", action="store_true")
             cmd.add_argument("--start", action="store_true")
+            cmd.add_argument("--restored", action="store_true", help="a backup was restored")
     return parser
 
 

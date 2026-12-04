@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.liveness import DEFAULT_LIVENESS, DEFAULT_LIVENESS_THRESHOLD, parse_liveness
 from app.core.recognizers import DEFAULT_WEIGHTS, parse_weights
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -56,6 +57,10 @@ class Settings(BaseSettings):
     # (0 turns the automatic export off; the download on the System page always works).
     auto_export_days: int = Field(14, ge=0, le=365)
     export_dir: Path = PROJECT_ROOT / "data" / "exports"
+    # Full backups (faces included; see services/backup.py): one saved every morning in
+    # backup_dir, this many kept (0 turns them off; the download on the System page always works).
+    auto_backup_days: int = Field(7, ge=0, le=365)
+    backup_dir: Path = PROJECT_ROOT / "data" / "backups"
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None
@@ -68,6 +73,11 @@ class Settings(BaseSettings):
     # Recognition models and how much each counts (see app/core/recognizers.py). SFace always
     # runs; a model whose file is missing from models_dir is left out with a warning.
     face_models: str = DEFAULT_WEIGHTS
+    # Telling real faces from photos and screens held up to the camera (app/core/liveness.py):
+    # the anti-spoofing models and how much each counts ("off" turns it off), and the score
+    # below which a face is taken for a photo. A model whose file is missing is left out.
+    liveness_models: str = DEFAULT_LIVENESS
+    liveness_threshold: float = Field(DEFAULT_LIVENESS_THRESHOLD, ge=0.0, le=1.0)
 
     # Recognition tuning
     match_threshold: float = Field(
@@ -148,6 +158,17 @@ class Settings(BaseSettings):
             raise ValueError(f"FC_FACE_MODELS: {exc}. Example: {DEFAULT_WEIGHTS}") from exc
         return value
 
+    @field_validator("liveness_models")
+    @classmethod
+    def _known_liveness_models(cls, value: str) -> str:
+        try:
+            parse_liveness(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"FC_LIVENESS_MODELS: {exc}. Example: {DEFAULT_LIVENESS} (or off)"
+            ) from exc
+        return value
+
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str) -> str:
@@ -179,6 +200,9 @@ class Settings(BaseSettings):
 
     def face_model_weights(self) -> dict[str, float]:
         return parse_weights(self.face_models)
+
+    def liveness_weights(self) -> dict[str, float]:
+        return parse_liveness(self.liveness_models)
 
     def resolved_secret_key(self) -> str:
         """Return the configured secret, or a random one (sessions then reset on restart)."""

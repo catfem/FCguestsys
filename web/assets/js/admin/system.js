@@ -8,20 +8,106 @@ import { downloadBlob, emptyLine, sectionHead } from './shared.js';
 
 const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
-/** Download everything as a ZIP of CSV files (built on the server). */
-export async function downloadExport() {
-  const response = await fetch('/api/admin/export', { credentials: 'same-origin' });
+/** Download a file the server builds (a ZIP); returns its name. */
+async function downloadFile(url, fallbackName) {
+  const response = await fetch(url, { credentials: 'same-origin' });
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new CustomEvent('fc:unauthorized'));
-    throw new Error(t(response.status === 401 ? 'errors.login_required' : 'errors.offline'));
+    const code = { 401: 'login_required', 403: 'admin_only' }[response.status] ?? 'offline';
+    throw new Error(t(`errors.${code}`));
   }
-  const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'fcguestsys-export.zip';
+  const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
   downloadBlob(name, await response.blob());
   return name;
 }
 
+/** Download everything as a ZIP of CSV files (built on the server). */
+export const downloadExport = () => downloadFile('/api/admin/export', 'fcguestsys-export.zip');
+
+// Restoring a large backup can take a while: wait for it.
+const RESTORE_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Backups: everything, faces and accounts included, in one file that can be restored (after
+ * reinstalling, or on a new server). Admins only; null `backups` (not an admin): no section.
+ */
+function backupSection(info, backups, reload) {
+  if (!backups) return null;
+
+  const restored = async (result) => {
+    const tables = result.tables ?? {};
+    toast(t('admin.backup.restored', {
+      people: tables.people ?? 0,
+      photos: tables.face_samples ?? 0,
+      when: result.made_at ? formatStamp(result.made_at) : '—',
+    }), 'success', 8000);
+    if (!result.signed_in) {
+      toast(t('admin.backup.signInAgain'), 'info', 10000);
+      window.dispatchEvent(new CustomEvent('fc:unauthorized'));
+      return;
+    }
+    await reload();
+  };
+
+  const confirmRestore = (name) => confirmDialog({
+    title: t('admin.backup.confirmTitle', { name }),
+    message: t('admin.backup.confirmText'),
+    confirmText: t('admin.backup.confirm'),
+    danger: true,
+  });
+
+  const file = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true });
+  const choose = h('button', { class: 'btn btn-sm btn-danger', type: 'button' }, t('admin.backup.restoreButton'));
+  choose.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    const [picked] = file.files;
+    file.value = '';
+    if (!picked || !(await confirmRestore(picked.name))) return;
+    await withBusy(choose, async () => {
+      try {
+        const form = new FormData();
+        form.append('file', picked, picked.name);
+        await restored(await api.postForm('/api/admin/backups/restore', form, { timeout: RESTORE_TIMEOUT_MS }));
+      } catch (err) { toast(errorText(err), 'error', 10000); }
+    });
+  });
+
+  const restoreSaved = async (name, button) => {
+    if (!(await confirmRestore(name))) return;
+    await withBusy(button, async () => {
+      try {
+        const url = `/api/admin/backups/${encodeURIComponent(name)}/restore`;
+        await restored(await api.post(url, undefined, { timeout: RESTORE_TIMEOUT_MS }));
+      } catch (err) { toast(errorText(err), 'error', 10000); }
+    });
+  };
+
+  return h('section', {},
+    sectionHead(t('admin.backup.title'), h('span', { class: 'eyebrow' }, backups.keep_days
+      ? t('admin.backup.auto', { days: backups.keep_days })
+      : t('admin.backup.autoOff'))),
+    h('p', { class: 'muted small section-note' }, t('admin.backup.note')),
+    h('ul', { class: 'actions-list' },
+      action({
+        title: t('admin.backup.downloadTitle'),
+        text: t('admin.backup.downloadText'),
+        button: t('admin.backup.downloadButton'),
+        run: () => downloadFile('/api/admin/backup', 'fcguestsys-backup.zip'),
+        done: async (name) => { toast(t('admin.system.exported', { name }), 'success'); },
+      }),
+      h('li', {}, h('div', {}, h('strong', {}, t('admin.backup.restoreTitle')), h('span', {}, t('admin.backup.restoreText'))), choose, file)),
+    backups.archives.length
+      ? h('ul', { class: 'export-list backup-list' }, backups.archives.map((a) => h('li', {},
+        h('a', { class: 'link-action mono', href: `/api/admin/backups/${encodeURIComponent(a.name)}`, download: a.name }, a.name),
+        h('span', { class: 'mono small muted' }, fileSize(a.size)),
+        h('button', {
+          class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => restoreSaved(a.name, e.currentTarget),
+        }, t('admin.backup.restoreThis')))))
+      : emptyLine(backups.keep_days ? t('admin.backup.none', { time: info.auto_sign_out_time }) : t('admin.backup.autoOff')));
+}
+
 const facts = (rows) => h('dl', { class: 'facts-list' },
-  rows.map(([label, env, value]) => h('div', {},
+  rows.filter(Boolean).map(([label, env, value]) => h('div', {},
     h('dt', {}, label, env && h('code', {}, env)),
     h('dd', {}, String(value)))));
 
@@ -117,11 +203,16 @@ export default {
   ledeKey: 'admin.system.lede',
 
   async render(view, { signal }) {
+    const listBackups = () => api.get('/api/admin/backups', null, { signal }).catch((err) => {
+      if (err?.code === 'admin_only') return null; // mentors and viewers: no backups
+      throw err;
+    });
     const [info, config, exports] = await Promise.all([
       api.get('/api/admin/system', null, { signal }),
       api.get('/api/kiosk/config', null, { signal }),
       api.get('/api/admin/exports', null, { signal }),
     ]);
+    let backups = await listBackups();
     let devices = await api.get('/api/admin/kiosk-devices', null, { signal });
     const reloadDevices = async () => {
       devices = await api.get('/api/admin/kiosk-devices', null, { signal });
@@ -135,6 +226,10 @@ export default {
       Object.assign(info, latest);
       render();
     };
+    const reloadBackups = async () => {
+      backups = await listBackups();
+      await paint();
+    };
 
     const render = () => view.replaceChildren(
       h('div', { class: 'columns' },
@@ -146,6 +241,8 @@ export default {
             [t('admin.system.threshold'), 'FC_MATCH_THRESHOLD', info.match_threshold.toFixed(2)],
             [t('admin.system.detector'), 'FC_DETECTION_SCORE_THRESHOLD', info.detection_score_threshold.toFixed(2)],
             [t('admin.system.minFace'), 'FC_MIN_FACE_SIZE', t('admin.system.pxWide', { px: info.min_face_size })],
+            [t('admin.system.liveness'), 'FC_LIVENESS_MODELS', info.liveness ?? t('admin.system.livenessOff')],
+            info.liveness && [t('admin.system.livenessThreshold'), 'FC_LIVENESS_THRESHOLD', info.liveness_threshold.toFixed(2)],
           ])),
         h('section', {},
           sectionHead(t('admin.system.rules'), h('span', { class: 'eyebrow' }, t('admin.system.version', { version: info.version }))),
@@ -184,6 +281,7 @@ export default {
             h('a', { class: 'link-action mono', href: `/api/admin/exports/${encodeURIComponent(a.name)}`, download: a.name }, a.name),
             h('span', { class: 'mono small muted' }, fileSize(a.size)))))
           : emptyLine(exports.keep_days ? t('admin.system.exportNone', { time: info.auto_sign_out_time }) : t('admin.system.exportAutoOff'))),
+      backupSection(info, backups, reloadBackups),
       h('section', {},
         sectionHead(t('admin.system.maintenance')),
         h('ul', { class: 'actions-list' },
