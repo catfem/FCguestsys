@@ -72,6 +72,13 @@ NOSE_HEIGHT = (0.2, 0.85)  # nose from the eyes toward the mouth (0 at the eyes,
 # sideways and leaves the up-down detail). Below this, SFace mostly stops telling people apart.
 MIN_SHARPNESS = 0.03
 
+# Frame widths at which faces are looked for again, beside the frame's own size. YuNet finds a
+# small face at one size and misses it at another, and the noise of a dim room that hides a
+# face in a large frame averages out in a smaller one. The kiosk's live face box (640 px
+# frames: 640 and 400) and its scans (960 px frames: 960, 640 and 400) look at the same sizes,
+# so every face the kiosk draws a box on is also found by the scan that names it.
+ALSO_AT_WIDTHS = (640, 400)
+
 
 def face_is_clear(landmarks: np.ndarray, aligned: np.ndarray) -> bool:
     """Whether a face is frontal and sharp enough to judge, from YuNet's five landmarks
@@ -130,6 +137,10 @@ class OpenCVFaceEngine:
                 + ". Run `python scripts/download_models.py` first."
             )
         _quiet_opencv_logs()
+        self._score_threshold = score_threshold
+        # A box needs less certainty than an identification, and faces score lower in small
+        # frames: the live face box, and scans at the smaller sizes, use this lower threshold.
+        self._box_threshold = min(score_threshold, self.BOX_SCORE_THRESHOLD)
         self._detector = cv2.FaceDetectorYN.create(
             str(detector_path), "", (320, 320), score_threshold, nms_threshold, 5000
         )
@@ -137,52 +148,84 @@ class OpenCVFaceEngine:
         # OpenCV DNN nets are not thread-safe; FastAPI runs sync endpoints in a thread pool.
         self._lock = threading.Lock()
         # A second detector for the live face box, with its own lock so a recognition scan never
-        # holds it up. Its frames are small (320 px), where faces score lower, and a box needs
-        # less certainty than an identification, hence the lower threshold.
+        # holds it up.
         self._box_detector = cv2.FaceDetectorYN.create(
-            str(detector_path),
-            "",
-            (320, 320),
-            min(score_threshold, self.BOX_SCORE_THRESHOLD),
-            nms_threshold,
-            5000,
+            str(detector_path), "", (320, 320), self._box_threshold, nms_threshold, 5000
         )
         self._box_lock = threading.Lock()
 
     def locate(self, image: np.ndarray) -> list[FaceLocation]:
-        """Face boxes only (YuNet, no SFace): a few milliseconds on a 320 px frame."""
-        height, width = image.shape[:2]
+        """Face boxes only (YuNet, no SFace): a few milliseconds on a 640 px frame."""
         with self._box_lock:
-            self._box_detector.setInputSize((width, height))
-            _, detections = self._box_detector.detect(image)
-        if detections is None:
-            return []
-        locations = []
-        for row in detections:
-            x, y, w, h = (round(float(v)) for v in row[:4])
-            locations.append(FaceLocation(box=(max(x, 0), max(y, 0), w, h), score=float(row[14])))
-        return locations
+            found = _detect_at_sizes(
+                self._box_detector, image, self._box_threshold, self._box_threshold
+            )
+        return [FaceLocation(box=_box(full), score=float(full[14])) for full, _, _ in found]
 
     def analyze(self, image: np.ndarray) -> list[DetectedFace]:
-        height, width = image.shape[:2]
         with self._lock:
-            self._detector.setInputSize((width, height))
-            _, detections = self._detector.detect(image)
-            if detections is None:
-                return []
-
+            found = _detect_at_sizes(
+                self._detector, image, self._score_threshold, self._box_threshold
+            )
             faces: list[DetectedFace] = []
-            for row in detections:
-                aligned = self._recognizer.alignCrop(image, row)
+            for full, row, source in found:
+                # Aligned in the copy the face was found in: where noise hid it in the full
+                # frame, the smaller copy also gives SFace the cleaner face.
+                aligned = self._recognizer.alignCrop(source, row)
                 embedding = self._recognizer.feature(aligned)
-                x, y, w, h = (round(float(v)) for v in row[:4])
                 faces.append(
                     DetectedFace(
-                        box=(max(x, 0), max(y, 0), w, h),
-                        score=float(row[14]),
+                        box=_box(full),
+                        score=float(full[14]),
                         embedding=l2_normalize(embedding),
                         thumbnail=aligned,
                         clear=face_is_clear(row[4:14], aligned),
                     )
                 )
         return faces
+
+
+def _box(row: np.ndarray) -> tuple[int, int, int, int]:
+    x, y, w, h = (round(float(v)) for v in row[:4])
+    return max(x, 0), max(y, 0), w, h
+
+
+def _detect_at_sizes(
+    detector, image: np.ndarray, threshold: float, smaller_threshold: float
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """YuNet on the image (with `threshold`), then on copies ALSO_AT_WIDTHS wide where those
+    are smaller (with `smaller_threshold`).
+
+    One entry per face, from the largest size it was found at: (row in the image's pixels, row
+    in the pixels of the copy it was found in, that copy). Rows are YuNet's: box, five
+    landmarks, score.
+    """
+    height, width = image.shape[:2]
+    sizes = [(image, threshold)]
+    for also in ALSO_AT_WIDTHS:
+        if also < width * 0.9:
+            size = (also, max(1, round(height * also / width)))
+            sizes.append((cv2.resize(image, size, interpolation=cv2.INTER_AREA), smaller_threshold))
+    found: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    try:
+        for source, score in sizes:
+            source_height, source_width = source.shape[:2]
+            detector.setInputSize((source_width, source_height))
+            detector.setScoreThreshold(score)
+            _, detections = detector.detect(source)
+            for row in [] if detections is None else detections:
+                full = row.copy()
+                full[0:14:2] *= width / source_width
+                full[1:14:2] *= height / source_height
+                if not any(_same_face(full, kept) for kept, _, _ in found):
+                    found.append((full, row, source))
+    finally:
+        detector.setScoreThreshold(threshold)
+    return found
+
+
+def _same_face(a: np.ndarray, b: np.ndarray) -> bool:
+    """Two detections of one face: centres closer than half the wider box."""
+    ax, ay = a[0] + a[2] / 2, a[1] + a[3] / 2
+    bx, by = b[0] + b[2] / 2, b[1] + b[3] / 2
+    return bool(np.hypot(ax - bx, ay - by) < max(a[2], b[2]) / 2)

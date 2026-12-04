@@ -81,3 +81,46 @@ def test_a_face_smeared_by_walking_is_not_clear(faces, photos):
     smear[15, :] = 1 / 31  # walking fast past the camera: still found, no longer recognisable
     smeared = faces.primary_face(cv2.filter2D(lena, -1, smear))
     assert smeared is not None and not smeared.clear
+
+
+def _dim_webcam_frame(photo: np.ndarray, face_width: int) -> np.ndarray:
+    """A 960x540 frame from a cheap webcam in a dim room: the face small, dark, soft and noisy."""
+    found = cv2.FaceDetectorYN.create(str(settings.detector_path), "", photo.shape[1::-1], 0.7)
+    _, rows = found.detect(photo)
+    x, y, w, h = rows[0][:4]
+    half = w * 1.1
+    cx, cy = x + w / 2, y + h / 2
+    head = photo[int(cy - half * 1.2) : int(cy + half * 1.2), int(cx - half) : int(cx + half)]
+    head = cv2.resize(
+        head, None, fx=face_width / w, fy=face_width / w, interpolation=cv2.INTER_AREA
+    )
+    frame = np.full((540, 960, 3), 72, dtype=np.float32)
+    top, left = 270 - head.shape[0] // 2, 480 - head.shape[1] // 2
+    frame[top : top + head.shape[0], left : left + head.shape[1]] = head
+    frame = cv2.GaussianBlur(frame * 0.3, (0, 0), 1.9)
+    frame += np.random.default_rng(8806).normal(0, 10, frame.shape)
+    return np.clip(frame, 0, 255).astype(np.uint8)
+
+
+def test_every_face_with_a_box_is_found_by_the_scan(faces, photos):
+    """In a dim, noisy frame the full-size detector can miss a face the kiosk's live box (a
+    smaller frame) sees; the scan also looks at the box's sizes, so it finds and names it."""
+    lena = faces.load_image(photos["lena.jpg"])
+    enrolled = faces.primary_face(lena)
+    scanned = _dim_webcam_frame(lena, face_width=150)
+    tracker = cv2.resize(scanned, (640, 360), interpolation=cv2.INTER_AREA)
+
+    boxes, _ = faces.locate(_encode(tracker))
+    assert len(boxes) == 1  # the live box sees the face...
+    engine = faces.engine
+    with engine._lock:  # ... the full-size pass alone does not (how scans used to look)
+        engine._detector.setInputSize((960, 540))
+        assert engine._detector.detect(scanned)[1] is None
+
+    found = engine.analyze(scanned)
+    assert len(found) == 1
+    x, y, w, h = found[0].box
+    bx, by, bw, bh = (v * 1.5 for v in boxes[0].box)  # the box in the scan's pixels
+    assert abs((x + w / 2) - (bx + bw / 2)) < w / 3 and abs((y + h / 2) - (by + bh / 2)) < h / 3
+    similarity = float(found[0].embedding @ enrolled.embedding)
+    assert similarity >= settings.match_threshold  # and it is still Lena

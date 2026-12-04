@@ -73,10 +73,11 @@ only* at separate doors. `FC_MIN_FACE_SIZE` ignores faces far in the background.
 toward the camera: as soon as a new face appears it scans, and it keeps scanning back to back (15–20
 frames a second) while any face in view has no name yet, so the moment someone looks up is not missed.
 Measured with a fake camera on a 4-core PC running both the server and the kiosk browser: the name was on
-screen 0.05–0.07 s after the face detector (which looks ten times a second) first saw the face, so within
-about 0.2 s of the face appearing. That held beside someone already standing there and at 2–3 m, and for a
+screen 0.07–0.17 s after the face detector (which looks ten times a second) first saw the face, so within
+about 0.25 s of the face appearing. That held beside someone already standing there and at 2–3 m, and for a
 quarter-second glance from someone walking past with their head turned, it came within 0.07 s of the
-glance. Scans are 960 px wide, so faces farther away are still large enough. Once everyone in view has a name, it goes
+glance. Scans are 960 px wide, so faces farther away are still large enough, and each scan also looks at
+640 and 400 px copies of the frame, where the noise of a dim room hides a face less. Once everyone in view has a name, it goes
 back to a scan every 0.65 s, and after 4 s it stops hurrying for someone who never faces the camera.
 For the best results:
 
@@ -86,12 +87,20 @@ For the best results:
 - Over Wi-Fi or a tunnel each scan also waits on the network: keep the kiosk on the workshop network,
   or run the browser on the server PC.
 
+**Every face found is recorded.** When the kiosk draws a box on a face, that face ends up on record: a
+registered person is signed in or out, and anyone else is saved as an unregistered face. The live box and
+the scans look for faces at the same sizes, so a face with a box is always one a scan can name; a face too
+small for a scan to name (under `FC_MIN_FACE_SIZE` in a 960 px scan) gets no box, and the kiosk asks the
+person to come a little closer instead.
+
 **Unregistered faces.** One scan that does not know a face proves little: someone walking past is often
-caught turned away or blurred. So the kiosk only takes a face for a stranger once they *stop* and it has
-seen them clearly (turned toward the camera, in focus) several times over a second; someone it has never
-seen clearly gets 2.5 s. People walking past get no card and are not saved. When the kiosk asks someone it
-does not recognise *"guest or team member?"*, it saves that face once (every stranger in view gets their own), shows the person the photo it kept, and logs a
-refused entry, so mentors know who came in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
+caught turned away or blurred. So the kiosk saves a face it does not know once it has seen it clearly
+(turned toward the camera, in focus) a few times over half a second, walking past or not, and logs a
+refused entry, so mentors know who came in. A face never seen clearly is not saved: that photo would be no
+use. It only asks *"guest or team member?"* once the person *stops* and it has seen them clearly several
+times over a second, or they have stayed in view for 5 s; someone it has never seen clearly gets 2.5 s.
+People walking past get no card. Every stranger in view gets their own saved face, and the card shows the
+person the photo it kept. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
 or later in the admin panel - can use the saved photos, so in a crowded doorway nobody has to point the
 camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
 faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
@@ -301,11 +310,15 @@ thumbnail for the admin panel. Matching compares a frame against every stored sa
 (a single matrix-vector product), which handles tens of thousands of samples easily.
 
 **The live face box** uses a second, lighter path so it can follow a moving face: about ten times
-a second the kiosk sends a 320 px frame to `/api/kiosk/detect`, which runs only YuNet (about 3 ms; its
-own detector instance, so a recognition scan never holds it up) and returns the boxes. Between answers
-the box glides toward the newest one and aims slightly ahead along the face's motion, so it does not
-trail behind; it fades out half a second after the face leaves. With `prefers-reduced-motion`, the box
-jumps to each new position instead of gliding.
+a second the kiosk sends a 640 px frame to `/api/kiosk/detect`, which runs only YuNet, on the frame and on
+a 400 px copy (about 8 ms; its own detector instance, so a recognition scan never holds it up), and
+returns the boxes. YuNet finds a small face at one size and misses it at another, so scans look at the
+same sizes (and at 960 px for faces farther away) with the box's detection threshold: every face with a
+box is found by the scan that names it. Between answers the box glides toward the newest one. While the
+face moves, the box aims slightly ahead along its motion so it does not trail behind; while it stands
+still, the box eases in gently so the detector's jitter of a pixel or two does not shake it. It fades out
+half a second after the face leaves. With `prefers-reduced-motion`, the box jumps to each new position
+instead of gliding.
 
 **Recognition** runs on every face in a scanned frame (largest first, up to `FC_KIOSK_MAX_FACES`) and the
 server decides for each person separately. The kiosk pairs each result with the box at the same place in
@@ -647,7 +660,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
 | `FC_MATCH_THRESHOLD` | `0.40` | Minimum cosine similarity to accept a match. Higher means stricter |
-| `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence |
+| `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence in a full-size frame (the live box, and scans at 640 and 400 px, use the lower of this and 0.7) |
 | `FC_MIN_FACE_SIZE` | `60` | Ignore faces narrower than this many pixels (too far away) |
 
 **Tuning tip:** SFace's reference threshold is 0.363. The default of 0.40 is a little stricter. Raise it
@@ -809,9 +822,9 @@ models are not downloaded.
   they register. Only admins can see older ones. Shorten the period if your school asks.
 - **Everyone in view counts:** the kiosk recognises every face in the frame (up to `FC_KIOSK_MAX_FACES`),
   not only the person at the screen, and logs them. Mount the camera so that it sees the doorway, not the
-  room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Unrecognised faces are saved only once a
-  stranger has stayed in front of the kiosk (when it asks "guest or team member?"); then every stranger in
-  that frame is saved, so a group can register from their own photos.
+  room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Unrecognised faces are saved once the
+  kiosk has seen them clearly for half a second, people walking past included, so every face it finds is
+  on record; every stranger in a frame is saved, so a group can register from their own photos.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small
   thumbnail, sign-in times) and who can see it, follow the school's rules and Taiwan's Personal Data
   Protection Act, and delete people who leave the team.

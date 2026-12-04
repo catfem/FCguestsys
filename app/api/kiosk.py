@@ -83,6 +83,7 @@ def detect(
     return FaceDetection(
         image_size=size,
         faces=[FaceSpot(box=f.box, score=f.score) for f in found[: settings.kiosk_max_faces]],
+        min_face_size=settings.min_face_size,
     )
 
 

@@ -1,6 +1,7 @@
 // Checks the kiosk's face tracks (web/assets/js/kiosk/tracks.js) on made-up tracker and scan
 // reports, with a fake clock: someone walking past is named at once and never taken for a
-// stranger; a stranger is offered registration only once they stop and have been seen clearly.
+// stranger; a stranger is offered registration only once they stop and have been seen clearly;
+// every face found ends up on record; a face too small to name is not taken for one found.
 //
 //   node scripts/check_tracks.mjs
 import { FaceTracks } from '../web/assets/js/kiosk/tracks.js';
@@ -13,9 +14,12 @@ const check = (ok, what) => { if (!ok) failures.push(what); };
 const SIZE = [960, 540];
 const box = (x, w = 110) => [x, 200, w, w];
 
-/** A face report from the tracker (320 px frames, so boxes are scaled down). */
+const MIN_FACE = 60; // the server's smallest face to name, in pixels of a 960 px scan
+
+/** A face report from the tracker (640 px frames, so boxes are scaled down). */
 function detected(tracks, faces) {
-  tracks.detected({ image_size: [320, 180], faces: faces.map((b) => ({ box: b.map((v) => v / 3), score: 0.9 })) }, clock);
+  const boxes = faces.map((b) => ({ box: b.map((v) => (v * 2) / 3), score: 0.9 }));
+  tracks.detected({ image_size: [640, 360], faces: boxes, min_face_size: MIN_FACE }, clock);
 }
 
 /** A scan of the frame taken now: each face's status ('recognized' / 'unknown') and clarity. */
@@ -66,12 +70,14 @@ function walkingPast(status, clear = true) {
   check(!tracks.urgent(), 'a named face is not urgent');
 }
 
-// 2. A stranger walking past without stopping: never a card, never a saved photo.
+// 2. A stranger walking past without stopping: never a card, but their face is saved (every
+// face found ends up on record), unless it was never seen clearly enough to be worth a photo.
 {
   const { urgentAtStart, card, capture } = walkingPast('unknown');
   check(urgentAtStart, 'a stranger walking past is scanned at once');
   check(!card, 'a stranger walking past gets no "not on file" card');
-  check(!capture, 'a stranger walking past is not saved');
+  check(capture, 'a stranger walking past, seen clearly, is saved');
+  check(!walkingPast('unknown', false).capture, 'a face never seen clearly is not saved');
 }
 
 // 3. A stranger who stops: offered registration after a second of clear views, photo saved.
@@ -133,8 +139,51 @@ function walkingPast(status, clear = true) {
   check(urgentUntil !== null && urgentUntil < 4100, `urgent scanning stops after a few seconds (until ${urgentUntil} ms)`);
 }
 
+// 7. Someone standing, with a box that jitters by a fifth of the face between reports: still
+// standing, so offered registration after about a second.
+{
+  const tracks = new FaceTracks({ onChange: () => {} });
+  let cardAt = null;
+  run(tracks, 2000, (t) => {
+    if (t % 100 === 0) detected(tracks, [box(400 + ((t / 100) % 2 ? 22 : -22))]);
+    if (t % 50 === 20) scanned(tracks, [{ at: box(400), status: 'unknown' }]);
+    if (cardAt === null && tracks.cards().some((c) => !c.result)) cardAt = t;
+  });
+  check(cardAt !== null && cardAt <= 1200, `a jittery box does not count as walking (card at ${cardAt} ms)`);
+}
+
+// 8. Someone who stays but keeps swaying (the tracker never sees them stop): a stranger by the
+// time they have been in view a few seconds.
+{
+  const tracks = new FaceTracks({ onChange: () => {} });
+  let cardAt = null;
+  run(tracks, 6000, (t) => {
+    const at = box(400 + 200 * Math.sin(t / 150));
+    if (t % 100 === 0) detected(tracks, [at]);
+    if (t % 50 === 20) scanned(tracks, [{ at, status: 'unknown' }]);
+    if (cardAt === null && tracks.cards().some((c) => !c.result)) cardAt = t;
+  });
+  check(cardAt !== null && cardAt <= 5100, `someone who stays gets a card even if they never stand still (at ${cardAt} ms)`);
+}
+
+// 9. A face too small for a scan to name: no box, not "found", no scanning back to back; the
+// kiosk asks them to come closer. Once followed, a face at the edge of that size stays found.
+{
+  let changes = 0;
+  const tracks = new FaceTracks({ onChange: () => { changes += 1; } });
+  detected(tracks, [box(400, 50)]);
+  check(tracks.visible().length === 0 && !tracks.urgent(), 'a face too small to name is not taken for one found');
+  check(tracks.far() && changes === 1, 'a face too small to name asks them to come closer (and redraws the caption)');
+  run(tracks, 1000, () => {});
+  check(!tracks.far(), 'the "come closer" goes once that face is gone');
+  run(tracks, 300, (t) => { if (t % 100 === 0) detected(tracks, [box(400, 64)]); });
+  check(tracks.visible().length === 1, 'a face big enough to name is found');
+  run(tracks, 1000, (t) => { if (t % 100 === 0) detected(tracks, [box(400, t % 200 ? 56 : 62)]); });
+  check(tracks.visible().length === 1 && tracks.tracks.length === 1, 'a found face at the edge of that size does not flicker');
+}
+
 if (failures.length) {
   for (const f of failures) console.error(`FAIL ${f}`);
   process.exit(1);
 }
-console.log('Tracks OK: walk-by, stranger, glance and back-to-back limits');
+console.log('Tracks OK: walk-by, stranger, recording, glance, size and back-to-back limits');

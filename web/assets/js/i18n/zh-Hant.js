@@ -154,6 +154,7 @@ export default {
       starting: '正在啟動攝影機。',
       looking: '正在尋找臉部。',
       holdStill: '已偵測到臉部，看一眼鏡頭即可。',
+      closer: '請再靠近鏡頭一點。',
       notOnFile: '偵測到臉部，但尚未登錄。',
       matched: '{name}，{time} 比對相似度 {percent}。',
       registering: '登錄中。請填寫資料，然後看向鏡頭。',

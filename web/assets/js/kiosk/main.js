@@ -99,12 +99,19 @@ const state = {
 };
 
 const camera = new Camera(els.video, { onLost: (err) => cameraFailed(err) });
-const tracks = new FaceTracks({ onChange: () => renderLive(), onMove: () => overlay.wake() });
+const SCAN_WIDTH = 960; // px: wider finds faces farther away
+const tracks = new FaceTracks({
+  onChange: () => renderLive(),
+  onMove: () => overlay.wake(),
+  // Scans send frames this wide, or the camera's width if it is narrower (never upscaled).
+  scanWidth: () => Math.min(SCAN_WIDTH, els.video.videoWidth || SCAN_WIDTH),
+});
 const overlay = new FaceOverlay($('#overlay'), els.video, els.stage, { tracks, describe });
 const scanner = new Scanner({
   camera,
   getMode: () => state.mode,
-  // Save a stranger's face on the scans that offer them registration (not a passer-by's).
+  width: SCAN_WIDTH,
+  // Save an unknown face once it has been seen clearly a few times (see tracks.js).
   getCapture: () => tracks.wantsCapture(),
   isEmpty: () => tracks.empty(),
   isUrgent: () => tracks.urgent(),
@@ -188,7 +195,10 @@ function renderLive() {
 }
 
 function liveCaption(cards) {
-  if (!cards.length) return [tracks.visible().length ? 'kiosk.caption.holdStill' : 'kiosk.caption.looking'];
+  if (!cards.length) {
+    if (tracks.visible().length) return ['kiosk.caption.holdStill'];
+    return [tracks.far() ? 'kiosk.caption.closer' : 'kiosk.caption.looking'];
+  }
   if (cards.length > 1) return ['kiosk.caption.group', { count: cards.length }];
   const { result } = cards[0];
   if (!result) return ['kiosk.caption.notOnFile'];

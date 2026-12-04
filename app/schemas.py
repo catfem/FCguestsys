@@ -242,6 +242,9 @@ class FaceDetection(BaseModel):
 
     image_size: tuple[int, int]
     faces: list[FaceSpot]
+    # A scan only names faces at least this wide, in pixels of the frame it scans: the kiosk
+    # does not take a smaller face for one it found (it asks the person to come closer).
+    min_face_size: int = 0
 
 
 AccessCode = Literal["ok", "disabled", "pending", "expired"]
