@@ -188,6 +188,17 @@ class PeopleService:
         self._index_samples(samples)
         return samples
 
+    def add_detected(self, person: Person, detected: Sequence[DetectedFace]) -> list[FaceSample]:
+        """Add faces already found (e.g. a face saved at the kiosk) as samples of `person`."""
+        self._ensure_not_registered(detected, allow_person_id=person.id)
+        samples = self._create_samples(person, detected)
+        self.db.flush()
+        return samples
+
+    def index_samples(self, samples: Sequence[FaceSample]) -> None:
+        """Make samples recognisable; call after the commit that saved them."""
+        self._index_samples(samples)
+
     def get_sample(self, sample_id: int) -> FaceSample:
         sample = self.db.get(FaceSample, sample_id)
         if sample is None:

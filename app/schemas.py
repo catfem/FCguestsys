@@ -534,6 +534,14 @@ class Message(BaseModel):
 
 
 # ------------------------------------------------------------ unregistered faces
+class CaptureSuggestion(BaseModel):
+    """The registered person an unregistered face looks most like (below the match threshold)."""
+
+    person_id: int
+    full_name: str
+    similarity: float
+
+
 class UnknownFaceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -542,6 +550,13 @@ class UnknownFaceOut(BaseModel):
     last_seen_at: UTCDateTime
     sightings: int
     sample_count: int
+    suggestion: CaptureSuggestion | None = None  # only in the captures list
+
+
+class CaptureAssign(BaseModel):
+    """This unregistered face is someone already registered: add its photos to them."""
+
+    person_id: int
 
 
 # ------------------------------------------------------------------- presence

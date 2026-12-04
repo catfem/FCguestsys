@@ -273,6 +273,25 @@
 .face-body { display: grid; gap: 3px; align-content: start; min-width: 0; }
 .face-body strong { font-family: var(--font-display); font-stretch: 110%; font-weight: 800; font-size: 17px; }
 .face-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.face-suggestion { color: var(--accent-fg); }
+
+/* "This is…": pick who an unregistered face is */
+.assign-head { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.assign-head .face-photo { width: 72px; }
+.pick-list { max-height: min(320px, 40dvh); overflow: auto; border: 1px solid var(--rule-2); }
+.pick-list button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); align-items: center; width: 100%;
+  padding: 8px var(--s3); border: 0; border-bottom: 1px solid var(--rule); background: transparent; color: var(--fg);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.pick-list li:last-child button { border-bottom: 0; }
+.pick-list button:hover { background: var(--surface); }
+.pick-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pick-list button[aria-selected="true"] { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+.pick-who { display: grid; gap: 1px; min-width: 0; }
+.pick-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-empty { display: grid; place-items: center; padding: var(--s5); }
+.pick-choice { color: var(--fg-2); }
 
 /* ================================================================ calendar */
 .cal-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr); gap: var(--s7); align-items: start; }

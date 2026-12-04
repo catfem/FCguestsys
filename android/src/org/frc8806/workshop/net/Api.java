@@ -336,6 +336,11 @@ public final class Api {
         return object("/api/admin/captures/" + captureId + "/register", form);
     }
 
+    /** This saved face is someone already registered: add its photos to them. */
+    public JSONObject assignCapture(int captureId, int personId) throws IOException {
+        return object("POST", "/api/admin/captures/" + captureId + "/assign", json("person_id", personId));
+    }
+
     public void deleteCapture(int captureId) throws IOException {
         delete("/api/admin/captures/" + captureId);
     }

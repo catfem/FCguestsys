@@ -96,6 +96,54 @@ def test_admin_lists_registers_and_deletes_unregistered_faces(admin_client):
     assert admin_client.get("/api/admin/captures").json() == []
 
 
+def test_a_missed_face_is_assigned_to_who_it_really_is(admin_client):
+    """The kiosk did not know Kai from a new angle: an admin says who it is, and Kai's
+    samples grow, so the kiosk knows that angle next time."""
+    kai = register(admin_client, RED, full_name="Kai").json()["person"]
+    angle = (0, 150, 255)  # close to Kai's face, below the match threshold
+    scan_capturing(admin_client, angle)
+    scan_capturing(admin_client, GREEN)  # a stranger: nobody it looks like
+    faces = admin_client.get("/api/admin/captures").json()
+    missed, stranger = sorted(faces, key=lambda f: f["suggestion"] is None)
+    assert missed["suggestion"]["person_id"] == kai["id"]
+    assert missed["suggestion"]["full_name"] == "Kai"
+    assert 0.75 <= missed["suggestion"]["similarity"] < 0.9
+    assert stranger["suggestion"] is None
+    assert scan(admin_client, angle).json()["status"] != "recognized"
+
+    before = len(admin_client.get(f"/api/admin/people/{kai['id']}").json()["samples"])
+    person = admin_client.post(
+        f"/api/admin/captures/{missed['id']}/assign", json={"person_id": kai["id"]}
+    ).json()
+    assert person["full_name"] == "Kai" and len(person["samples"]) == before + 1
+    assert [f["id"] for f in admin_client.get("/api/admin/captures").json()] == [stranger["id"]]
+    with admin_client.app.state.session_factory() as db:
+        moved = db.query(AccessEvent).filter_by(reason_code="unregistered", person_id=kai["id"])
+        assert moved.count() >= 1 and {e.person_name for e in moved} == {"Kai"}
+
+    recognized = scan(admin_client, angle).json()
+    assert recognized["status"] == "recognized" and recognized["person"]["id"] == kai["id"]
+
+    gone = admin_client.post(
+        f"/api/admin/captures/{missed['id']}/assign", json={"person_id": kai["id"]}
+    )
+    assert gone.status_code == 404 and gone.json()["code"] == "capture_not_found"
+
+
+def test_a_saved_face_is_not_assigned_to_the_wrong_person(admin_client):
+    kai = register(admin_client, RED, full_name="Kai").json()["person"]
+    scan_capturing(admin_client, GREEN)
+    [face] = admin_client.get("/api/admin/captures").json()
+    register(admin_client, GREEN, full_name="Lee")  # registered with new photos meanwhile
+    wrong = admin_client.post(
+        f"/api/admin/captures/{face['id']}/assign", json={"person_id": kai["id"]}
+    )
+    assert wrong.status_code == 409 and wrong.json()["params"]["name"] == "Lee"
+    missing = admin_client.post(f"/api/admin/captures/{face['id']}/assign", json={"person_id": 999})
+    assert missing.status_code == 404 and missing.json()["code"] == "person_not_found"
+    assert len(admin_client.get("/api/admin/captures").json()) == 1  # nothing changed
+
+
 def test_unregistered_faces_expire(client):
     scan_capturing(client, RED)
     with client.app.state.session_factory() as db:

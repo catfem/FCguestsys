@@ -78,7 +78,9 @@ The server checks every request, so the app cannot do more than the account may.
   photos and recent scans; approve, sign in or out, edit, delete. **Add** a member or guest, with
   face photos from the camera or the gallery.
 - **More**: hours, the attendance calendar (mark team days), points (give or take points, the
-  leaderboard), the scan log, unregistered faces (register one from its saved photo), accounts
+  leaderboard), the scan log, unregistered faces (**Who is it?**: someone already registered
+  whom the kiosk missed, with the closest match first, so their photos teach the kiosk that angle; or
+  register them from the saved photo), accounts
   (add, role, reset password, turn off), paired kiosk screens, and System (workshop rules, the
   data export ZIP and the daily copies, maintenance).
 - **Downloads**: the data export ZIP and the daily copies are saved to the phone's Downloads folder.

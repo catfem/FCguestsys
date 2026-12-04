@@ -31,6 +31,7 @@ from app.schemas import (
     AdminCreateForm,
     CalendarDayDetail,
     CalendarMonth,
+    CaptureAssign,
     ExportArchive,
     ExportInfo,
     FaceSampleOut,
@@ -158,7 +159,8 @@ def presence(db: DbDep, settings: SettingsDep) -> PresenceReport:
 # ------------------------------------------------------------ unregistered faces
 @router.get("/captures")
 def list_captures(captures: CapturesDep) -> list[UnknownFaceOut]:
-    return [UnknownFaceOut.model_validate(u) for u in captures.list()]
+    """Saved unregistered faces, newest first, each with who it may be (`suggestion`)."""
+    return captures.list_with_suggestions()
 
 
 @router.get("/captures/{capture_id}/photo")
@@ -184,6 +186,15 @@ def register_capture(
         status=form.status,
         valid_until=form.valid_until,
     )
+    return PersonDetail.model_validate(people.get(person.id))
+
+
+@router.post("/captures/{capture_id}/assign")
+def assign_capture(
+    capture_id: int, body: CaptureAssign, captures: CapturesDep, people: PeopleDep
+) -> PersonDetail:
+    """This face is someone already registered: its photos become more samples of theirs."""
+    person, _ = captures.assign(captures.get(capture_id), body.person_id)
     return PersonDetail.model_validate(people.get(person.id))
 
 

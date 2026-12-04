@@ -76,6 +76,16 @@ or later in the admin panel - can use the saved photos, so in a crowded doorway 
 camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
 faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
 
+**Teaching the kiosk a face it missed.** Sometimes the kiosk does not recognise someone who *is* registered -
+a new angle, a hood, poor light - and saves them as an unregistered face. Each saved face says who it *may
+be*: the registered person it looks most like, when that is close but below `FC_MATCH_THRESHOLD`. On the
+*In & out* page, **This is Kai…** (or **This is…** and a search) adds the face's saved photos to that person
+as more face samples, moves the visits the kiosk logged for it to them, and deletes the saved face. The kiosk
+then knows them from that angle too: the more such photos a person has, the less often they are missed. A
+photo that already belongs to someone else is refused. Choose carefully: the wrong person would be
+recognised as them; the photos can be deleted again from that person's page. The app does the same under
+**Who is it?**.
+
 **Registering a group.** When several new faces are in view, the kiosk offers *"We're on the team"* or
 *"We're visiting"* under the list. Each person then gets the form in turn ("Person 2 of 4"), with their own
 saved photo, so nobody has to step up to the camera. The details a group usually shares are filled in from
@@ -638,6 +648,8 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/admin/presence` | admin | Who is in now, members not in, unregistered faces today, late nights |
 | `GET/DELETE` | `/api/admin/captures[/{id}]` · `/{id}/photo` | admin | Unregistered faces |
 | `POST` | `/api/admin/captures/{id}/register` | admin | Create a person from a saved face |
+| `POST` | `/api/admin/captures/{id}/assign` | admin | `{"person_id"}`: the saved face is someone already registered; its photos become theirs (the list's `suggestion` says who it may be) |
+| `GET` | `/api/auth/alerts` | account | What the app should notify this account about (`closing`: past closing time, who is still in) |
 | `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not |
 | `PUT/DELETE` | `/api/admin/calendar/{date}/team-day` | admin | Mark or unmark a team day |
 | `GET` | `/api/admin/points?period=` | admin | Leaderboard for `season`, `month` or `week`, with rules |

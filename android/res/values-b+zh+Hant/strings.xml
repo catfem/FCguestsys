@@ -314,6 +314,18 @@
     <string name="register">登記</string>
     <string name="delete_face_title">要刪除未登記臉孔 #%1$d 嗎？</string>
     <string name="delete_face_text">儲存的照片會一併刪除。若此人再次出現，簽到機會重新儲存。</string>
+    <string name="face_who">是誰？</string>
+    <string name="face_may_be">可能是 %1$s</string>
+    <string name="face_is">是 %1$s</string>
+    <string name="face_someone_registered">已登記的人…</string>
+    <string name="face_someone_new">新的人：登記</string>
+    <string name="face_assign_title">要把照片加到 %1$s 嗎？</string>
+    <string name="face_assign">加入照片</string>
+    <string name="face_assigned">已把照片加到 %1$s。簽到機現在也能從這個角度認出他。</string>
+    <string name="pick_title">未登記臉孔 #%1$d 是誰？</string>
+    <string name="pick_find">用姓名或隊員編號搜尋</string>
+    <string name="pick_none">找不到這個名字。</string>
+    <string name="pick_looks_like">和這張臉最像</string>
 
     <!-- 出勤時數 -->
     <string name="hours_title">出勤時數</string>
@@ -576,6 +588,9 @@
     <string name="qr_new">產生新的</string>
     <string name="qr_linked">%1$s 已連結到 %2$s。</string>
 
+    <plurals name="face_assign_text">
+        <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出他，這張臉孔的紀錄也會轉到他名下。</item>
+    </plurals>
     <plurals name="late_title">
         <item quantity="other">午夜過後：仍有 %d 人簽到中</item>
     </plurals>

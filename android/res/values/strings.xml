@@ -317,6 +317,18 @@
     <string name="register">Register</string>
     <string name="delete_face_title">Delete unregistered face #%1$d?</string>
     <string name="delete_face_text">The saved photos are deleted too. If this person comes back, the kiosk saves them again.</string>
+    <string name="face_who">Who is it?</string>
+    <string name="face_may_be">May be %1$s</string>
+    <string name="face_is">It is %1$s</string>
+    <string name="face_someone_registered">Someone already registered…</string>
+    <string name="face_someone_new">Someone new: register them</string>
+    <string name="face_assign_title">Add these photos to %1$s?</string>
+    <string name="face_assign">Add the photos</string>
+    <string name="face_assigned">Added the photos to %1$s. The kiosk now knows them from this angle too.</string>
+    <string name="pick_title">Who is unregistered face #%1$d?</string>
+    <string name="pick_find">Find by name or team number</string>
+    <string name="pick_none">Nobody by that name.</string>
+    <string name="pick_looks_like">Looks most like this face</string>
 
     <!-- Hours -->
     <string name="hours_title">Hours</string>
@@ -579,6 +591,10 @@
     <string name="qr_new">New code</string>
     <string name="qr_linked">%1$s is now linked to %2$s.</string>
 
+    <plurals name="face_assign_text">
+        <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+        <item quantity="other">The %1$d saved photos are added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+    </plurals>
     <plurals name="late_title">
         <item quantity="one">After midnight: %d person still signed in</item>
         <item quantity="other">After midnight: %d people still signed in</item>
