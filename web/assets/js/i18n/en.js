@@ -126,6 +126,7 @@ export default {
     figure: 'Fig. 1',
     workshop: 'Workshop',
     openUntil: 'Open until {time}',
+    openUntilMidnight: 'Open until midnight',
     openLate: 'Open until everyone leaves',
     closed: 'Closed',
     site: {
@@ -804,6 +805,9 @@ export default {
       copy: 'Copy',
       copied: 'Copied',
       done: 'Done',
+      profile: 'At the kiosk',
+      profileNone: 'Not linked',
+      profileHelp: 'Who this person is at the kiosk. Past closing time the app notifies the linked mentors who are still in, or every mentor and admin when none of them is.',
     },
 
     kiosks: {

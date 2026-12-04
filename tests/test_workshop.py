@@ -83,26 +83,39 @@ def test_site_status_counts_who_is_in(admin_client):
 
 
 @pytest.mark.parametrize(
-    ("local", "anyone_in", "is_open", "past_closing"),
+    ("closing", "local", "anyone_in", "is_open", "past_closing"),
     [
-        ("2026-12-02 19:30", False, True, False),  # before closing time: open, empty or not
-        ("2026-12-02 23:38", True, True, True),  # past closing, people still in: still open
-        ("2026-12-02 23:38", False, False, True),  # the last one has left: closed
-        ("2026-12-03 00:40", True, True, True),  # a late night is past closing too
-        ("2026-12-03 00:40", False, False, True),
-        ("2026-12-03 07:00", False, True, False),  # morning: before closing time again
+        ("21:00", "2026-12-02 19:30", False, True, False),  # before closing: open, empty or not
+        ("21:00", "2026-12-02 23:38", True, True, True),  # past closing, people in: still open
+        ("21:00", "2026-12-02 23:38", False, False, True),  # the last one has left: closed
+        ("21:00", "2026-12-03 00:40", True, True, True),  # a late night is past closing too
+        ("21:00", "2026-12-03 00:40", False, False, True),
+        ("21:00", "2026-12-03 07:00", False, True, False),  # morning: before closing again
+        # Midnight (the default) closes the evening before it, not the morning of that date.
+        ("00:00", "2026-12-02 23:38", False, True, False),
+        ("00:00", "2026-12-03 00:00", True, True, True),
+        ("00:00", "2026-12-03 00:40", False, False, True),
+        ("00:00", "2026-12-03 05:59", True, True, True),
+        ("00:00", "2026-12-03 06:00", False, True, False),
+        ("01:30", "2026-12-03 01:00", False, True, False),
+        ("01:30", "2026-12-03 01:30", False, False, True),
     ],
 )
 def test_workshop_stays_open_until_the_last_person_leaves(
-    tmp_path, local, anyone_in, is_open, past_closing
+    tmp_path, closing, local, anyone_in, is_open, past_closing
 ):
     engine = create_db_engine(f"sqlite:///{tmp_path / 'site.db'}")
     Base.metadata.create_all(engine)
     with create_session_factory(engine)() as db:
         db.add(Person(full_name="Late builder", person_type=PersonType.USER, is_inside=anyone_in))
         db.commit()
-        site = site_status(db, Settings(), utc(local))
-    assert (site.open, site.past_closing, site.closes_at) == (is_open, past_closing, "21:00")
+        settings = Settings(_env_file=None, closing_time=closing)
+        site = site_status(db, settings, utc(local))
+    assert (site.open, site.past_closing, site.closes_at) == (is_open, past_closing, closing)
+
+
+def test_closing_time_defaults_to_midnight():
+    assert Settings(_env_file=None).closing_time == time(0, 0)
 
 
 def test_manual_presence_change_is_logged(admin_client):
@@ -195,19 +208,20 @@ def test_auto_sign_out_waits_for_the_end_of_the_night(client):
 
         attendance = Attendance(db, client.app.state.settings)
         # Still shown as inside after closing and after midnight, so a late stay is visible.
-        assert attendance.auto_sign_out(utc("2026-12-01 21:30")) == []
+        assert attendance.auto_sign_out(utc("2026-12-01 23:59")) == []
         assert attendance.auto_sign_out(utc("2026-12-02 05:59")) == []
         assert attendance.auto_sign_out(utc("2026-12-02 06:00")) == ["Late leaver"]
         assert attendance.auto_sign_out(utc("2026-12-02 06:30")) == []  # nothing left to do
 
         last = db.query(AccessEvent).order_by(AccessEvent.id.desc()).first()
         assert last.direction == Direction.OUT and last.source == "auto"
-        # Hours stop at closing time, not at 06:00.
-        assert last.created_at == utc("2026-12-01 21:00") and last.reason_code == "closing"
+        # Hours stop at closing time (midnight by default), not at 06:00.
+        assert last.created_at == utc("2026-12-02 00:00") and last.reason_code == "closing"
         assert db.get(Person, person.id).is_inside is False
 
 
 def test_auto_sign_out_time_is_configurable(client):
+    client.app.state.settings.closing_time = time(21, 0)
     client.app.state.settings.auto_sign_out_time = time(21, 15)
     with client.app.state.session_factory() as db:
         attendance = Attendance(db, client.app.state.settings)
@@ -215,11 +229,22 @@ def test_auto_sign_out_time_is_configurable(client):
 
 
 def test_entering_after_closing_lasts_until_midnight(client):
-    register(client, RED, full_name="Build night")
+    settings = client.app.state.settings
+    settings.closing_time = time(21, 0)
     with client.app.state.session_factory() as db:
-        attendance = Attendance(db, client.app.state.settings)
+        attendance = Attendance(db, settings)
         assert attendance.sign_out_deadline(utc("2026-12-01 21:30")) == utc("2026-12-02 00:00")
         assert attendance.sign_out_deadline(utc("2026-12-01 08:00")) == utc("2026-12-01 21:00")
+
+
+def test_a_midnight_closing_ends_the_day_that_began(client):
+    settings = client.app.state.settings
+    settings.closing_time = time(0, 0)
+    with client.app.state.session_factory() as db:
+        attendance = Attendance(db, settings)
+        assert attendance.sign_out_deadline(utc("2026-12-01 08:00")) == utc("2026-12-02 00:00")
+        assert attendance.sign_out_deadline(utc("2026-12-01 23:59")) == utc("2026-12-02 00:00")
+        assert attendance.auto_sign_out_at(utc("2026-12-01 19:00")) == utc("2026-12-02 06:00")
 
 
 def test_auto_sign_out_can_be_turned_off(client):

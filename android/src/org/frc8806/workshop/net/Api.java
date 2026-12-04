@@ -209,6 +209,11 @@ public final class Api {
         return result;
     }
 
+    /** What to notify this account about: {"closing": {...} or null}. */
+    public JSONObject alerts() throws IOException {
+        return object("GET", "/api/auth/alerts", null);
+    }
+
     /** Student mode: the student this phone is linked to. */
     public JSONObject studentMe() throws IOException {
         return object("GET", "/api/student/me", null);

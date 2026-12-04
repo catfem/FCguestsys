@@ -1,7 +1,7 @@
 # 8806 Workshop — Android app
 
 A phone app for mentors and admins: it runs the workshop from a phone, talking to the FCguestsys
-server's API, and sends a notification when someone is still signed in after midnight. Students can
+server's API, and notifies the mentors still in the workshop past closing time. Students can
 link their own phone too (student mode, for now a placeholder). Every screen is native Android (no
 web view). The kiosk is not in the app: it runs in a browser on the workshop's tablet or computer.
 
@@ -84,11 +84,17 @@ The server checks every request, so the app cannot do more than the account may.
 - **Downloads**: the data export ZIP and the daily copies are saved to the phone's Downloads folder.
 - **A student's phones**: on a student's page, the phones linked to them, with **Unlink**, and
   **Link a phone**, which shows a QR code for the student to scan (see above).
-- **Late-night alerts**: every 15 minutes (the shortest Android allows) the app asks the server
-  who is in. Between 00:00 and 06:00 workshop time, if anyone is still signed in, it notifies
-  *"After midnight: 2 people still signed in"* with their names; tapping opens In & out. It uses
-  the sign-in in the app, which lasts `FC_SESSION_MAX_AGE_SECONDS` (8 hours by default): set it to
-  e.g. `86400` in the server's `.env` for alerts through the night. Settings turns them off.
+- **Closing-time alerts**: the workshop does not close at `FC_CLOSING_TIME` (midnight by default);
+  it stays open until the last person leaves. Every 15 minutes (the shortest Android allows) the
+  app asks the server (`GET /api/auth/alerts`) whether to tell you anything. Past closing time, if
+  your account is linked to its kiosk profile (**Accounts → At the kiosk**) and you are still
+  signed in at the kiosk, it notifies *"Past closing time (00:00) · Still in with you: Amy Lin."*,
+  or *"You are the last one in"*. When none of the linked mentors is in but someone is, every
+  mentor and admin is told who. Once a night, and again only when someone new comes in; tapping
+  opens In & out. It uses the sign-in in the app, which lasts `FC_SESSION_MAX_AGE_SECONDS` (8 hours
+  by default): set it to e.g. `86400` in the server's `.env` for alerts through the night.
+  Settings turns them off. With an older server (no alerts) it notifies after midnight, as before.
+- **Accounts → At the kiosk**: who an account is at the kiosk (admins set it for any account).
 
 A kiosk screen is paired from its own browser (admin panel → System → Kiosk screens → **Pair this
 browser**); the app lists paired screens and removes them.

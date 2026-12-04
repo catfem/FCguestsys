@@ -121,6 +121,7 @@ export default {
     figure: '圖 1',
     workshop: '工作室',
     openUntil: '開放至 {time}',
+    openUntilMidnight: '開放至午夜 12 點',
     openLate: '開放至所有人離開',
     closed: '已關閉',
     site: {
@@ -798,6 +799,9 @@ export default {
       copy: '複製',
       copied: '已複製',
       done: '完成',
+      profile: '簽到身分',
+      profileNone: '未連結',
+      profileHelp: '這個帳號在簽到機上是誰。過了關門時間，App 會通知仍在場的已連結指導老師；若他們都不在，就通知所有指導老師與管理員。',
     },
 
     kiosks: {

@@ -254,6 +254,16 @@ class Account(Base):
     session_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Who this account is at the kiosk (a mentor's own profile): past closing time, only the
+    # accounts whose person is still in the workshop are notified.
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="SET NULL"), index=True
+    )
+    person: Mapped[Person | None] = relationship()
+
+    @property
+    def person_name(self) -> str | None:
+        return self.person.full_name if self.person else None
 
 
 class LinkCode(Base):

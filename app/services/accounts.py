@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Account, AccountRole, utcnow
+from app.models import Account, AccountRole, Person, utcnow
 from app.services.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError
 
 MIN_PASSWORD = 10
@@ -57,6 +57,10 @@ def verify_password(password: str, stored: str) -> bool:
 
 # Checked when the username does not exist, so a wrong username takes as long as a wrong password.
 _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
+
+
+class KEEP:
+    """An update argument that was not given (unlike None, which clears it)."""
 
 
 def temporary_password() -> str:
@@ -136,7 +140,9 @@ class AccountService:
             )
 
     # --------------------------------------------------------------- managing
-    def create(self, username: str, display_name: str, role: AccountRole) -> tuple[Account, str]:
+    def create(
+        self, username: str, display_name: str, role: AccountRole, person_id: int | None = None
+    ) -> tuple[Account, str]:
         username = username.strip().lower()
         if not USERNAME.match(username):
             raise InvalidInputError(
@@ -154,10 +160,17 @@ class AccountService:
             role=role,
             password_hash=hash_password(password),
             must_change_password=True,
+            person_id=self._person(person_id),
         )
         self.db.add(account)
         self.db.commit()
         return account, password
+
+    def _person(self, person_id: int | None) -> int | None:
+        """A kiosk profile to link: it must exist."""
+        if person_id is not None and self.db.get(Person, person_id) is None:
+            raise NotFoundError("This person no longer exists.", "person_not_found")
+        return person_id
 
     def update(
         self,
@@ -166,10 +179,14 @@ class AccountService:
         display_name: str | None = None,
         role: AccountRole | None = None,
         is_active: bool | None = None,
+        person_id: int | type[KEEP] | None = KEEP,
     ) -> Account:
+        """Change what is given. `person_id=None` unlinks the kiosk profile."""
         account = self.get(account_id)
         if display_name is not None and display_name.strip():
             account.display_name = display_name.strip()
+        if person_id is not KEEP:
+            account.person_id = self._person(person_id)
         changes_access = (role is not None and role != account.role) or (
             is_active is not None and is_active != account.is_active
         )

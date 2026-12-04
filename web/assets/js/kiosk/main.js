@@ -553,18 +553,23 @@ function renderLocation() {
   els.location.textContent = getLanguage() === 'zh-Hant' && zh ? zh : en;
 }
 
+/** Minutes since 06:00: a workshop day runs from 06:00 to 06:00 the next morning. */
+const minutesIntoDay = (hours, minutes) => (((hours - 6) * 60 + minutes) % 1440 + 1440) % 1440;
+
 /**
- * "Open until 21:00". Past closing time the workshop stays open while anyone is in ("Open until
- * everyone leaves") and is closed only once the last person has signed out.
+ * "Open until midnight". Past closing time the workshop stays open while anyone is in ("Open
+ * until everyone leaves"; the mentors still there get a notice on their phone) and is closed
+ * only once the last person has signed out. Like the server, a closing time before 06:00
+ * (00:00 by default) ends the evening before it.
  */
 function renderOpenNote(now = new Date()) {
   const closing = state.config.closing_time;
-  const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  // Like the server: past closing time, or the small hours (00:00-06:00).
-  const past = current >= closing || now.getHours() < 6;
+  const [ch, cm] = closing.split(':').map(Number);
+  const past = state.site?.past_closing ?? (minutesIntoDay(now.getHours(), now.getMinutes()) >= minutesIntoDay(ch, cm));
   const site = state.site;
   const inside = site ? site.students_inside + site.mentors_inside + site.guests_inside : 0;
-  const key = !past ? 'kiosk.openUntil' : inside > 0 ? 'kiosk.openLate' : 'kiosk.closed';
+  const key = !past ? (closing === '00:00' ? 'kiosk.openUntilMidnight' : 'kiosk.openUntil')
+    : inside > 0 ? 'kiosk.openLate' : 'kiosk.closed';
   els.openNote.textContent = t(key, { time: closing });
   els.openNote.toggleAttribute('data-closed', key === 'kiosk.closed');
 }

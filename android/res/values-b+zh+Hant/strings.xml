@@ -54,8 +54,8 @@
     <string name="setup_account">帳號</string>
     <string name="setup_signed_in">已登入：%1$s・%2$s</string>
     <string name="setup_signed_out">尚未登入。</string>
-    <string name="setup_alerts">深夜提醒</string>
-    <string name="setup_alerts_text">00:00 後仍有人簽到中時通知這支手機。登入此 App 期間每 15 分鐘檢查一次。</string>
+    <string name="setup_alerts">關門提醒</string>
+    <string name="setup_alerts_text">過了關門時間，若你還在工作室，或仍有人在而已連結的指導老師都不在，就通知這支手機。登入此 App 期間每 15 分鐘檢查一次。</string>
     <string name="setup_version">App 版本 %1$s</string>
 
     <!-- 自簽憑證 -->
@@ -414,6 +414,10 @@
     <string name="account_reset_text">對方會在所有裝置上被登出，並取得一組臨時密碼，下次登入時必須更改。</string>
     <string name="account_delete_title">要刪除 %1$s 的帳號嗎？</string>
     <string name="account_delete_text">對方將無法再登入。他給過的分數仍會保留他的名字。</string>
+    <string name="account_profile">簽到身分</string>
+    <string name="account_profile_title">%1$s 在簽到機上是誰？</string>
+    <string name="account_profile_none">未連結</string>
+    <string name="account_profile_line">簽到身分：%1$s</string>
     <string name="account_add">新增帳號</string>
     <string name="account_add_help">管理員管理一切；指導老師負責工作室日常；檢視者只能查看。</string>
     <string name="account_create">建立帳號</string>
@@ -492,13 +496,17 @@
     <string name="more_kiosks">當作簽到機的螢幕</string>
     <string name="more_system">設定、資料匯出與維護</string>
     <string name="more_this_phone">這支手機</string>
-    <string name="more_settings">伺服器網址與深夜提醒</string>
+    <string name="more_settings">伺服器網址與關門提醒</string>
     <string name="more_sign_out">在這支手機上登出</string>
 
     <!-- 通知 -->
-    <string name="channel_name">深夜留校</string>
-    <string name="channel_text">午夜過後仍有人在工作室簽到中</string>
+    <string name="channel_name">關門提醒</string>
+    <string name="channel_text">過了關門時間，你或學生仍在工作室</string>
     <string name="late_text">%1$s。請確認他們是否真的還在。</string>
+    <string name="closing_title">已過關門時間（%1$s）</string>
+    <string name="closing_you_last">你是最後一位還在的人。離開時請在簽到機簽退。</string>
+    <string name="closing_you_and">和你一起還在的人：%1$s。</string>
+    <string name="closing_others">仍在場：%1$s。請確認他們是否真的還在。</string>
 
     <!-- 數量 -->
     <!-- 掃描後台的 QR 碼 -->

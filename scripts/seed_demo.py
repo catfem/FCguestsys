@@ -264,6 +264,10 @@ class Clock:
     def at(self, day: date, clock: time) -> datetime:
         return datetime.combine(day, clock, tzinfo=self.tz).astimezone(UTC).replace(tzinfo=None)
 
+    def closing_on(self, day: date) -> datetime:
+        """Closing time of that workshop day: 00:00 (the default) is the midnight after it."""
+        return self.at(day + timedelta(days=1) if self.closing < time(6) else day, self.closing)
+
 
 LATE_NIGHT_DAYS_AGO = 3
 
@@ -295,15 +299,14 @@ def _visits(
         else:
             start = time(16, rng.choice((20, 30, 40, 50)))
             end = time(rng.choice((19, 20, 20, 21)), rng.choice((0, 10, 30, 45)))
-        end = min(end, clock.closing)
         entered = clock.at(day, start)
-        left = clock.at(day, end)
+        left = min(clock.at(day, end), clock.closing_on(day))
         if back == 0:
             if entered >= clock.now:
                 continue
             visits.append((entered, None if left > clock.now else left, False))
         elif back == 1 and demo.key == "builder":
-            visits.append((entered, clock.at(day, clock.closing), True))  # forgot to sign out
+            visits.append((entered, clock.closing_on(day), True))  # forgot to sign out
         else:
             visits.append((entered, left, False))
     return visits

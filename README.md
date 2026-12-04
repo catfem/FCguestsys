@@ -38,15 +38,23 @@ signed in after **00:00** (local time, `Asia/Taipei` = GMT+8) turns the page and
 midnight: 2 people are still signed in"*, with a **Sign out** button per person. A watcher notes each late
 night once per person, and the page keeps the last 30 days of them; the calendar marks those nights too.
 
-**Closing time.** The workshop does not close while anyone is in. Before `FC_CLOSING_TIME` (21:00) the kiosk
-header reads *"Open until 21:00"*; after it, *"Open until everyone leaves"* while anyone is signed in, and
-*"Closed"* once the last person has signed out. Signing in after closing time opens it again, and
+**Closing time.** The workshop does not close on anyone. Before `FC_CLOSING_TIME` (00:00, midnight) the
+kiosk header reads *"Open until midnight"*; after it, *"Open until everyone leaves"* while anyone is signed
+in, and *"Closed"* once the last person has signed out. Signing in after closing time opens it again, and
 `GET /api/kiosk/status` reports the same (`open`, `past_closing`). Whoever signs out properly gets every
-hour they stayed.
+hour they stayed. A closing time before 06:00 belongs to the night after that day: 00:00 closes the evening
+before it, not the morning of that date.
+
+Past closing time the **mentors still in the workshop get a notification** on their phone, from the
+Android app: *"Past closing time (00:00): you and 2 others are still in."* "Still in" means an
+account linked to its kiosk profile (admin panel: **Accounts → At the kiosk**) whose person is
+signed in at the kiosk. When none of the linked mentors is in, every mentor and admin hears about who is
+left, so a student is never there alone without anyone knowing. The app asks `GET /api/auth/alerts`
+every 15 minutes and notifies once a night (again only if someone new comes in).
 
 People who never sign out stay on the In & out page through the night, so a late stay is
 visible, and are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00 by default). Their exit is recorded at
-`FC_CLOSING_TIME` (21:00), or at midnight if they came in after closing, and marked *auto* in the log, so a
+`FC_CLOSING_TIME` (00:00), or at midnight if they came in after closing, and marked *auto* in the log, so a
 forgotten sign-out does not add a night of hours. Admins also have **Sign everyone out** on the overview,
 and every manual change of "inside" is logged with the source *admin*.
 
@@ -100,8 +108,8 @@ System page.
 
 **Android app.** [`android/`](android/README.md) has a native app for mentors' and admins' phones to
 run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
-calendar, points, the scan log, accounts and the data export, plus a notification when someone is
-still signed in after midnight. The kiosk stays in a browser. Install
+calendar, points, the scan log, accounts and the data export, plus a notification for the mentors still
+in the workshop past closing time. The kiosk stays in a browser. Install
 [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release, tap **Scan QR code** and scan the code
 from **Link my phone** in the admin panel (or type the server address and sign in).
 
@@ -562,7 +570,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_LOCATION_NAME_ZH` | `崇光高中 · 機器人工作室` | Location shown in Chinese |
 | `FC_DEFAULT_LANGUAGE` | `auto` | `auto` follows each browser; `en` or `zh-Hant` sets the default (see [Languages](#languages)) |
 | `FC_TIMEZONE` | `Asia/Taipei` | Time zone for closing time, "today" and "this week". Checked at start-up |
-| `FC_CLOSING_TIME` | `21:00` | Closing time (24-hour, local). After it the workshop stays open until the last person signs out |
+| `FC_CLOSING_TIME` | `00:00` | Closing time (24-hour, local; before 06:00 counts as that night). The workshop stays open until the last person signs out; the mentors still in are notified in the app |
 | `FC_AUTO_SIGN_OUT` | `true` | Sign out people who never signed out, recorded at closing time |
 | `FC_AUTO_SIGN_OUT_TIME` | `06:00` | When that happens: the end of the night, so late nights show first |
 | `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |

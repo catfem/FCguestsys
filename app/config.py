@@ -34,9 +34,12 @@ class Settings(BaseSettings):
 
     # Workshop hours. Times are local to `timezone`.
     timezone: str = "Asia/Taipei"
+    # Midnight by default. The workshop never closes on anyone: past closing time it stays open
+    # until the last person signs out, and the mentors still there get a notification on their
+    # phone (the app). A time before 06:00 belongs to the night after that day.
     closing_time: time = Field(
-        time(21, 0),
-        description="After this the workshop stays open until the last person signs out",
+        time(0, 0),
+        description="Past this, mentors still in are notified; the workshop stays open",
     )
     auto_sign_out: bool = True
     # When people who never signed out are signed out (their exit is still recorded at closing

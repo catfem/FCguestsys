@@ -210,3 +210,97 @@ def test_a_tunnelled_request_is_not_the_local_screen(settings):
         assert local.get("/api/kiosk/access").json()["allowed"] is True
         tunnelled = local.get("/api/kiosk/access", headers={"cf-connecting-ip": "203.0.113.5"})
         assert tunnelled.json()["allowed"] is False
+
+
+# ------------------------------------------------- kiosk profile and closing alerts
+def _sign_in_new(admin_client, username, role="mentor"):
+    """A second browser signed in as a new account (its temporary password changed)."""
+    account, password = make_account(admin_client, username, role)
+    browser = second_client(admin_client)
+    login(browser, username, password)
+    browser.post(
+        "/api/auth/password",
+        json={"current_password": password, "new_password": f"{username}-long-password"},
+    )
+    return account, browser
+
+
+def test_an_account_is_linked_to_its_kiosk_profile(admin_client):
+    person = register(admin_client, RED, full_name="Coach Lin", role="mentor").json()["person"]
+    account, _ = make_account(admin_client, "lin", "mentor")
+    assert account["person_id"] is None
+
+    url = f"/api/admin/accounts/{account['id']}"
+    linked = admin_client.patch(url, json={"person_id": person["id"]}).json()
+    assert (linked["person_id"], linked["person_name"]) == (person["id"], "Coach Lin")
+    # Other edits leave the link alone; null clears it.
+    assert admin_client.patch(url, json={"display_name": "Lin"}).json()["person_id"] == person["id"]
+    assert admin_client.patch(url, json={"person_id": None}).json()["person_id"] is None
+    missing = admin_client.patch(url, json={"person_id": 9999})
+    assert missing.status_code == 404 and missing.json()["code"] == "person_not_found"
+
+    created = admin_client.post(
+        "/api/admin/accounts", json={"username": "lin2", "person_id": person["id"]}
+    ).json()["account"]
+    assert created["person_name"] == "Coach Lin"
+    # Deleting the person unlinks the account.
+    admin_client.delete(f"/api/admin/people/{person['id']}")
+    accounts = admin_client.get("/api/admin/accounts").json()
+    assert next(a for a in accounts if a["username"] == "lin2")["person_id"] is None
+
+
+def test_past_closing_only_the_mentors_still_there_are_told(admin_client):
+    from datetime import time
+
+    settings = admin_client.app.state.settings
+    alerts = "/api/auth/alerts"
+    lin = register(admin_client, RED, full_name="Coach Lin", role="mentor").json()["person"]
+    student = register(admin_client, (0, 255, 0), full_name="Student").json()["person"]
+    lin_account, lin_phone = _sign_in_new(admin_client, "lin")
+    _, chen_phone = _sign_in_new(admin_client, "chen")
+    _, viewer_phone = _sign_in_new(admin_client, "watcher", "viewer")
+    admin_client.patch(f"/api/admin/accounts/{lin_account['id']}", json={"person_id": lin["id"]})
+
+    for pid in (lin["id"], student["id"]):
+        admin_client.patch(f"/api/admin/people/{pid}", json={"is_inside": True})
+    settings.closing_time = time(6, 0)  # the start of the workshop day: always past closing
+
+    # Coach Lin is in: Lin is told, nobody else is.
+    closing = lin_phone.get(alerts).json()["closing"]
+    assert closing["you_are_inside"] is True and closing["others"] == ["Student"]
+    assert closing["closing_time"] == "06:00" and len(closing["day"]) == 10
+    assert chen_phone.get(alerts).json()["closing"] is None
+    assert admin_client.get(alerts).json()["closing"] is None
+
+    # Lin leaves: every mentor and admin hears about the student still in (not viewers).
+    admin_client.patch(f"/api/admin/people/{lin['id']}", json={"is_inside": False})
+    assert chen_phone.get(alerts).json()["closing"]["others"] == ["Student"]
+    assert admin_client.get(alerts).json()["closing"]["you_are_inside"] is False
+    assert viewer_phone.get(alerts).json()["closing"] is None
+
+    # Everyone gone: nothing to say.
+    admin_client.patch(f"/api/admin/people/{student['id']}", json={"is_inside": False})
+    assert chen_phone.get(alerts).json()["closing"] is None
+
+
+def test_no_closing_alert_before_closing_time(admin_client):
+    from datetime import time
+
+    settings = admin_client.app.state.settings
+    person = register(admin_client, RED, full_name="Early").json()["person"]
+    admin_client.patch(f"/api/admin/people/{person['id']}", json={"is_inside": True})
+    with admin_client.app.state.session_factory() as db:
+        from app.models import Account
+        from app.services.alerts import AlertService
+        from tests.test_workshop import utc
+
+        admin = db.query(Account).filter_by(username="admin").one()
+        settings.closing_time = time(0, 0)
+        service = AlertService(db, settings)
+        assert service.for_account(admin, utc("2026-12-02 23:30")).closing is None
+        late = service.for_account(admin, utc("2026-12-03 00:10")).closing
+        assert late.day == "2026-12-02" and late.others == ["Early"]
+        assert service.for_account(admin, utc("2026-12-03 06:05")).closing is None
+    assert admin_client.get("/api/auth/alerts").status_code == 200
+    anonymous = second_client(admin_client).get("/api/auth/alerts")
+    assert anonymous.status_code == 401

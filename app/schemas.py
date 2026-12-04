@@ -416,18 +416,24 @@ class AccountOut(BaseModel):
     must_change_password: bool
     created_at: UTCDateTime
     last_login_at: UTCDateTime | None
+    person_id: int | None = None  # who this account is at the kiosk
+    person_name: str | None = None
 
 
 class AccountCreate(BaseModel):
     username: str = Field(min_length=2, max_length=40)
     display_name: str = Field(default="", max_length=120)
     role: AccountRole = AccountRole.MENTOR
+    person_id: int | None = None
 
 
 class AccountUpdate(BaseModel):
+    """Only the fields sent change; `person_id: null` unlinks the kiosk profile."""
+
     display_name: str | None = Field(default=None, max_length=120)
     role: AccountRole | None = None
     is_active: bool | None = None
+    person_id: int | None = None
 
 
 class AccountWithPassword(BaseModel):
@@ -556,6 +562,22 @@ class InsideEntry(MemberBrief):
     since: UTCDateTime | None  # their last entry
     after_closing: bool  # still in after closing time today
     late_night: bool  # still in after midnight
+
+
+class ClosingAlert(BaseModel):
+    """Past closing time with people still in. The workshop stays open; this only lets the
+    mentors who are still there know (or every mentor, when none of them is linked as in)."""
+
+    day: str  # the workshop day it is about, YYYY-MM-DD: notify once per day
+    closing_time: str  # "00:00", local time
+    you_are_inside: bool  # this account's kiosk profile is among those still in
+    others: list[str]  # who else is still in, by name
+
+
+class Alerts(BaseModel):
+    """What the app checks every few minutes to notify the person holding the phone."""
+
+    closing: ClosingAlert | None = None
 
 
 class LateNightOut(BaseModel):

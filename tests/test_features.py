@@ -282,15 +282,15 @@ def test_export_zip_has_every_table_as_csv(admin_client):
     assert "Pit crew at the regional" in archive.read("point_awards.csv").decode("utf-8")
 
 
-def test_automatic_export_once_a_day_and_old_ones_dropped(client):
+def test_automatic_export_once_a_day_and_old_ones_dropped(client, tmp_path):
     from app.services.export import DataExport
 
-    settings = client.app.state.settings
-    settings.auto_export_days = 2
+    # Its own folder: the watcher may save today's export into the usual one at any moment.
+    settings = client.app.state.settings.model_copy(
+        update={"auto_export_days": 2, "export_dir": tmp_path / "auto-exports"}
+    )
     with client.app.state.session_factory() as db:
         exporter = DataExport(db, settings)
-        for path in exporter.archives():  # one may have been made at start-up
-            path.unlink()
         assert exporter.auto_export(utc("2026-12-01 05:00")) is None  # before the night ends
         first = exporter.auto_export(utc("2026-12-01 06:30"))
         assert first is not None and first.name == "fcguestsys-2026-12-01.zip"

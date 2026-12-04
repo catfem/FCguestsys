@@ -18,7 +18,7 @@ from app.models import (
     utcnow,
 )
 from app.schemas import SiteStatus
-from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS
+from app.services.attendance import past_closing
 from app.services.errors import InvalidInputError
 
 DEFAULT_ROLE = {PersonType.USER: Role.STUDENT, PersonType.GUEST: Role.VISITOR}
@@ -56,14 +56,14 @@ def site_status(db: Session, settings: Settings, now: datetime | None = None) ->
             students += count
 
     # The workshop does not close while anyone is in: past closing time (and through the night,
-    # 00:00-06:00) it stays open until the last person signs out.
+    # until 06:00) it stays open until the last person signs out.
     local_time = (now or utcnow()).replace(tzinfo=UTC).astimezone(settings.tz).time()
-    past_closing = local_time >= settings.closing_time or NIGHT_STARTS <= local_time < NIGHT_ENDS
+    late = past_closing(local_time, settings.closing_time)
     return SiteStatus(
         students_inside=students,
         mentors_inside=mentors,
         guests_inside=guests,
-        open=not past_closing or students + mentors + guests > 0,
-        past_closing=past_closing,
+        open=not late or students + mentors + guests > 0,
+        past_closing=late,
         closes_at=settings.closing_time.strftime("%H:%M"),
     )

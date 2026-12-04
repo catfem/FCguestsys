@@ -57,8 +57,8 @@
     <string name="setup_account">Account</string>
     <string name="setup_signed_in">Signed in as %1$s · %2$s</string>
     <string name="setup_signed_out">Not signed in.</string>
-    <string name="setup_alerts">Late-night alerts</string>
-    <string name="setup_alerts_text">Notify this phone when someone is still signed in after 00:00. Checks every 15 minutes while you are signed in to this app.</string>
+    <string name="setup_alerts">Closing-time alerts</string>
+    <string name="setup_alerts_text">Past closing time, notify this phone while you are still in the workshop, or while anyone is and none of the linked mentors is. Checks every 15 minutes while you are signed in to this app.</string>
     <string name="setup_version">App version %1$s</string>
 
     <!-- Self-signed certificate -->
@@ -417,6 +417,10 @@
     <string name="account_reset_text">They are signed out everywhere and get a temporary password, which they must change when they next sign in.</string>
     <string name="account_delete_title">Delete the account for %1$s?</string>
     <string name="account_delete_text">They can no longer sign in. Points they gave keep their name.</string>
+    <string name="account_profile">At the kiosk</string>
+    <string name="account_profile_title">Who is %1$s at the kiosk?</string>
+    <string name="account_profile_none">Not linked</string>
+    <string name="account_profile_line">At the kiosk: %1$s</string>
     <string name="account_add">Add account</string>
     <string name="account_add_help">Admins run everything; mentors run the workshop day to day; viewers can only look.</string>
     <string name="account_create">Create account</string>
@@ -495,13 +499,17 @@
     <string name="more_kiosks">Screens that run the kiosk</string>
     <string name="more_system">Settings, data export and maintenance</string>
     <string name="more_this_phone">This phone</string>
-    <string name="more_settings">Server address and late-night alerts</string>
+    <string name="more_settings">Server address and closing-time alerts</string>
     <string name="more_sign_out">Sign out of this phone</string>
 
     <!-- Notifications -->
-    <string name="channel_name">Late nights</string>
-    <string name="channel_text">Someone is still signed in to the workshop after midnight</string>
+    <string name="channel_name">Past closing time</string>
+    <string name="channel_text">You, or students, are still in the workshop past closing time</string>
     <string name="late_text">%1$s. Check they are really still there.</string>
+    <string name="closing_title">Past closing time (%1$s)</string>
+    <string name="closing_you_last">You are the last one in. Sign out at the kiosk when you leave.</string>
+    <string name="closing_you_and">Still in with you: %1$s.</string>
+    <string name="closing_others">Still in: %1$s. Check they are really still there.</string>
 
     <!-- Counts -->
     <!-- Scanning a QR code from the admin panel -->

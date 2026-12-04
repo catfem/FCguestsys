@@ -51,7 +51,7 @@ from app.schemas import (
     TeamDayIn,
     UnknownFaceOut,
 )
-from app.services.accounts import AccountService
+from app.services.accounts import KEEP, AccountService
 from app.services.attendance import Attendance
 from app.services.errors import NotFoundError
 from app.services.export import DataExport
@@ -295,7 +295,7 @@ def create_account(
 ) -> AccountWithPassword:
     """A new account with a temporary password, shown once; it must be changed at sign-in."""
     account, password = AccountService(db, settings).create(
-        body.username, body.display_name, body.role
+        body.username, body.display_name, body.role, body.person_id
     )
     return AccountWithPassword(
         account=AccountOut.model_validate(account), temporary_password=password
@@ -307,7 +307,12 @@ def update_account(
     account_id: int, body: AccountUpdate, db: DbDep, settings: SettingsDep, actor: AdminDep
 ) -> AccountOut:
     account = AccountService(db, settings).update(
-        account_id, actor, display_name=body.display_name, role=body.role, is_active=body.is_active
+        account_id,
+        actor,
+        display_name=body.display_name,
+        role=body.role,
+        is_active=body.is_active,
+        person_id=body.person_id if "person_id" in body.model_fields_set else KEEP,
     )
     return AccountOut.model_validate(account)
 
