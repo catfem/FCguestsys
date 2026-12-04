@@ -56,7 +56,6 @@
     <string name="setup_signed_out">尚未登入。</string>
     <string name="setup_alerts">通知</string>
     <string name="setup_alerts_text">新訊息，以及過了關門時間時你仍在工作室（或仍有人在而已連結的指導老師都不在）。App 登入或連結期間每 15 分鐘檢查一次。</string>
-    <string name="setup_version">App 版本 %1$s</string>
 
     <!-- 自簽憑證 -->
     <string name="cert_title">要信任這台伺服器的憑證嗎？</string>
@@ -530,7 +529,7 @@
     <string name="channel_messages_text">學生傳給指導老師的訊息，以及指導老師的回覆</string>
     <string name="notify_message_title">%1$s 傳來訊息</string>
     <string name="notify_reply_title">%1$s 回覆了</string>
-    <string name="more_settings">伺服器網址與通知</string>
+    <string name="more_settings">伺服器網址、通知與 App 更新</string>
     <string name="more_sign_out">在這支手機上登出</string>
 
     <!-- 通知 -->
@@ -613,6 +612,44 @@
     <string name="qr_expired">這個 QR 碼已過期，請產生新的。</string>
     <string name="qr_new">產生新的</string>
     <string name="qr_linked">%1$s 已連結到 %2$s。</string>
+
+    <!-- App 更新（設定、學生的手機、通知） -->
+    <string name="update_title">App 更新</string>
+    <string name="update_auto">自動安裝更新</string>
+    <string name="update_auto_text">新版本來自隊伍的 GitHub 發行版。App 每 6 小時檢查一次，並在沒有人使用時自動安裝。</string>
+    <string name="update_off_text">這份 App 建置時沒有開啟更新功能，請手動安裝新版本。</string>
+    <string name="update_version">版本 %1$s。</string>
+    <string name="update_latest">版本 %1$s，已是最新版本。檢查於 %2$s。</string>
+    <string name="update_available">新版本 %1$s 已推出，這支手機目前是 %2$s。</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_downloading">正在下載 %1$s… %2$d%%</string>
+    <string name="update_installing">正在安裝 %1$s。更新期間 App 會關閉，之後可從通知再次開啟。</string>
+    <string name="update_installing_tap">正在安裝 %1$s：請在 Android 的畫面上點「更新」。</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_install">安裝 %1$s</string>
+    <string name="update_page">發行版頁面</string>
+    <string name="update_other_key">版本 %1$s 的簽署金鑰與這個 App 不同，Android 不會把它安裝在這個 App 上。請先解除安裝這個 App，再從發行版頁面安裝新版本。</string>
+    <string name="update_failed_check">無法檢查更新：%1$s</string>
+    <string name="update_failed">未更新：%1$s</string>
+    <string name="update_err_offline">這支手機無法連線到 GitHub。</string>
+    <string name="update_err_busy">GitHub 忙碌中，請稍後再試。</string>
+    <string name="update_err_download">下載中斷或檔案已損壞。</string>
+    <string name="update_err_broken">下載的檔案不是這個 App。</string>
+    <string name="update_err_older">發行版沒有比這個 App 新。</string>
+    <string name="update_err_other_key">它的簽署金鑰與這個 App 不同。</string>
+    <string name="update_err_cancelled">已取消。</string>
+    <string name="update_err_space">手機的儲存空間不足。</string>
+    <string name="update_err_android">Android 拒絕安裝（%1$s）。</string>
+    <string name="update_offer_title">要更新到 %1$s 嗎？</string>
+    <string name="update_offer_text">已下載新版本的 App。Android 會請你確認。</string>
+    <string name="update_offer_install">更新</string>
+    <string name="update_later">稍後</string>
+    <string name="channel_updates_name">App 更新</string>
+    <string name="channel_updates_text">已安裝新版本，或新版本可以安裝了</string>
+    <string name="notify_updated">已更新到 %1$s</string>
+    <string name="notify_updated_text">點一下開啟 App。</string>
+    <string name="notify_update_ready">版本 %1$s 可以安裝了</string>
+    <string name="notify_update_ready_text">點一下安裝。</string>
 
     <plurals name="face_assign_text">
         <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出對方，這張臉孔的紀錄也會轉到對方名下。</item>

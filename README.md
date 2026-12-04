@@ -141,7 +141,9 @@ run the workshop through the server's API: who is in, people and face photos, ap
 calendar, points, the scan log, accounts and the data export, plus a notification for the mentors still
 in the workshop past closing time. The kiosk stays in a browser. Install
 [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release, tap **Scan QR code** and scan the code
-from **Link my phone** in the admin panel (or type the server address and sign in).
+from **Link my phone** in the admin panel (or type the server address and sign in). From then on
+the app updates itself from the GitHub releases: on Android 12 and later without asking, while
+nobody is using it ([App updates](android/README.md#app-updates)).
 
 **Phones by QR code.** No addresses or passwords to type on a phone:
 

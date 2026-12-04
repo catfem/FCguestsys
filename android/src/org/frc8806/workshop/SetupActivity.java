@@ -1,7 +1,6 @@
 package org.frc8806.workshop;
 
 import android.content.Intent;
-import android.content.pm.PackageInfo;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -28,7 +27,7 @@ import java.util.List;
 
 /**
  * First screen, and Settings: which workshop server to use (trusting a self-signed certificate
- * when the server has one), the account signed in on this phone, and late-night alerts.
+ * when the server has one), the account signed in on this phone, notifications, and app updates.
  */
 public class SetupActivity extends BaseActivity {
     private EditText address;
@@ -97,7 +96,11 @@ public class SetupActivity extends BaseActivity {
         if (current != null) account(column);
         alerts(column);
 
-        column.addView(Ui.mono(this, getString(R.string.setup_version, versionName()), Ui.DIM), Ui.top(this, 36));
+        Ui.addRule(column, 32);
+        UpdatePanel updates = new UpdatePanel(this);
+        column.addView(updates.view, Ui.top(this, 20));
+        // From the "ready to install" notification: install now (Android asks to confirm).
+        if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_INSTALL, false)) updates.install();
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -181,15 +184,6 @@ public class SetupActivity extends BaseActivity {
         column.addView(row, Ui.top(this, 20));
     }
 
-    private String versionName() {
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return info.versionName;
-        } catch (Exception e) {
-            return "?";
-        }
-    }
-
     /* ------------------------------------------------------------------ checking */
 
     private void startCheck() {
@@ -265,6 +259,8 @@ public class SetupActivity extends BaseActivity {
 
     /** Set when Settings is opened from inside the app (not on first start). */
     public static final String EXTRA_FROM_APP = "from_app";
+    /** Set by the notification that an update is ready: install it. */
+    public static final String EXTRA_INSTALL = "install";
 
     private void fail(String message) {
         setBusy(false);

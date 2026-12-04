@@ -8,6 +8,9 @@
 # Output: android/build/8806-workshop.apk, signed with android/keystore.jks. The key is made on
 # the first run; keep it, because an update installs over the app only when it is signed with
 # the same key.
+#
+# The app updates itself from the GitHub releases of UPDATE_REPO (owner/name, default
+# catfem/FCguestsys; CI sets this repository). UPDATE_REPO= (empty) builds an app that does not.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,6 +20,7 @@ TOOLS="${ANDROID_BUILD_TOOLS:-$SDK/build-tools/35.0.0}"
 # android/VERSION is major.minor; CI adds its run number as the patch (see ci_release.sh).
 VERSION_NAME="${VERSION_NAME:-$(tr -d ' \t\r\n' < "$HERE/VERSION").0}"
 VERSION_CODE="${VERSION_CODE:-2}"
+UPDATE_REPO="${UPDATE_REPO-catfem/FCguestsys}"
 KEYSTORE="${KEYSTORE:-$HERE/keystore.jks}"
 PASS_FILE="${KEYSTORE_PASS_FILE:-$KEYSTORE.pass}"
 OUT="$HERE/build"
@@ -25,6 +29,7 @@ die() { echo "build.sh: $*" >&2; exit 1; }
 [[ -f "$PLATFORM/android.jar" ]] || die "no android.jar in $PLATFORM (install platforms;android-35, or set ANDROID_PLATFORM)"
 [[ -x "$TOOLS/aapt2" && -x "$TOOLS/d8" ]] || die "no build tools in $TOOLS (install build-tools;35.0.0, or set ANDROID_BUILD_TOOLS)"
 command -v javac >/dev/null || die "javac not found (install a JDK 17 or newer)"
+[[ -z "$UPDATE_REPO" || "$UPDATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "UPDATE_REPO must be owner/name, like catfem/FCguestsys"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
@@ -38,6 +43,17 @@ echo "1/5 resources"
   "$OUT/res.zip"
 
 echo "2/5 compile"
+cat > "$OUT/gen/org/frc8806/workshop/BuildConfig.java" <<JAVA
+package org.frc8806.workshop;
+
+/** Written by build.sh. */
+public final class BuildConfig {
+    /** The GitHub repository whose releases update the app (owner/name); empty: no updates. */
+    public static final String UPDATE_REPO = "$UPDATE_REPO";
+
+    private BuildConfig() {}
+}
+JAVA
 mapfile -t sources < <(find "$HERE/src" "$OUT/gen" -name '*.java' | sort)
 javac --release 11 -encoding UTF-8 -Xlint:all,-options,-deprecation -Werror \
   -classpath "$PLATFORM/android.jar" -d "$OUT/classes" "${sources[@]}"

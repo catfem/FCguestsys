@@ -30,6 +30,7 @@ public class StudentActivity extends BaseActivity {
     private LinearLayout column;
     private ScrollView scroll;
     private Chat.Compose compose;
+    private UpdatePanel updates;
     private JSONArray messages = new JSONArray();
     private String shown = ""; // the newest message drawn: scroll down only for a new one
     private String drawn = ""; // everything drawn: the same again is not redrawn, so typing goes on
@@ -50,6 +51,7 @@ public class StudentActivity extends BaseActivity {
         int pad = Ui.dp(this, 24);
         column.setPadding(pad, pad, pad, pad);
         compose = new Chat.Compose(this, getString(R.string.student_hint), v -> send());
+        updates = new UpdatePanel(this);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Ui.BG);
@@ -158,6 +160,8 @@ public class StudentActivity extends BaseActivity {
         }
 
         Ui.addRule(column, 32);
+        column.addView(updates.detached(), Ui.top(this, 20));
+        Ui.addRule(column, 28);
         TextView unlink = Ui.button(this, getString(R.string.student_unlink), Ui.Tone.NEUTRAL);
         unlink.setOnClickListener(v -> unlink());
         column.addView(unlink, Ui.wrapTop(this, 20));

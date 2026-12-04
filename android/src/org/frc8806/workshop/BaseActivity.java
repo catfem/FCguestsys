@@ -49,12 +49,26 @@ public abstract class BaseActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().getDecorView().setBackgroundColor(Ui.BG);
+        UpdateJob.schedule(this);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Updater.screenStarted(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        Updater.offer(this);
+    }
+
+    @Override
+    protected void onStop() {
+        Updater.screenStopped(this);
+        super.onStop();
     }
 
     @Override

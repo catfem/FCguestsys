@@ -107,7 +107,7 @@ publish() {
   fi
   last="$(last_release || true)"
   if [[ -n "$last" ]]; then since=(--notes-start-tag "$last"); fi
-  notes="Android app for mentors and admins (Android 8.0 or newer). On the phone, download \`8806-workshop.apk\` below and open it; it installs over an earlier release.
+  notes="Android app for mentors and admins (Android 8.0 or newer). On the phone, download \`8806-workshop.apk\` below and open it; it installs over an earlier release. Version 2.3 and later update themselves from these releases.
 
 Signing certificate SHA-256: \`${KEY_SHA256:-unknown}\`"
   gh release create "$tag" "$apk" --target "${GITHUB_SHA:?}" --title "8806 Workshop $version" \
