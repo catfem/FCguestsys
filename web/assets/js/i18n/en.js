@@ -158,7 +158,7 @@ export default {
       locked: 'This screen is not set up as a kiosk.',
       starting: 'Starting the camera.',
       looking: 'Looking for a face.',
-      holdStill: 'Face found. Hold still for a moment.',
+      holdStill: 'Face found. A glance at the camera is enough.',
       notOnFile: 'Face found, but not on file.',
       matched: '{name}, {percent} match at {time}.',
       registering: 'Registration. Fill in your details, then look at the camera.',

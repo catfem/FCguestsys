@@ -47,6 +47,8 @@ jobs:
         run: node scripts/check_i18n.mjs
       - name: QR codes match a reference encoder
         run: node scripts/check_qr.mjs
+      - name: The kiosk names people walking past, and only takes those who stop for strangers
+        run: node scripts/check_tracks.mjs
       - name: Every script parses
         run: git ls-files 'web/*.js' | xargs -n1 node --check
 

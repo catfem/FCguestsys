@@ -1,9 +1,16 @@
 // Who is in front of the camera, face by face.
 //
 // Two sources feed it. The tracker (/api/kiosk/detect, about ten times a second, boxes only)
-// says where faces are; the scanner (/api/kiosk/scan, about once a second) says who they are,
-// and the server signs each of them in or out. A track is one face over time: tracker reports
-// keep it alive and moving, and a scan result puts a name on the track its box overlaps.
+// says where faces are; the scanner (/api/kiosk/scan) says who they are, and the server signs
+// each of them in or out. A track is one face over time: tracker reports keep it alive and
+// moving, and a scan result puts a name on the track its box overlaps. While a face has no name
+// yet the scanner scans back to back (see `urgent()`), so someone walking past is named from
+// the first frame in which they glance at the camera.
+//
+// One scan that does not know a face proves little: someone walking past is often caught with
+// their head turned or blurred. A face only counts as a stranger (offered registration, its
+// photo saved) once it has stopped and been seen clearly several times over a second, which a
+// passer-by who does not stop never gives.
 //
 // When the tracker stops seeing a face, its track is gone within LOST_MS: that person walked
 // off, and their card leaves the panel with them. If the tracker is not answering (an older
@@ -19,7 +26,27 @@ const TRACKER_STALE_MS = 1500; // no tracker report for this long: rely on scans
 const HISTORY_MS = 2500; // positions kept to place a scan, whose frame is older than the tracker's
 const SAME_FACE = 1; // a face that moved less than one face width between reports is the same
 const VELOCITY_WINDOW_MS = 600;
-export const UNKNOWN_CONFIRMATIONS = 2; // unrecognised in this many scans: offer registration
+// A stranger: not known in this many clear scans (turned toward the camera, in focus), the
+// first of them at least STRANGER_MS ago. Or, for a face never seen clearly, in this many scans
+// over STRANGER_BLURRED_MS (say, a dim workshop at night).
+const STRANGER_SCANS = 3;
+const STRANGER_MS = 1000;
+const STRANGER_BLURRED_SCANS = 6;
+const STRANGER_BLURRED_MS = 2500;
+const STOPPED = 1.5; // face widths per second: slower than this, someone is standing, not walking
+// Scan back to back for at most this long after a face appears: someone who stays without ever
+// facing the camera (working beside the kiosk) does not keep the server busy.
+const URGENT_MS = 4000;
+
+/** A face not (yet) taken for a stranger: how a track starts, and starts over. */
+const NOT_YET_UNKNOWN = {
+  unknownScans: 0, // scans that did not know this face
+  clearUnknowns: 0, // ... of them with the face turned toward the camera and in focus
+  firstUnknownAt: 0,
+  firstClearAt: 0,
+  stranger: false, // offered registration
+  capture: null, // an unrecognised face the server saved
+};
 
 const toUnits = ([x, y, w, h], [width]) => {
   const k = UNITS / width;
@@ -95,7 +122,7 @@ export class FaceTracks {
    */
   cards(now = performance.now()) {
     return this.visible(now)
-      .filter((track) => !track.dismissed && (track.result || track.unknownScans >= UNKNOWN_CONFIRMATIONS))
+      .filter((track) => !track.dismissed && (track.result || track.stranger))
       .sort((a, b) => a.cardSince - b.cardSince || b.box.x + b.box.w - (a.box.x + a.box.w));
   }
 
@@ -103,11 +130,21 @@ export class FaceTracks {
     return this.tracks.find((track) => track.id === id) ?? null;
   }
 
-  /** Whether the next scan should save an unrecognised face: a stranger is about to get a card. */
-  wantsCapture() {
-    return this.visible().some(
-      (track) => !track.result && track.unknownScans >= UNKNOWN_CONFIRMATIONS - 1 && !track.capture,
-    );
+  /**
+   * Whether the next scan should save an unrecognised face: a stranger has a card, or is about
+   * to get one, and no clear photo of them is saved yet (the server saves clear faces only).
+   */
+  wantsCapture(now = performance.now()) {
+    return this.visible(now).some((track) => !track.result && !track.capture && (track.stranger
+      || (this.#stopped(track) && track.clearUnknowns >= STRANGER_SCANS - 1 && now - track.firstClearAt >= STRANGER_MS * 0.6)));
+  }
+
+  /**
+   * Whether a face in view has no name yet and is not settled as a stranger: scan again at
+   * once. Only for a few seconds after it appears.
+   */
+  urgent(now = performance.now()) {
+    return this.visible(now).some((track) => !track.result && !track.stranger && !track.dismissed && now - track.bornAt < URGENT_MS);
   }
 
   /** Whether anyone is in view, as far as the tracker can tell (false when it cannot). */
@@ -125,7 +162,7 @@ export class FaceTracks {
   /** "Scan again" on an unrecognised face: forget the verdict and look again. */
   rescan(id) {
     const track = this.get(id);
-    if (track) Object.assign(track, { unknownScans: 0, capture: null, dismissed: false });
+    if (track) Object.assign(track, { ...NOT_YET_UNKNOWN, dismissed: false, bornAt: performance.now() });
     this.#changed();
   }
 
@@ -135,7 +172,7 @@ export class FaceTracks {
    */
   forgetCapture(token) {
     for (const track of this.tracks) {
-      if (track.capture?.token === token) Object.assign(track, { unknownScans: 0, capture: null, cardSince: 0 });
+      if (track.capture?.token === token) Object.assign(track, { ...NOT_YET_UNKNOWN, cardSince: 0 });
     }
     this.#changed();
   }
@@ -182,11 +219,29 @@ export class FaceTracks {
         // An unrecognised scan never takes the name off a face (one bad angle is enough to
         // miss someone); it only counts toward offering registration.
         track.unknownScans += 1;
+        if (track.unknownScans === 1) track.firstUnknownAt = frame.at;
+        if (face.clear !== false) { // servers from before `clear` call every face clear
+          track.clearUnknowns += 1;
+          if (track.clearUnknowns === 1) track.firstClearAt = frame.at;
+        }
         if (face.capture) track.capture = face.capture;
-        if (track.unknownScans >= UNKNOWN_CONFIRMATIONS && !track.cardSince) track.cardSince = now;
       }
     }
     this.#changed();
+  }
+
+  /** Stopped, and not known after enough clear looks (or many blurred ones) over a while. */
+  #isStranger(track, now) {
+    if (!this.#stopped(track)) return false;
+    return (track.clearUnknowns >= STRANGER_SCANS && now - track.firstClearAt >= STRANGER_MS)
+      || (track.unknownScans >= STRANGER_BLURRED_SCANS && now - track.firstUnknownAt >= STRANGER_BLURRED_MS);
+  }
+
+  /** Standing rather than walking past (as far as the tracker can tell). */
+  #stopped(track) {
+    if (!track.velocity) return true;
+    const widthsPerSecond = (Math.hypot(track.velocity.x, track.velocity.y) * 1000) / Math.max(track.box.w, 1);
+    return widthsPerSecond < STOPPED;
   }
 
   #create(box, at, now) {
@@ -201,8 +256,7 @@ export class FaceTracks {
       scanAt: -Infinity,
       result: null, // the ScanFace that named this face
       frame: null, // the scanned frame behind `result`, for the snapshot
-      unknownScans: 0,
-      capture: null, // an unrecognised face the server saved
+      ...NOT_YET_UNKNOWN,
       cardSince: 0,
       dismissed: false,
     };
@@ -218,10 +272,9 @@ export class FaceTracks {
     if (!same) track.cardSince = now;
     track.dismissed = false;
     Object.assign(track, {
+      ...NOT_YET_UNKNOWN,
       result: face,
       frame: { blob: frame.blob, box: face.face.box },
-      unknownScans: 0,
-      capture: null,
     });
   }
 
@@ -278,6 +331,12 @@ export class FaceTracks {
     this.tracks = this.tracks.filter(
       (track) => this.#isVisible(track, now) || now - Math.max(track.bornAt, track.trackerAt) < LOST_MS,
     );
+    for (const track of this.tracks) {
+      if (!track.result && !track.stranger && this.#isStranger(track, now)) {
+        track.stranger = true;
+        track.cardSince = now;
+      }
+    }
     const cards = this.cards(now);
     const signature = [
       this.visible(now).length > 0,

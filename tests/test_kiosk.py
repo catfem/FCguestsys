@@ -250,6 +250,22 @@ def test_strangers_beside_a_member_are_each_saved_once(client):
         assert db.query(UnknownFace).count() == 2
 
 
+def test_a_face_turned_away_is_not_saved_as_a_stranger(client):
+    """Someone walking past, caught with their head turned: no photo saved, and the kiosk is
+    told the face was not clear (it does not count toward offering registration)."""
+    turned = (40, 200, 200)
+    client.app.state.faces.engine.unclear.add(turned)
+    frame = make_stripes([(BLUE, 200), (turned, 160)])
+    faces = scan(client, frame, capture=True).json()["faces"]
+
+    assert [f["status"] for f in faces] == ["unknown", "unknown"]
+    assert [f["clear"] for f in faces] == [True, False]
+    assert faces[0]["capture"]["new"] is True
+    assert faces[1]["capture"] is None
+    with client.app.state.session_factory() as db:
+        assert db.query(UnknownFace).count() == 1
+
+
 def test_a_group_registers_from_their_saved_faces(client):
     frame = make_stripes([(BLUE, 200), ((40, 200, 200), 160)])
     faces = scan(client, frame, capture=True).json()["faces"]

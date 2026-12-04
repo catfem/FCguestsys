@@ -297,6 +297,9 @@ class ScanFace(BaseModel):
     hours: HoursSummary | None = None
     points: int | None = None  # season points, team members only
     capture: CaptureInfo | None = None
+    # Turned toward the camera and in focus. Not knowing an unclear face (someone walking past
+    # with their head turned) says little; the kiosk only counts clear ones as a stranger.
+    clear: bool = True
 
 
 class ScanResult(BaseModel):
