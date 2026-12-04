@@ -7,8 +7,9 @@ venv/
 .ruff_cache/
 *.egg-info/
 
-# Runtime data
+# Runtime data, and cloudflared when tunnel.sh / tunnel.cmd downloaded it
 data/
+.tools/
 models/*.onnx
 .env
 

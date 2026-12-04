@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import date, datetime, time
 from functools import lru_cache
@@ -33,8 +34,12 @@ class Settings(BaseSettings):
 
     # Workshop hours. Times are local to `timezone`.
     timezone: str = "Asia/Taipei"
+    # Midnight by default. The workshop never closes on anyone: past closing time it stays open
+    # until the last person signs out, and the mentors still there get a notification on their
+    # phone (the app). A time before 06:00 belongs to the night after that day.
     closing_time: time = Field(
-        time(21, 0), description="Workshop closes; late leavers are signed out"
+        time(0, 0),
+        description="Past this, mentors still in are notified; the workshop stays open",
     )
     auto_sign_out: bool = True
     # When people who never signed out are signed out (their exit is still recorded at closing
@@ -52,8 +57,6 @@ class Settings(BaseSettings):
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None
-    # Warn when students are signed in and no mentor is.
-    require_mentor: bool = True
 
     # Storage
     database_url: str = f"sqlite:///{PROJECT_ROOT / 'data' / 'fcguestsys.db'}"
@@ -94,6 +97,33 @@ class Settings(BaseSettings):
     # "paired": only browsers a mentor set up as a kiosk, and the server's own screen. Use this
     # whenever the server is reachable from the internet: the kiosk shows names to any face.
     kiosk_access: Literal["open", "paired"] = "open"
+    # Other websites whose pages may call this API from the browser (CORS), comma-separated, e.g.
+    # "https://8806web.example.org", or "*" for any. Only what needs no sign-in (head counts,
+    # kiosk settings) works from there: the admin cookie is never sent to another site.
+    cors_origins: str = ""
+    # The HTTPS certificate the installer made (--https). Phone-link QR codes carry its SHA-256,
+    # so the app trusts this server without asking.
+    tls_cert: Path = PROJECT_ROOT / "data" / "tls" / "cert.pem"
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _origins(cls, value: str) -> str:
+        for origin in value.split(","):
+            origin = origin.strip()
+            if (
+                origin
+                and origin != "*"
+                and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", origin)
+            ):
+                raise ValueError(
+                    f"FC_CORS_ORIGINS: {origin!r} is not an origin like https://example.org "
+                    "(scheme and host, no path or trailing slash)."
+                )
+        return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @field_validator("season_start", mode="before")
     @classmethod

@@ -92,7 +92,7 @@ def test_configure_without_questions(project, monkeypatch, capsys):
     assert (project / ".env").stat().st_mode & 0o777 == 0o600
     out = capsys.readouterr().out
     assert "05  Writing settings to .env" in out and "Generated an admin password" in out
-    assert "Workshop closes at 21:30" in out
+    assert "Closing time 21:30: mentors still in are notified" in out
 
     # The summary shows a generated password once; a second install keeps it.
     helper.main(["summary", "--port", "8123"])

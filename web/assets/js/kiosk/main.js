@@ -72,7 +72,6 @@ const state = {
     location_name_zh: '崇光高中 · 機器人工作室',
     default_language: 'auto',
     closing_time: '21:00',
-    require_mentor: true,
     registration_samples: 5,
     guest_pass_hours: 24,
     require_user_approval: false,
@@ -169,7 +168,7 @@ function renderLive() {
   let view;
   if (!cards.length) view = idleView(state.config, state.site);
   else if (cards.length > 1) view = groupView(cards);
-  else if (cards[0].result) view = resultView(cards[0].result, { site: cards[0].site });
+  else if (cards[0].result) view = resultView(cards[0].result);
   else view = unknownView(state.config, cards[0].capture);
   if (cards.length === 1) view.dataset.track = cards[0].id;
   els.panel.replaceChildren(view);
@@ -346,10 +345,10 @@ async function savedPhoto(capture) {
 
 function handleScan(result, frame) {
   if (state.phase !== 'live') return;
-  if (result.site) state.site = result.site;
+  if (result.site) { state.site = result.site; renderOpenNote(); }
   // `faces` lists everyone in the frame; an older server only describes the largest face.
   const faces = result.faces ?? (result.face ? [result] : []);
-  tracks.scanned(faces, frame, result.site ?? state.site);
+  tracks.scanned(faces, frame);
 }
 
 /* ============================================================ registration */
@@ -544,6 +543,7 @@ function setupMode() {
 async function pollStatus() {
   try {
     state.site = await api.get('/api/kiosk/status', null, { timeout: 8000 });
+    renderOpenNote();
     if (state.phase === 'live' && !tracks.cards().length) renderSite(els.panel, state.site);
   } catch { /* the scan loop reports connection problems */ }
 }
@@ -553,13 +553,25 @@ function renderLocation() {
   els.location.textContent = getLanguage() === 'zh-Hant' && zh ? zh : en;
 }
 
-/** "Open until 21:00", or "Closed at 21:00" once closing time has passed (local time). */
+/** Minutes since 06:00: a workshop day runs from 06:00 to 06:00 the next morning. */
+const minutesIntoDay = (hours, minutes) => (((hours - 6) * 60 + minutes) % 1440 + 1440) % 1440;
+
+/**
+ * "Open until midnight". Past closing time the workshop stays open while anyone is in ("Open
+ * until everyone leaves"; the mentors still there get a notice on their phone) and is closed
+ * only once the last person has signed out. Like the server, a closing time before 06:00
+ * (00:00 by default) ends the evening before it.
+ */
 function renderOpenNote(now = new Date()) {
   const closing = state.config.closing_time;
-  const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const closed = current >= closing;
-  els.openNote.textContent = t(closed ? 'kiosk.closedAt' : 'kiosk.openUntil', { time: closing });
-  els.openNote.toggleAttribute('data-closed', closed);
+  const [ch, cm] = closing.split(':').map(Number);
+  const past = state.site?.past_closing ?? (minutesIntoDay(now.getHours(), now.getMinutes()) >= minutesIntoDay(ch, cm));
+  const site = state.site;
+  const inside = site ? site.students_inside + site.mentors_inside + site.guests_inside : 0;
+  const key = !past ? (closing === '00:00' ? 'kiosk.openUntilMidnight' : 'kiosk.openUntil')
+    : inside > 0 ? 'kiosk.openLate' : 'kiosk.closed';
+  els.openNote.textContent = t(key, { time: closing });
+  els.openNote.toggleAttribute('data-closed', key === 'kiosk.closed');
 }
 
 /* ================================================================ language */

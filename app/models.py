@@ -6,7 +6,6 @@ import enum
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
-    JSON,
     Boolean,
     Date,
     DateTime,
@@ -56,14 +55,6 @@ class Subteam(enum.StrEnum):
     PROGRAMMING = "programming"  # 電控組 (programming & electrical)
 
 
-class Clearance(enum.StrEnum):
-    """Machines a member has been trained and signed off on."""
-
-    LASER_CUTTER = "laser_cutter"
-    CNC = "cnc"
-    LARGE_MACHINES = "large_machines"
-
-
 class PersonStatus(enum.StrEnum):
     ACTIVE = "active"
     PENDING = "pending"
@@ -86,7 +77,6 @@ class Person(Base):
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[Role | None] = mapped_column(Enum(Role, native_enum=False, length=20), index=True)
     subteam: Mapped[Subteam | None] = mapped_column(Enum(Subteam, native_enum=False, length=20))
-    clearances: Mapped[list[str] | None] = mapped_column(JSON)
     member_id: Mapped[str | None] = mapped_column(String(40), unique=True, index=True)
     job_title: Mapped[str | None] = mapped_column(String(120))
     department: Mapped[str | None] = mapped_column(String(120))
@@ -264,6 +254,77 @@ class Account(Base):
     session_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Who this account is at the kiosk (a mentor's own profile): past closing time, only the
+    # accounts whose person is still in the workshop are notified.
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="SET NULL"), index=True
+    )
+    person: Mapped[Person | None] = relationship()
+
+    @property
+    def person_name(self) -> str | None:
+        return self.person.full_name if self.person else None
+
+
+class LinkCode(Base):
+    """A one-time code, shown as a QR code, that links a phone (see services.phone_links).
+
+    Exactly one of account_id (sign the app in as that account) and person_id (link a student's
+    phone) is set. Only the code's SHA-256 is stored.
+    """
+
+    __tablename__ = "link_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="CASCADE"), index=True
+    )
+    # The account that showed the code: only it may ask whether the code was used.
+    shown_by: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    device_name: Mapped[str | None] = mapped_column(String(80))
+
+
+class PhoneLink(Base):
+    """A student's phone, linked with a QR code. It holds a random token in an HTTP-only cookie;
+    only the token's SHA-256 is stored, and deleting the row unlinks the phone."""
+
+    __tablename__ = "phone_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Message(Base):
+    """A message between a student, from their linked phone, and the team's mentors.
+
+    One conversation per student: the student writes to the mentors as a group, and any mentor
+    or admin can read and answer. `read_at` is when the other side first read it (a mentor, for
+    the student's messages; the student, for the mentors' answers).
+    """
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    from_student: Mapped[bool] = mapped_column(Boolean)
+    # The mentor who answered; the name stays when their account is deleted.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    author_name: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class KioskDevice(Base):

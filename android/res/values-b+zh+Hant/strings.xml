@@ -54,8 +54,8 @@
     <string name="setup_account">帳號</string>
     <string name="setup_signed_in">已登入：%1$s・%2$s</string>
     <string name="setup_signed_out">尚未登入。</string>
-    <string name="setup_alerts">深夜提醒</string>
-    <string name="setup_alerts_text">00:00 後仍有人簽到中時通知這支手機。登入此 App 期間每 15 分鐘檢查一次。</string>
+    <string name="setup_alerts">通知</string>
+    <string name="setup_alerts_text">新訊息，以及過了關門時間時你仍在工作室（或仍有人在而已連結的指導老師都不在）。App 登入或連結期間每 15 分鐘檢查一次。</string>
     <string name="setup_version">App 版本 %1$s</string>
 
     <!-- 自簽憑證 -->
@@ -66,7 +66,7 @@
 
     <!-- 登入與密碼 -->
     <string name="login_title">登入</string>
-    <string name="login_lede">核准新隊員、登記機具訓練，並查看工作室的每一筆辨識紀錄。</string>
+    <string name="login_lede">核准新隊員、維護隊員名單，並查看工作室的每一筆辨識紀錄。</string>
     <string name="login_username">使用者名稱</string>
     <string name="login_password">密碼</string>
     <string name="login_sign_in">登入</string>
@@ -124,6 +124,17 @@
     <string name="error_too_many_attempts">密碼錯誤次數過多，請等 5 分鐘後再試。</string>
     <string name="error_login_required">登入已逾時，請重新登入。</string>
     <string name="error_role_mismatch">這個身分不適用於此類人員。</string>
+    <string name="error_link_code_invalid">這個 QR 碼已經用過或已過期，請重新產生一個。</string>
+    <string name="error_link_code_not_found">這個 QR 碼已不存在。</string>
+    <string name="error_account_disabled">這個帳號已停用。</string>
+    <string name="error_not_a_student">這裡只能連結學生的手機；指導老師請連結自己的帳號。</string>
+    <string name="error_student_not_active">請先核准或啟用這位學生，再連結手機。</string>
+    <string name="error_phone_not_linked">這支手機沒有連結到任何學生。</string>
+    <string name="error_mentors_only">只有指導老師和管理員可以這麼做。</string>
+    <string name="error_message_empty">請先輸入訊息。</string>
+    <string name="error_message_too_long">訊息最多 %1$d 個字。</string>
+    <string name="error_too_many_messages">短時間內訊息太多了，請等幾分鐘再傳。</string>
+    <string name="error_phone_not_found">這支手機已經取消連結。</string>
 
     <!-- 數值名稱 -->
     <string name="type_user">隊員</string>
@@ -143,9 +154,6 @@
     <string name="subteam_engineering">工程組</string>
     <string name="subteam_programming">電控組</string>
     <string name="no_subteam">尚未分組</string>
-    <string name="clearance_laser_cutter">雷射切割機</string>
-    <string name="clearance_cnc">CNC</string>
-    <string name="clearance_large_machines">大型機具</string>
     <string name="event_in">進入</string>
     <string name="event_out">離開</string>
     <string name="event_refused">拒絕</string>
@@ -172,7 +180,6 @@
     <string name="overview_waiting">等待核准</string>
     <string name="overview_inside_now">目前在場人員</string>
     <string name="overview_latest">最新辨識紀錄</string>
-    <string name="no_mentor_title">工作室裡沒有指導老師。</string>
     <string name="unregistered_today_text">有簽到機不認得的人進入了工作室。請為他登記，或刪除照片。</string>
     <string name="late_text_short">請確認他們是否真的還在。</string>
     <string name="default_password_title">還有人在用臨時密碼。</string>
@@ -195,7 +202,7 @@
     <string name="nobody_signed_in">目前沒有人簽到。</string>
     <string name="everyone_in">所有隊員都在場。</string>
     <string name="late_check_text">請確認他們是否真的還在，或幫他們簽退。</string>
-    <string name="after_closing_text">他們可能忘了簽退。已經離開的人請幫他們簽退。</string>
+    <string name="after_closing_text">工作室會開到最後一人簽退為止。已經離開的人請幫他們簽退。</string>
     <string name="in_since">%1$s 進入 · %2$s</string>
     <string name="last_in">上次進入：%1$s</string>
     <string name="never_in">尚未出現過</string>
@@ -254,8 +261,6 @@
     <string name="field_purpose">來訪目的</string>
     <string name="field_note">備註</string>
     <string name="note_hint">只有能登入管理後台的人看得到</string>
-    <string name="field_clearances">機具操作資格</string>
-    <string name="not_cleared">尚未取得任何機具操作資格</string>
     <string name="field_valid_until">訪客證有效至</string>
     <string name="never_expires">無期限</string>
     <string name="field_last_seen">最後出現</string>
@@ -313,6 +318,18 @@
     <string name="register">登記</string>
     <string name="delete_face_title">要刪除未登記臉孔 #%1$d 嗎？</string>
     <string name="delete_face_text">儲存的照片會一併刪除。若此人再次出現，簽到機會重新儲存。</string>
+    <string name="face_who">是誰？</string>
+    <string name="face_may_be">可能是 %1$s</string>
+    <string name="face_is">是 %1$s</string>
+    <string name="face_someone_registered">已登記的人…</string>
+    <string name="face_someone_new">新的人：登記</string>
+    <string name="face_assign_title">要把照片加到 %1$s 嗎？</string>
+    <string name="face_assign">加入照片</string>
+    <string name="face_assigned">已把照片加到 %1$s。簽到機現在也能從這個角度認出他。</string>
+    <string name="pick_title">未登記臉孔 #%1$d 是誰？</string>
+    <string name="pick_find">用姓名或隊員編號搜尋</string>
+    <string name="pick_none">找不到這個名字。</string>
+    <string name="pick_looks_like">和這張臉最像</string>
 
     <!-- 出勤時數 -->
     <string name="hours_title">出勤時數</string>
@@ -413,6 +430,10 @@
     <string name="account_reset_text">對方會在所有裝置上被登出，並取得一組臨時密碼，下次登入時必須更改。</string>
     <string name="account_delete_title">要刪除 %1$s 的帳號嗎？</string>
     <string name="account_delete_text">對方將無法再登入。他給過的分數仍會保留他的名字。</string>
+    <string name="account_profile">簽到身分</string>
+    <string name="account_profile_title">%1$s 在簽到機上是誰？</string>
+    <string name="account_profile_none">未連結</string>
+    <string name="account_profile_line">簽到身分：%1$s</string>
     <string name="account_add">新增帳號</string>
     <string name="account_add_help">管理員管理一切；指導老師負責工作室日常；檢視者只能查看。</string>
     <string name="account_create">建立帳號</string>
@@ -452,7 +473,6 @@
     <string name="system_auto_out">為未簽退者自動簽退</string>
     <string name="system_auto_out_at">於 %1$s</string>
     <string name="system_season">本季時數起算日</string>
-    <string name="system_mentor">無指導老師時提醒</string>
     <string name="system_approval">新隊員需核准</string>
     <string name="system_guest_pass">訪客證有效時間</string>
     <string name="system_cooldown">重複辨識忽略時間</string>
@@ -492,15 +512,114 @@
     <string name="more_kiosks">當作簽到機的螢幕</string>
     <string name="more_system">設定、資料匯出與維護</string>
     <string name="more_this_phone">這支手機</string>
-    <string name="more_settings">伺服器網址與深夜提醒</string>
+    <string name="more_messages">學生傳給指導老師的訊息</string>
+    <string name="messages_title">訊息</string>
+    <string name="messages_write">傳訊息給學生</string>
+    <string name="messages_lede">學生用自己手機上的這個 App 傳訊息給指導老師。每位指導老師與管理員都看得到所有對話；回覆會傳到學生的手機。</string>
+    <string name="messages_conversations">對話</string>
+    <string name="messages_none">還沒有訊息。學生的手機連結後，就能用這個 App 傳訊息。</string>
+    <string name="messages_by">%1$s：%2$s</string>
+    <string name="chat_seen">已讀</string>
+    <string name="chat_sent">已傳送</string>
+    <string name="chat_send">傳送</string>
+    <string name="chat_hint">寫給 %1$s…</string>
+    <string name="chat_hint_mentor">寫下回覆…</string>
+    <string name="chat_no_phone">%1$s 還沒有連結手機：連結 App 後就會看到這些訊息。</string>
+    <string name="chat_empty">還沒有和 %1$s 的訊息。</string>
+    <string name="channel_messages_name">訊息</string>
+    <string name="channel_messages_text">學生傳給指導老師的訊息，以及指導老師的回覆</string>
+    <string name="notify_message_title">%1$s 傳來訊息</string>
+    <string name="notify_reply_title">%1$s 回覆了</string>
+    <string name="more_settings">伺服器網址與通知</string>
     <string name="more_sign_out">在這支手機上登出</string>
 
     <!-- 通知 -->
-    <string name="channel_name">深夜留校</string>
-    <string name="channel_text">午夜過後仍有人在工作室簽到中</string>
+    <string name="channel_name">關門提醒</string>
+    <string name="channel_text">過了關門時間，你或學生仍在工作室</string>
     <string name="late_text">%1$s。請確認他們是否真的還在。</string>
+    <string name="closing_title">已過關門時間（%1$s）</string>
+    <string name="closing_you_last">你是最後一位還在的人。離開時請在簽到機簽退。</string>
+    <string name="closing_you_and">和你一起還在的人：%1$s。</string>
+    <string name="closing_others">仍在場：%1$s。請確認他們是否真的還在。</string>
 
     <!-- 數量 -->
+    <!-- 掃描後台的 QR 碼 -->
+    <string name="scan_qr">掃描 QR 碼</string>
+    <string name="scan_title">掃描 QR 碼</string>
+    <string name="scan_hint">把相機對準後台上的 QR 碼。</string>
+    <string name="scan_torch">手電筒</string>
+    <string name="scan_no_camera">這支手機沒有 App 可以使用的相機。</string>
+    <string name="scan_camera_denied">App 需要相機才能掃描 QR 碼，請在此 App 的設定中允許。</string>
+    <string name="scan_open_settings">開啟設定</string>
+    <string name="scan_not_ours">這不是 FCguestsys 的 QR 碼。請使用後台「連結我的手機」，或學生「手機」區塊中的 QR 碼。</string>
+    <string name="scan_setup_hint">也可以免輸入：在後台你的名字下方選「連結我的手機」，再掃描 QR 碼。</string>
+    <string name="camera_denied_photos">請在此 App 的設定中允許使用相機，才能拍照。</string>
+
+    <!-- 用 QR 碼連結這支手機 -->
+    <string name="link_kicker">連結這支手機</string>
+    <string name="link_title">使用這台伺服器？</string>
+    <string name="link_lede">這個 QR 碼會讓 App 連到這台工作室伺服器並登入。只有在 QR 碼來自你們隊上的後台時才繼續。</string>
+    <string name="link_switch">這支手機目前使用 %1$s。連結後會改用上面的伺服器，並登出原本的伺服器。</string>
+    <string name="link_go">連結</string>
+    <string name="link_working">連結中…</string>
+    <string name="link_bad">這不是完整的 FCguestsys QR 碼，請在後台重新產生。</string>
+    <string name="link_scan_again">重新掃描</string>
+    <string name="link_failed">無法連結這支手機</string>
+    <string name="link_cert">伺服器的憑證與 QR 碼不符。請在後台重新產生 QR 碼後再掃描。</string>
+    <string name="link_signed_in">已登入：%1$s。</string>
+
+    <!-- 學生模式（連結到學生的手機） -->
+    <string name="student_kicker">學生模式</string>
+    <string name="student_inside">在工作室內</string>
+    <string name="student_outside">不在工作室</string>
+    <string name="student_messages_title">問指導老師</string>
+    <string name="student_messages_text">傳訊息給團隊的指導老師。每位指導老師都看得到，並會在這裡回覆；有回覆時這支手機會通知你。</string>
+    <string name="student_hint">寫給指導老師…</string>
+    <string name="student_you">你</string>
+    <string name="student_messages_empty">還沒有訊息。</string>
+    <string name="student_mentors">指導老師</string>
+    <string name="student_unlink">取消連結這支手機</string>
+    <string name="student_unlink_title">取消連結這支手機？</string>
+    <string name="student_unlink_text">App 會忘記你的身分。指導老師可以用新的 QR 碼再連結。</string>
+    <string name="student_unlinked">這支手機已取消連結。</string>
+    <string name="student_gone_title">這支手機已取消連結</string>
+    <string name="student_gone">指導老師已取消連結這支手機。請向指導老師索取新的 QR 碼再連結。</string>
+    <string name="student_off">你的資料目前已停用，請詢問指導老師。</string>
+    <string name="student_offline">無法連線到伺服器，以下是這支手機上次看到的資料。</string>
+
+    <!-- 學生頁面上的手機 -->
+    <string name="phones_title">手機</string>
+    <string name="phones_help">連結的手機會以學生模式為這位學生開啟 App。更多學生功能即將推出。</string>
+    <string name="phones_none">尚未連結手機。</string>
+    <string name="phones_link">連結手機</string>
+    <string name="phones_not_active">請先把這位學生設為「啟用」，再連結手機。</string>
+    <string name="phones_linked_by">由 %1$s 連結 · %2$s</string>
+    <string name="phones_linked_at">連結於 %1$s</string>
+    <string name="phones_last_seen">最後使用：%1$s</string>
+    <string name="phones_unlink">取消連結</string>
+    <string name="phones_unlink_title">取消連結 %1$s？</string>
+    <string name="phones_unlink_text">這支手機將不再以學生模式為 %1$s 開啟。之後可以用新的 QR 碼再連結。</string>
+    <string name="phones_unlinked">已取消連結 %1$s。</string>
+    <string name="a_phone">一支手機</string>
+
+    <!-- 指導老師給學生手機掃描的 QR 碼 -->
+    <string name="qr_title">連結 %1$s 的手機</string>
+    <string name="qr_step_open">在 %1$s 的手機上開啟 FCguestsys App。</string>
+    <string name="qr_step_scan">點「掃描 QR 碼」，把相機對準這個 QR 碼。</string>
+    <string name="qr_step_done">App 會以學生模式為 %1$s 開啟，無法進入後台。</string>
+    <string name="qr_label">連結手機用的 QR 碼</string>
+    <string name="qr_server">伺服器：%1$s</string>
+    <string name="qr_expires">只能用一次 · 剩 %1$s</string>
+    <string name="qr_expired">這個 QR 碼已過期，請產生新的。</string>
+    <string name="qr_new">產生新的</string>
+    <string name="qr_linked">%1$s 已連結到 %2$s。</string>
+
+    <plurals name="face_assign_text">
+        <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出他，這張臉孔的紀錄也會轉到他名下。</item>
+    </plurals>
+    <plurals name="messages_unread">
+        <item quantity="other">%d 則新訊息</item>
+    </plurals>
     <plurals name="late_title">
         <item quantity="other">午夜過後：仍有 %d 人簽到中</item>
     </plurals>
@@ -533,9 +652,6 @@
     </plurals>
     <plurals name="passes_expired">
         <item quantity="other">%d 張訪客證已過期</item>
-    </plurals>
-    <plurals name="no_mentor_text">
-        <item quantity="other">%d 位學生已簽到，指導老師到場前機具一律不開。</item>
     </plurals>
     <plurals name="unregistered_today">
         <item quantity="other">今天有 %d 張未登記的臉孔</item>

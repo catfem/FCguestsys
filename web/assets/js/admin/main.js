@@ -10,18 +10,20 @@ import {
 } from '../lib/i18n.js';
 import { hydrateIcons, toast } from '../lib/ui.js';
 import accounts from './accounts.js';
-import { account, changePasswordDialog, setAccount } from './auth.js';
+import { account, can, changePasswordDialog, setAccount } from './auth.js';
 import calendar from './calendar.js';
 import hours from './hours.js';
 import log from './log.js';
+import messages from './messages.js';
 import overview from './overview.js';
 import people from './people.js';
+import { linkMyPhone } from './phone-link.js';
 import points from './points.js';
 import presence from './presence.js';
 import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { overview, presence, people, calendar, points, hours, log, accounts, system };
+const ROUTES = { overview, presence, messages, people, calendar, points, hours, log, accounts, system };
 const DEFAULT_ROUTE = 'overview';
 
 const els = {
@@ -111,6 +113,36 @@ async function route() {
   }
 }
 
+/* ----------------------------------------------------------- unread badge */
+
+const BADGE_MS = 30000;
+let badgeTimer = null;
+
+/** Students' messages no mentor has read yet, on the Messages link (mentors and admins). */
+async function refreshBadge() {
+  const badge = $('#messages-badge');
+  if (!badge) return;
+  if (els.app.hidden || !can('mentor')) {
+    badge.hidden = true;
+    return;
+  }
+  try {
+    const alerts = await api.get('/api/auth/alerts', null, { timeout: 8000 });
+    const unread = alerts.messages?.unread ?? 0;
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.hidden = unread === 0;
+    badge.setAttribute('aria-label', t('admin.messages.unread', { count: unread }));
+  } catch { /* the page itself reports connection problems */ }
+}
+
+function startBadge() {
+  clearInterval(badgeTimer);
+  refreshBadge();
+  badgeTimer = setInterval(() => { if (!document.hidden) refreshBadge(); }, BADGE_MS);
+}
+
+document.addEventListener('messages:read', () => refreshBadge());
+
 /* ---------------------------------------------------------------- session */
 
 function renderLoginCopy() {
@@ -141,6 +173,7 @@ async function showApp(info) {
     if (!changed) return;
     renderAccount();
   }
+  startBadge();
   route();
 }
 
@@ -177,6 +210,7 @@ async function submitLogin(event) {
 }
 
 async function logout() {
+  clearInterval(badgeTimer);
   await api.post('/api/auth/logout').catch(() => {});
   setAccount(null);
   showLogin('admin.login.signedOut');
@@ -224,6 +258,7 @@ async function init() {
   els.loginForm.addEventListener('submit', submitLogin);
   $('#logout').addEventListener('click', logout);
   $('#change-password').addEventListener('click', () => changePasswordDialog().then(() => renderAccount()));
+  $('#link-phone').addEventListener('click', () => { closeMenu(); linkMyPhone(); });
   els.menuToggle.addEventListener('click', openMenu);
   els.scrim.addEventListener('click', closeMenu);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });

@@ -31,6 +31,7 @@ from app.schemas import (
     AdminCreateForm,
     CalendarDayDetail,
     CalendarMonth,
+    CaptureAssign,
     ExportArchive,
     ExportInfo,
     FaceSampleOut,
@@ -51,7 +52,7 @@ from app.schemas import (
     TeamDayIn,
     UnknownFaceOut,
 )
-from app.services.accounts import AccountService
+from app.services.accounts import KEEP, AccountService
 from app.services.attendance import Attendance
 from app.services.errors import NotFoundError
 from app.services.export import DataExport
@@ -91,7 +92,6 @@ def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo
         auto_sign_out_time=settings.auto_sign_out_time.strftime("%H:%M"),
         unknown_retention_days=settings.unknown_retention_days,
         season_start=settings.season_start_date().isoformat(),
-        require_mentor=settings.require_mentor,
         public_url=settings.public_url,
         kiosk_access=settings.kiosk_access,
     )
@@ -129,7 +129,6 @@ def create_person(
         images=read_uploads(images, settings.max_upload_bytes),
         status=form.status,
         valid_until=form.valid_until,
-        clearances=form.clearances,
     )
     return PersonDetail.model_validate(people.get(person.id))
 
@@ -160,7 +159,8 @@ def presence(db: DbDep, settings: SettingsDep) -> PresenceReport:
 # ------------------------------------------------------------ unregistered faces
 @router.get("/captures")
 def list_captures(captures: CapturesDep) -> list[UnknownFaceOut]:
-    return [UnknownFaceOut.model_validate(u) for u in captures.list()]
+    """Saved unregistered faces, newest first, each with who it may be (`suggestion`)."""
+    return captures.list_with_suggestions()
 
 
 @router.get("/captures/{capture_id}/photo")
@@ -185,8 +185,16 @@ def register_capture(
         form.person_type,
         status=form.status,
         valid_until=form.valid_until,
-        clearances=form.clearances,
     )
+    return PersonDetail.model_validate(people.get(person.id))
+
+
+@router.post("/captures/{capture_id}/assign")
+def assign_capture(
+    capture_id: int, body: CaptureAssign, captures: CapturesDep, people: PeopleDep
+) -> PersonDetail:
+    """This face is someone already registered: its photos become more samples of theirs."""
+    person, _ = captures.assign(captures.get(capture_id), body.person_id)
     return PersonDetail.model_validate(people.get(person.id))
 
 
@@ -298,7 +306,7 @@ def create_account(
 ) -> AccountWithPassword:
     """A new account with a temporary password, shown once; it must be changed at sign-in."""
     account, password = AccountService(db, settings).create(
-        body.username, body.display_name, body.role
+        body.username, body.display_name, body.role, body.person_id
     )
     return AccountWithPassword(
         account=AccountOut.model_validate(account), temporary_password=password
@@ -310,7 +318,12 @@ def update_account(
     account_id: int, body: AccountUpdate, db: DbDep, settings: SettingsDep, actor: AdminDep
 ) -> AccountOut:
     account = AccountService(db, settings).update(
-        account_id, actor, display_name=body.display_name, role=body.role, is_active=body.is_active
+        account_id,
+        actor,
+        display_name=body.display_name,
+        role=body.role,
+        is_active=body.is_active,
+        person_id=body.person_id if "person_id" in body.model_fields_set else KEEP,
     )
     return AccountOut.model_validate(account)
 

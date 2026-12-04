@@ -23,6 +23,22 @@ NIGHT_STARTS = time(0, 0)
 NIGHT_ENDS = time(6, 0)
 
 
+def _minutes_into_day(at: time) -> int:
+    """Minutes since 06:00: a workshop day runs from 06:00 to 06:00 the next morning."""
+    return (at.hour * 60 + at.minute - NIGHT_ENDS.hour * 60) % (24 * 60)
+
+
+def workshop_day(local: datetime) -> date:
+    """The day a local moment belongs to: 01:30 on 3 Dec is still the workshop day of 2 Dec."""
+    return (local - timedelta(hours=NIGHT_ENDS.hour, minutes=NIGHT_ENDS.minute)).date()
+
+
+def past_closing(local: time, closing: time) -> bool:
+    """Whether `local` is past closing time, in a day that runs from 06:00 to 06:00: a closing
+    time of 00:00 (or 01:00) is in the small hours after the day it closes."""
+    return _minutes_into_day(local) >= _minutes_into_day(closing)
+
+
 @dataclass(frozen=True)
 class Visit:
     start: datetime  # naive UTC
@@ -160,14 +176,20 @@ class Attendance:
         local = self._local(entered)
         if NIGHT_STARTS <= local.time() < NIGHT_ENDS:
             return entered
-        closing = datetime.combine(
-            local.date(), self.settings.closing_time, tzinfo=self.settings.tz
-        )
+        closing = self.closing_on(local.date())
         if local >= closing:  # came in after closing (e.g. a late build night): end of that day
             closing = datetime.combine(
                 local.date() + timedelta(days=1), time(0), tzinfo=self.settings.tz
             )
         return closing.astimezone(UTC).replace(tzinfo=None)
+
+    def closing_on(self, day: date) -> datetime:
+        """Closing time (local, aware) of the workshop day `day`. A closing time before 06:00,
+        such as 00:00, falls in the small hours after it: midnight closes the day that began."""
+        at = self.settings.closing_time
+        if at < NIGHT_ENDS:
+            day += timedelta(days=1)
+        return datetime.combine(day, at, tzinfo=self.settings.tz)
 
     def auto_sign_out_at(self, entered: datetime) -> datetime:
         """When that sign-out actually happens: the first FC_AUTO_SIGN_OUT_TIME after the

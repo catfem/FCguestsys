@@ -1,9 +1,14 @@
-"""Team 8806 workshop rules: roles, mentors on site, attendance hours and closing time."""
+"""Team 8806 workshop rules: roles, who is in, attendance hours and closing time."""
 
 from datetime import datetime, time, timedelta
 
+import pytest
+
+from app.config import Settings
+from app.database import Base, create_db_engine, create_session_factory
 from app.models import AccessEvent, Direction, Person, PersonType, Role
 from app.services.attendance import Attendance, Visit, visits_from_events
+from app.services.team import site_status
 from tests.conftest import BLUE, GREEN, RED, make_image, register, scan
 
 # Asia/Taipei is UTC+8 all year, so local 19:00 is 11:00 UTC.
@@ -37,42 +42,80 @@ def test_team_members_get_team_numbers(client):
     assert member_id(BLUE, role="mentor") == "8806-M01"
 
 
-def test_admin_sets_clearances_and_type_change_resets_member_fields(admin_client):
+def test_admin_sets_role_and_type_change_resets_member_fields(admin_client):
     files = [("images", ("a.png", make_image(RED), "image/png"))]
     data = {
         "full_name": "黃冠宇",
         "person_type": "user",
         "role": "mentor",
         "subteam": "programming",
-        "clearances": ["cnc", "laser_cutter", "cnc"],
+        "clearances": ["cnc"],  # machine clearances were removed: ignored
     }
     person = admin_client.post("/api/admin/people", data=data, files=files).json()
-    assert person["role"] == "mentor" and person["clearances"] == ["cnc", "laser_cutter"]
+    assert person["role"] == "mentor" and person["subteam"] == "programming"
+    assert "clearances" not in person
 
+    # App 2.0 still sends clearances with every edit; the rest of the edit must still apply.
     url = f"/api/admin/people/{person['id']}"
-    updated = admin_client.patch(url, json={"clearances": ["large_machines"]}).json()
-    assert updated["clearances"] == ["large_machines"]
+    updated = admin_client.patch(url, json={"job_title": "Coach", "clearances": ["cnc"]}).json()
+    assert updated["job_title"] == "Coach" and "clearances" not in updated
 
     as_guest = admin_client.patch(url, json={"person_type": "guest"}).json()
-    assert as_guest["role"] == "visitor"
-    assert as_guest["subteam"] is None and as_guest["clearances"] == []
+    assert as_guest["role"] == "visitor" and as_guest["subteam"] is None
     assert admin_client.patch(url, json={"role": "student"}).json()["code"] == "role_mismatch"
 
 
 # ------------------------------------------------------------ site status
-def test_mentor_needed_until_a_mentor_signs_in(admin_client):
+def test_site_status_counts_who_is_in(admin_client):
     register(admin_client, RED, full_name="Student")
     mentor = register(admin_client, GREEN, full_name="Mentor").json()["person"]
     admin_client.patch(f"/api/admin/people/{mentor['id']}", json={"role": "mentor"})
 
     first = scan(admin_client, RED).json()
-    assert first["site"]["students_inside"] == 1 and first["site"]["mentor_needed"] is True
-    assert admin_client.get("/api/kiosk/status").json()["mentor_needed"] is True
+    assert first["site"]["students_inside"] == 1 and first["site"]["mentors_inside"] == 0
+    # Students may be in without a mentor: nothing warns about it.
+    assert "mentor_needed" not in first["site"]
 
     scan(admin_client, GREEN)
     status = admin_client.get("/api/kiosk/status").json()
-    assert status == {**status, "students_inside": 1, "mentors_inside": 1, "mentor_needed": False}
+    assert status == {**status, "students_inside": 1, "mentors_inside": 1}
     assert admin_client.get("/api/admin/stats").json()["site"]["mentors_inside"] == 1
+
+
+@pytest.mark.parametrize(
+    ("closing", "local", "anyone_in", "is_open", "past_closing"),
+    [
+        ("21:00", "2026-12-02 19:30", False, True, False),  # before closing: open, empty or not
+        ("21:00", "2026-12-02 23:38", True, True, True),  # past closing, people in: still open
+        ("21:00", "2026-12-02 23:38", False, False, True),  # the last one has left: closed
+        ("21:00", "2026-12-03 00:40", True, True, True),  # a late night is past closing too
+        ("21:00", "2026-12-03 00:40", False, False, True),
+        ("21:00", "2026-12-03 07:00", False, True, False),  # morning: before closing again
+        # Midnight (the default) closes the evening before it, not the morning of that date.
+        ("00:00", "2026-12-02 23:38", False, True, False),
+        ("00:00", "2026-12-03 00:00", True, True, True),
+        ("00:00", "2026-12-03 00:40", False, False, True),
+        ("00:00", "2026-12-03 05:59", True, True, True),
+        ("00:00", "2026-12-03 06:00", False, True, False),
+        ("01:30", "2026-12-03 01:00", False, True, False),
+        ("01:30", "2026-12-03 01:30", False, False, True),
+    ],
+)
+def test_workshop_stays_open_until_the_last_person_leaves(
+    tmp_path, closing, local, anyone_in, is_open, past_closing
+):
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'site.db'}")
+    Base.metadata.create_all(engine)
+    with create_session_factory(engine)() as db:
+        db.add(Person(full_name="Late builder", person_type=PersonType.USER, is_inside=anyone_in))
+        db.commit()
+        settings = Settings(_env_file=None, closing_time=closing)
+        site = site_status(db, settings, utc(local))
+    assert (site.open, site.past_closing, site.closes_at) == (is_open, past_closing, closing)
+
+
+def test_closing_time_defaults_to_midnight():
+    assert Settings(_env_file=None).closing_time == time(0, 0)
 
 
 def test_manual_presence_change_is_logged(admin_client):
@@ -165,19 +208,20 @@ def test_auto_sign_out_waits_for_the_end_of_the_night(client):
 
         attendance = Attendance(db, client.app.state.settings)
         # Still shown as inside after closing and after midnight, so a late stay is visible.
-        assert attendance.auto_sign_out(utc("2026-12-01 21:30")) == []
+        assert attendance.auto_sign_out(utc("2026-12-01 23:59")) == []
         assert attendance.auto_sign_out(utc("2026-12-02 05:59")) == []
         assert attendance.auto_sign_out(utc("2026-12-02 06:00")) == ["Late leaver"]
         assert attendance.auto_sign_out(utc("2026-12-02 06:30")) == []  # nothing left to do
 
         last = db.query(AccessEvent).order_by(AccessEvent.id.desc()).first()
         assert last.direction == Direction.OUT and last.source == "auto"
-        # Hours stop at closing time, not at 06:00.
-        assert last.created_at == utc("2026-12-01 21:00") and last.reason_code == "closing"
+        # Hours stop at closing time (midnight by default), not at 06:00.
+        assert last.created_at == utc("2026-12-02 00:00") and last.reason_code == "closing"
         assert db.get(Person, person.id).is_inside is False
 
 
 def test_auto_sign_out_time_is_configurable(client):
+    client.app.state.settings.closing_time = time(21, 0)
     client.app.state.settings.auto_sign_out_time = time(21, 15)
     with client.app.state.session_factory() as db:
         attendance = Attendance(db, client.app.state.settings)
@@ -185,11 +229,22 @@ def test_auto_sign_out_time_is_configurable(client):
 
 
 def test_entering_after_closing_lasts_until_midnight(client):
-    register(client, RED, full_name="Build night")
+    settings = client.app.state.settings
+    settings.closing_time = time(21, 0)
     with client.app.state.session_factory() as db:
-        attendance = Attendance(db, client.app.state.settings)
+        attendance = Attendance(db, settings)
         assert attendance.sign_out_deadline(utc("2026-12-01 21:30")) == utc("2026-12-02 00:00")
         assert attendance.sign_out_deadline(utc("2026-12-01 08:00")) == utc("2026-12-01 21:00")
+
+
+def test_a_midnight_closing_ends_the_day_that_began(client):
+    settings = client.app.state.settings
+    settings.closing_time = time(0, 0)
+    with client.app.state.session_factory() as db:
+        attendance = Attendance(db, settings)
+        assert attendance.sign_out_deadline(utc("2026-12-01 08:00")) == utc("2026-12-02 00:00")
+        assert attendance.sign_out_deadline(utc("2026-12-01 23:59")) == utc("2026-12-02 00:00")
+        assert attendance.auto_sign_out_at(utc("2026-12-01 19:00")) == utc("2026-12-02 06:00")
 
 
 def test_auto_sign_out_can_be_turned_off(client):

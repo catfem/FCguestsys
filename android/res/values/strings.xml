@@ -57,8 +57,8 @@
     <string name="setup_account">Account</string>
     <string name="setup_signed_in">Signed in as %1$s · %2$s</string>
     <string name="setup_signed_out">Not signed in.</string>
-    <string name="setup_alerts">Late-night alerts</string>
-    <string name="setup_alerts_text">Notify this phone when someone is still signed in after 00:00. Checks every 15 minutes while you are signed in to this app.</string>
+    <string name="setup_alerts">Notifications</string>
+    <string name="setup_alerts_text">New messages, and past closing time while you are still in the workshop (or while anyone is and none of the linked mentors is). Checks every 15 minutes while this app is signed in or linked.</string>
     <string name="setup_version">App version %1$s</string>
 
     <!-- Self-signed certificate -->
@@ -69,7 +69,7 @@
 
     <!-- Sign in and passwords -->
     <string name="login_title">Sign in</string>
-    <string name="login_lede">Approve new members, record machine training and see every scan at the workshop.</string>
+    <string name="login_lede">Approve new members, keep the roster up to date and see every scan at the workshop.</string>
     <string name="login_username">Username</string>
     <string name="login_password">Password</string>
     <string name="login_sign_in">Sign in</string>
@@ -127,6 +127,17 @@
     <string name="error_too_many_attempts">Too many wrong passwords. Wait 5 minutes, then try again.</string>
     <string name="error_login_required">Your session ended. Sign in again.</string>
     <string name="error_role_mismatch">That role does not fit this type of person.</string>
+    <string name="error_link_code_invalid">This QR code was already used or has expired. Show a new one.</string>
+    <string name="error_link_code_not_found">This QR code no longer exists.</string>
+    <string name="error_account_disabled">This account is turned off.</string>
+    <string name="error_not_a_student">Only a student\'s phone can be linked here. Mentors link their own account.</string>
+    <string name="error_student_not_active">Approve or turn on this student before linking a phone.</string>
+    <string name="error_phone_not_linked">This phone is not linked to a student.</string>
+    <string name="error_mentors_only">Only mentors and admins can do this.</string>
+    <string name="error_message_empty">Write a message first.</string>
+    <string name="error_message_too_long">Messages are at most %1$d characters.</string>
+    <string name="error_too_many_messages">That is a lot of messages at once. Wait a few minutes.</string>
+    <string name="error_phone_not_found">This phone is no longer linked.</string>
 
     <!-- Names for values -->
     <string name="type_user">Member</string>
@@ -146,9 +157,6 @@
     <string name="subteam_engineering">Engineering</string>
     <string name="subteam_programming">Programming</string>
     <string name="no_subteam">No subteam yet</string>
-    <string name="clearance_laser_cutter">Laser cutter</string>
-    <string name="clearance_cnc">CNC</string>
-    <string name="clearance_large_machines">Large machines</string>
     <string name="event_in">In</string>
     <string name="event_out">Out</string>
     <string name="event_refused">Refused</string>
@@ -175,7 +183,6 @@
     <string name="overview_waiting">Waiting for approval</string>
     <string name="overview_inside_now">Inside now</string>
     <string name="overview_latest">Latest scans</string>
-    <string name="no_mentor_title">No mentor in the workshop.</string>
     <string name="unregistered_today_text">Someone the kiosk did not know came in. Register them, or delete the photo.</string>
     <string name="late_text_short">Check they are really still there.</string>
     <string name="default_password_title">Someone still has a temporary password.</string>
@@ -198,7 +205,7 @@
     <string name="nobody_signed_in">Nobody is signed in.</string>
     <string name="everyone_in">Every member is here.</string>
     <string name="late_check_text">Check they are really still there, or sign them out.</string>
-    <string name="after_closing_text">They may have forgotten to sign out. Sign out anyone who has already left.</string>
+    <string name="after_closing_text">The workshop stays open until the last one signs out. Sign out anyone who has already left.</string>
     <string name="in_since">In since %1$s · %2$s</string>
     <string name="last_in">Last in %1$s</string>
     <string name="never_in">Not seen yet</string>
@@ -257,8 +264,6 @@
     <string name="field_purpose">Reason for the visit</string>
     <string name="field_note">Note</string>
     <string name="note_hint">Only people who can sign in to the admin panel see this</string>
-    <string name="field_clearances">Machines</string>
-    <string name="not_cleared">Not cleared for any machine yet</string>
     <string name="field_valid_until">Pass valid until</string>
     <string name="never_expires">No end</string>
     <string name="field_last_seen">Last seen</string>
@@ -316,6 +321,18 @@
     <string name="register">Register</string>
     <string name="delete_face_title">Delete unregistered face #%1$d?</string>
     <string name="delete_face_text">The saved photos are deleted too. If this person comes back, the kiosk saves them again.</string>
+    <string name="face_who">Who is it?</string>
+    <string name="face_may_be">May be %1$s</string>
+    <string name="face_is">It is %1$s</string>
+    <string name="face_someone_registered">Someone already registered…</string>
+    <string name="face_someone_new">Someone new: register them</string>
+    <string name="face_assign_title">Add these photos to %1$s?</string>
+    <string name="face_assign">Add the photos</string>
+    <string name="face_assigned">Added the photos to %1$s. The kiosk now knows them from this angle too.</string>
+    <string name="pick_title">Who is unregistered face #%1$d?</string>
+    <string name="pick_find">Find by name or team number</string>
+    <string name="pick_none">Nobody by that name.</string>
+    <string name="pick_looks_like">Looks most like this face</string>
 
     <!-- Hours -->
     <string name="hours_title">Hours</string>
@@ -416,6 +433,10 @@
     <string name="account_reset_text">They are signed out everywhere and get a temporary password, which they must change when they next sign in.</string>
     <string name="account_delete_title">Delete the account for %1$s?</string>
     <string name="account_delete_text">They can no longer sign in. Points they gave keep their name.</string>
+    <string name="account_profile">At the kiosk</string>
+    <string name="account_profile_title">Who is %1$s at the kiosk?</string>
+    <string name="account_profile_none">Not linked</string>
+    <string name="account_profile_line">At the kiosk: %1$s</string>
     <string name="account_add">Add account</string>
     <string name="account_add_help">Admins run everything; mentors run the workshop day to day; viewers can only look.</string>
     <string name="account_create">Create account</string>
@@ -455,7 +476,6 @@
     <string name="system_auto_out">Sign out whoever is left</string>
     <string name="system_auto_out_at">At %1$s</string>
     <string name="system_season">Season starts</string>
-    <string name="system_mentor">Warn when no mentor is in</string>
     <string name="system_approval">New members need approval</string>
     <string name="system_guest_pass">Guest pass</string>
     <string name="system_cooldown">Repeat scans ignored for</string>
@@ -495,15 +515,116 @@
     <string name="more_kiosks">Screens that run the kiosk</string>
     <string name="more_system">Settings, data export and maintenance</string>
     <string name="more_this_phone">This phone</string>
-    <string name="more_settings">Server address and late-night alerts</string>
+    <string name="more_messages">Students write to the mentors</string>
+    <string name="messages_title">Messages</string>
+    <string name="messages_write">Write to a student</string>
+    <string name="messages_lede">Students write to the mentors from this app on their own phone. Every mentor and admin sees every conversation; answers go to the student\'s phone.</string>
+    <string name="messages_conversations">Conversations</string>
+    <string name="messages_none">No messages yet. Students write from this app once their phone is linked.</string>
+    <string name="messages_by">%1$s: %2$s</string>
+    <string name="chat_seen">Seen</string>
+    <string name="chat_sent">Sent</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_hint">Write to %1$s…</string>
+    <string name="chat_hint_mentor">Write an answer…</string>
+    <string name="chat_no_phone">%1$s has no linked phone yet: they will see this once they link the app.</string>
+    <string name="chat_empty">No messages with %1$s yet.</string>
+    <string name="channel_messages_name">Messages</string>
+    <string name="channel_messages_text">Students\' messages to the mentors, and the mentors\' answers</string>
+    <string name="notify_message_title">%1$s wrote</string>
+    <string name="notify_reply_title">%1$s answered</string>
+    <string name="more_settings">Server address and notifications</string>
     <string name="more_sign_out">Sign out of this phone</string>
 
     <!-- Notifications -->
-    <string name="channel_name">Late nights</string>
-    <string name="channel_text">Someone is still signed in to the workshop after midnight</string>
+    <string name="channel_name">Past closing time</string>
+    <string name="channel_text">You, or students, are still in the workshop past closing time</string>
     <string name="late_text">%1$s. Check they are really still there.</string>
+    <string name="closing_title">Past closing time (%1$s)</string>
+    <string name="closing_you_last">You are the last one in. Sign out at the kiosk when you leave.</string>
+    <string name="closing_you_and">Still in with you: %1$s.</string>
+    <string name="closing_others">Still in: %1$s. Check they are really still there.</string>
 
     <!-- Counts -->
+    <!-- Scanning a QR code from the admin panel -->
+    <string name="scan_qr">Scan QR code</string>
+    <string name="scan_title">Scan the QR code</string>
+    <string name="scan_hint">Point the camera at the QR code on the admin panel.</string>
+    <string name="scan_torch">Light</string>
+    <string name="scan_no_camera">This phone has no camera the app can use.</string>
+    <string name="scan_camera_denied">The app needs the camera to scan QR codes. Allow it in this app\'s settings.</string>
+    <string name="scan_open_settings">Open settings</string>
+    <string name="scan_not_ours">That QR code is not from FCguestsys. Use the one from Link my phone on the admin panel, or from a student\'s Phones section.</string>
+    <string name="scan_setup_hint">Or skip the typing: on the admin panel, choose Link my phone under your name, then scan the QR code.</string>
+    <string name="camera_denied_photos">Allow the camera in this app\'s settings to take photos.</string>
+
+    <!-- Linking this phone with a QR code -->
+    <string name="link_kicker">Link this phone</string>
+    <string name="link_title">Use this server?</string>
+    <string name="link_lede">The QR code connects the app to this workshop server and signs it in. Continue only if the code is on your team\'s admin panel.</string>
+    <string name="link_switch">This phone now uses %1$s. Linking switches it to the server above and signs out of that one.</string>
+    <string name="link_go">Link</string>
+    <string name="link_working">Linking…</string>
+    <string name="link_bad">This is not a complete FCguestsys QR code. Make a new one on the admin panel.</string>
+    <string name="link_scan_again">Scan again</string>
+    <string name="link_failed">Could not link this phone</string>
+    <string name="link_cert">The server\'s certificate does not match the QR code. Make a new QR code on the admin panel and scan that one.</string>
+    <string name="link_signed_in">Signed in as %1$s.</string>
+
+    <!-- Student mode (a student's linked phone) -->
+    <string name="student_kicker">Student mode</string>
+    <string name="student_inside">In the workshop</string>
+    <string name="student_outside">Not in the workshop</string>
+    <string name="student_messages_title">Ask the mentors</string>
+    <string name="student_messages_text">Write to the team\'s mentors. Every mentor can read it and answers here; this phone tells you when they do.</string>
+    <string name="student_hint">Write to the mentors…</string>
+    <string name="student_you">You</string>
+    <string name="student_messages_empty">No messages yet.</string>
+    <string name="student_mentors">Mentors</string>
+    <string name="student_unlink">Unlink this phone</string>
+    <string name="student_unlink_title">Unlink this phone?</string>
+    <string name="student_unlink_text">The app forgets who you are. A mentor can link it again with a new QR code.</string>
+    <string name="student_unlinked">This phone is no longer linked.</string>
+    <string name="student_gone_title">This phone was unlinked</string>
+    <string name="student_gone">A mentor unlinked this phone. Ask a mentor for a new QR code to link it again.</string>
+    <string name="student_off">Your profile is turned off for now. Ask a mentor.</string>
+    <string name="student_offline">Cannot reach the server. This is what the phone saw last.</string>
+
+    <!-- A student's phones, on their page -->
+    <string name="phones_title">Phones</string>
+    <string name="phones_help">A linked phone opens the app in student mode for this student. More student features are coming.</string>
+    <string name="phones_none">No phone linked yet.</string>
+    <string name="phones_link">Link a phone</string>
+    <string name="phones_not_active">Set this student to Active before linking a phone.</string>
+    <string name="phones_linked_by">Linked by %1$s · %2$s</string>
+    <string name="phones_linked_at">Linked %1$s</string>
+    <string name="phones_last_seen">Last used %1$s</string>
+    <string name="phones_unlink">Unlink</string>
+    <string name="phones_unlink_title">Unlink %1$s?</string>
+    <string name="phones_unlink_text">The phone stops opening in student mode for %1$s. You can link it again with a new code.</string>
+    <string name="phones_unlinked">%1$s unlinked.</string>
+    <string name="a_phone">a phone</string>
+
+    <!-- The QR code a mentor shows to a student's phone -->
+    <string name="qr_title">Link %1$s\'s phone</string>
+    <string name="qr_step_open">Open the FCguestsys app on %1$s\'s phone.</string>
+    <string name="qr_step_scan">Tap Scan QR code and point the camera at this code.</string>
+    <string name="qr_step_done">The app opens in student mode for %1$s. It cannot open the admin panel.</string>
+    <string name="qr_label">QR code for linking a phone</string>
+    <string name="qr_server">Server: %1$s</string>
+    <string name="qr_expires">Works once · %1$s left</string>
+    <string name="qr_expired">This code expired. Make a new one.</string>
+    <string name="qr_new">New code</string>
+    <string name="qr_linked">%1$s is now linked to %2$s.</string>
+
+    <plurals name="face_assign_text">
+        <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+        <item quantity="other">The %1$d saved photos are added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+    </plurals>
+    <plurals name="messages_unread">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
+    </plurals>
     <plurals name="late_title">
         <item quantity="one">After midnight: %d person still signed in</item>
         <item quantity="other">After midnight: %d people still signed in</item>
@@ -547,10 +668,6 @@
     <plurals name="passes_expired">
         <item quantity="one">%d pass expired</item>
         <item quantity="other">%d passes expired</item>
-    </plurals>
-    <plurals name="no_mentor_text">
-        <item quantity="one">%d student is signed in. Machines stay off until a mentor arrives.</item>
-        <item quantity="other">%d students are signed in. Machines stay off until a mentor arrives.</item>
     </plurals>
     <plurals name="unregistered_today">
         <item quantity="one">%d unregistered face today</item>

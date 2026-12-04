@@ -53,6 +53,17 @@ public final class Errors {
             case "too_many_attempts": return context.getString(R.string.error_too_many_attempts);
             case "login_required": return context.getString(R.string.error_login_required);
             case "role_mismatch": return context.getString(R.string.error_role_mismatch);
+            case "link_code_invalid": return context.getString(R.string.error_link_code_invalid);
+            case "link_code_not_found": return context.getString(R.string.error_link_code_not_found);
+            case "account_disabled": return context.getString(R.string.error_account_disabled);
+            case "not_a_student": return context.getString(R.string.error_not_a_student);
+            case "student_not_active": return context.getString(R.string.error_student_not_active);
+            case "phone_not_linked": return context.getString(R.string.error_phone_not_linked);
+            case "phone_not_found": return context.getString(R.string.error_phone_not_found);
+            case "mentors_only": return context.getString(R.string.error_mentors_only);
+            case "message_empty": return context.getString(R.string.error_message_empty);
+            case "message_too_long": return context.getString(R.string.error_message_too_long, 1000);
+            case "too_many_messages": return context.getString(R.string.error_too_many_messages);
             default:
                 return e.status >= 500 ? context.getString(R.string.error_server, e.status) : e.detail;
         }

@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.text.InputType;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -24,7 +23,6 @@ import org.frc8806.workshop.ui.Format;
 import org.frc8806.workshop.ui.Photos;
 import org.frc8806.workshop.ui.TopBar;
 import org.frc8806.workshop.ui.Ui;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.Duration;
@@ -43,7 +41,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
     private static final String[] GUEST_ROLES = {"visiting_team", "sponsor", "parent", "alumni", "visitor"};
     private static final String[] SUBTEAMS = {"", "marketing", "engineering", "programming"};
     private static final String[] STATUSES = {"active", "pending", "disabled"};
-    private static final String[] CLEARANCES = {"laser_cutter", "cnc", "large_machines"};
     /** Guest pass choices: hours from now; 0 keeps the current end, -1 means no end. */
     private static final int[] NEW_PASS = {24, 72, 168, 720};
     private static final int[] EDIT_PASS = {0, 24, 168, -1};
@@ -71,7 +68,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
     private Ui.Chips subteams;
     private Ui.Chips statuses;
     private Ui.Chips pass;
-    private final List<CheckBox> clearances = new ArrayList<>();
     private final List<View> userOnly = new ArrayList<>();
     private final List<View> guestOnly = new ArrayList<>();
     private LinearLayout photoRow;
@@ -167,23 +163,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
         host.set(Json.str(person, "host_name"));
         purpose = field(R.string.field_purpose, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, guestOnly);
         purpose.set(Json.str(person, "visit_purpose"));
-
-        // Machines a member is signed off on.
-        View clearLabel = add(label(R.string.field_clearances), 20);
-        userOnly.add(clearLabel);
-        List<String> have = Json.strings(person.optJSONArray("clearances"));
-        for (String key : CLEARANCES) {
-            CheckBox box = new CheckBox(activity);
-            box.setText(Format.clearance(activity, key));
-            box.setTextColor(Ui.FG);
-            box.setTextSize(15);
-            box.setButtonTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
-            box.setChecked(have.contains(key));
-            box.setTag(key);
-            add(box, 2);
-            clearances.add(box);
-            userOnly.add(box);
-        }
 
         // The guest pass.
         Instant until = Json.instant(person, "valid_until");
@@ -331,7 +310,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
         StringBuilder all = new StringBuilder(type).append('|').append(role());
         for (Ui.Field field : new Ui.Field[] {name, memberId, department, jobTitle, host, purpose, note}) all.append('|').append(field.value());
         all.append('|').append(subteams.selected()).append('|').append(statuses.selected()).append('|').append(pass.selected());
-        for (CheckBox box : clearances) all.append(box.isChecked() ? '1' : '0');
         return all.append('|').append(photos.size()).toString();
     }
 
@@ -347,12 +325,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
         int hours = isNew() ? NEW_PASS[index] : EDIT_PASS[index];
         if (hours <= 0) return null;
         return Instant.now().plus(Duration.ofHours(hours));
-    }
-
-    private List<String> chosenClearances() {
-        List<String> chosen = new ArrayList<>();
-        for (CheckBox box : clearances) if (box.isChecked()) chosen.add((String) box.getTag());
-        return chosen;
     }
 
     private void save() {
@@ -389,7 +361,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
             if (end != null) form.field("valid_until", end.toString());
         } else {
             form.field("job_title", jobTitle.value()).field("subteam", SUBTEAMS[Math.max(0, subteams.selected())]);
-            for (String key : chosenClearances()) form.field("clearances", key);
         }
         List<byte[]> upload = new ArrayList<>(photos);
         Async.run(activity, () -> captureId > 0 ? activity.api().registerCapture(captureId, form) : activity.api().createPerson(form, upload), created -> {
@@ -424,7 +395,6 @@ public final class PersonEditScreen extends Screen<JSONObject> implements Screen
                 changes.put("job_title", orNull(jobTitle.value()));
                 String subteam = SUBTEAMS[Math.max(0, subteams.selected())];
                 changes.put("subteam", subteam.isEmpty() ? JSONObject.NULL : subteam);
-                changes.put("clearances", new JSONArray(chosenClearances()));
             }
         } catch (Exception e) {
             saving = false;

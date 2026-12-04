@@ -10,7 +10,6 @@ Unregistered faces are deleted after FC_UNKNOWN_RETENTION_DAYS.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
@@ -21,7 +20,6 @@ from app.core import DetectedFace, FaceService
 from app.core.imaging import decode_image, embedding_from_bytes, embedding_to_bytes, encode_jpeg
 from app.models import (
     AccessEvent,
-    Clearance,
     Direction,
     Person,
     PersonStatus,
@@ -30,7 +28,7 @@ from app.models import (
     UnknownSample,
     utcnow,
 )
-from app.schemas import PersonFields
+from app.schemas import CaptureSuggestion, PersonFields, UnknownFaceOut
 from app.services.errors import NotFoundError
 from app.services.people import PeopleService
 
@@ -41,6 +39,9 @@ MAX_SAMPLES = 5
 # so the samples cover a few angles instead of five copies of one frame.
 NEW_ANGLE_BELOW = 0.92
 EVENT_REASON = "Face not on file; photo saved as an unregistered face."
+# Suggest the closest registered person down to this far below the match threshold: close
+# enough to be worth a look, not close enough for the kiosk to have recognised them.
+SUGGEST_MARGIN = 0.15
 
 
 def event_label(unknown_id: int) -> str:
@@ -142,6 +143,31 @@ class CaptureService:
             stmt = stmt.where(UnknownFace.last_seen_at >= since)
         return list(self.db.scalars(stmt))
 
+    def list_with_suggestions(self) -> list[UnknownFaceOut]:
+        """The saved faces, each with the registered person it looks most like, if anyone."""
+        return [
+            UnknownFaceOut.model_validate(unknown).model_copy(
+                update={"suggestion": self.suggestion(unknown)}
+            )
+            for unknown in self.list()
+        ]
+
+    def suggestion(self, unknown: UnknownFace) -> CaptureSuggestion | None:
+        """Who this face may be: the kiosk can miss someone at a new angle or in poor light."""
+        floor = max(0.0, self.faces.match_threshold - SUGGEST_MARGIN)
+        matches = [
+            match
+            for sample in unknown.samples
+            if (match := self.faces.index.search(embedding_from_bytes(sample.embedding), floor))
+        ]
+        best = max(matches, key=lambda m: m.similarity, default=None)
+        person = self.db.get(Person, best.person_id) if best else None
+        if person is None:
+            return None
+        return CaptureSuggestion(
+            person_id=person.id, full_name=person.full_name, similarity=round(best.similarity, 3)
+        )
+
     # --------------------------------------------------------------- register
     def register(
         self,
@@ -150,9 +176,37 @@ class CaptureService:
         person_type: PersonType,
         status: PersonStatus = PersonStatus.ACTIVE,
         valid_until: datetime | None = None,
-        clearances: Sequence[Clearance] = (),
     ) -> tuple[Person, int]:
         """Create a person from the saved photos, then forget the unregistered face."""
+        detected = self._detected(unknown)
+        person, saved = PeopleService(self.db, self.faces, self.settings).enroll_detected(
+            fields,
+            person_type,
+            detected,
+            status=status,
+            valid_until=valid_until,
+        )
+        self._move_events(unknown, person)
+        self._forget(unknown)
+        return person, saved
+
+    def assign(self, unknown: UnknownFace, person_id: int) -> tuple[Person, int]:
+        """This saved face is someone already registered, whom the kiosk did not recognise:
+        its photos become more samples of theirs (so the kiosk knows them from that angle
+        next time), its visits move to them in the log, and the saved face is forgotten."""
+        people = PeopleService(self.db, self.faces, self.settings)
+        person = people.get(person_id)
+        detected = self._detected(unknown)
+        samples = people.add_detected(person, detected)
+        self._move_events(unknown, person)
+        self.faces.unknown_index.remove_person(unknown.id)
+        self.db.delete(unknown)
+        self.db.commit()
+        people.index_samples(samples)
+        return person, len(samples)
+
+    @staticmethod
+    def _detected(unknown: UnknownFace) -> list[DetectedFace]:
         detected = [
             DetectedFace(
                 box=(0, 0, 0, 0),
@@ -164,15 +218,10 @@ class CaptureService:
         ]
         if not detected:
             raise NotFoundError("No photo was saved for this face.", "capture_not_found")
-        person, saved = PeopleService(self.db, self.faces, self.settings).enroll_detected(
-            fields,
-            person_type,
-            detected,
-            status=status,
-            valid_until=valid_until,
-            clearances=clearances,
-        )
-        # Their earlier "not on file" visits now belong to them in the access log.
+        return detected
+
+    def _move_events(self, unknown: UnknownFace, person: Person) -> None:
+        """Their earlier "not on file" visits now belong to them in the access log."""
         self.db.execute(
             update(AccessEvent)
             .where(
@@ -182,8 +231,6 @@ class CaptureService:
             )
             .values(person_id=person.id, person_name=person.full_name)
         )
-        self._forget(unknown)
-        return person, saved
 
     # ----------------------------------------------------------------- delete
     def delete(self, unknown_id: int) -> None:

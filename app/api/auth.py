@@ -6,8 +6,9 @@ from fastapi import APIRouter, Request
 
 from app.api.deps import AccountDep, DbDep, SettingsDep
 from app.models import Account
-from app.schemas import LoginRequest, PasswordChange, SessionInfo
+from app.schemas import Alerts, LoginRequest, PasswordChange, SessionInfo
 from app.services.accounts import AccountService
+from app.services.alerts import AlertService
 from app.services.errors import AuthenticationError, RateLimitedError
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -81,3 +82,9 @@ def change_password(
     )
     _start_session(request, account)
     return _info(account)
+
+
+@router.get("/alerts")
+def alerts(account: AccountDep, db: DbDep, settings: SettingsDep) -> Alerts:
+    """What the app should notify this account about (it asks every few minutes)."""
+    return AlertService(db, settings).for_account(account)

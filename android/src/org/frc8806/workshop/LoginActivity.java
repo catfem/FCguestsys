@@ -90,7 +90,11 @@ public class LoginActivity extends BaseActivity {
         else password.edit.requestFocus();
 
         Ui.addRule(column, 36);
-        column.addView(Ui.small(this, getString(R.string.login_other_server)), Ui.top(this, 20));
+        column.addView(Ui.small(this, getString(R.string.scan_setup_hint)), Ui.top(this, 20));
+        TextView scan = Ui.button(this, getString(R.string.scan_qr), Ui.Tone.NEUTRAL);
+        scan.setOnClickListener(v -> startActivity(new Intent(this, ScanActivity.class)));
+        column.addView(scan, Ui.wrapTop(this, 12));
+        column.addView(Ui.small(this, getString(R.string.login_other_server)), Ui.top(this, 28));
         TextView settings = Ui.button(this, getString(R.string.settings), Ui.Tone.NEUTRAL);
         settings.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
         column.addView(settings, Ui.wrapTop(this, 12));

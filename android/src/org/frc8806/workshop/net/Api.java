@@ -81,7 +81,8 @@ public final class Api {
         cookies.store(response.header("Set-Cookie"));
         if (response.code >= 400) {
             ApiException error = ApiException.from(response);
-            if (error.signedOut() && !path.equals("/api/auth/login")) {
+            // A wrong password, or a student's phone, says nothing about the sign-in.
+            if (error.signedOut() && !path.equals("/api/auth/login") && !path.startsWith("/api/student/")) {
                 cookies.clearSession();
                 session = null;
             }
@@ -180,6 +181,92 @@ public final class Api {
         }
     }
 
+    /**
+     * Use a QR code from the admin panel on the server it names: {"mode": "account" | "student",
+     * "session", "student"}. Nothing changes on this phone unless the server accepts the code;
+     * then the phone uses that server, signed in as the account (account mode) or holding the
+     * student's link (student mode).
+     */
+    public JSONObject link(String base, String pin, String code, String deviceName) throws IOException {
+        byte[] body = json("code", code, "device_name", deviceName).toString().getBytes(StandardCharsets.UTF_8);
+        Cookies cookies = Cookies.get(app);
+        // Cookies only ever go to the server that set them.
+        String header = base.equals(Server.url(app)) ? cookies.header() : null;
+        Http.Response response = Http.send("POST", base + "/api/auth/link", body, "application/json", header, pin, TIMEOUT);
+        if (response.code >= 400) throw ApiException.from(response);
+        if (response.code >= 300) throw new IOException("Unexpected redirect (" + response.code + ")");
+        JSONObject result = parseObject(response);
+        Server.save(app, base, pin); // another server forgets the old sign-in and student
+        cookies.store(response.header("Set-Cookie"));
+        JSONObject info = result.optJSONObject("session");
+        if ("account".equals(result.optString("mode")) && info != null) {
+            cookies.clear(Cookies.STUDENT);
+            session = new Session(info);
+        } else {
+            cookies.clearSession();
+            session = null;
+        }
+        return result;
+    }
+
+    /** What to notify this account about: {"closing": {...} or null}. */
+    public JSONObject alerts() throws IOException {
+        return object("GET", "/api/auth/alerts", null);
+    }
+
+    /** Student mode: the student this phone is linked to. */
+    public JSONObject studentMe() throws IOException {
+        return object("GET", "/api/student/me", null);
+    }
+
+    /** Student mode: the conversation with the mentors ({"messages": [...]}, oldest first). */
+    public JSONObject studentMessages() throws IOException {
+        return object("GET", "/api/student/messages", null);
+    }
+
+    /** Student mode: write to the mentors. */
+    public JSONObject studentSend(String body) throws IOException {
+        return object("POST", "/api/student/messages", json("body", body));
+    }
+
+    /** Students' conversations with the mentors, the newest first (mentors and admins). */
+    public JSONArray conversations() throws IOException {
+        return array("/api/admin/messages");
+    }
+
+    /** One student's conversation; opening it marks their messages read. */
+    public JSONObject thread(int personId) throws IOException {
+        return object("GET", "/api/admin/people/" + personId + "/messages", null);
+    }
+
+    public JSONObject sendMessage(int personId, String body) throws IOException {
+        return object("POST", "/api/admin/people/" + personId + "/messages", json("body", body));
+    }
+
+    /** Student mode: unlink this phone. */
+    public void studentUnlink() throws IOException {
+        call("POST", "/api/student/unlink", null, null, TIMEOUT);
+        Cookies.get(app).clear(Cookies.STUDENT);
+    }
+
+    /** A QR code that links a student's phone (mentors and admins). */
+    public JSONObject studentLinkCode(int personId) throws IOException {
+        return object("POST", "/api/admin/people/" + personId + "/link-code", null);
+    }
+
+    /** Whether a QR code this account showed was used: {"used", "expired", "device_name"}. */
+    public JSONObject linkCodeStatus(int codeId) throws IOException {
+        return object("GET", "/api/auth/link-code/" + codeId, null);
+    }
+
+    public JSONArray studentPhones(int personId) throws IOException {
+        return array("/api/admin/people/" + personId + "/phones");
+    }
+
+    public void unlinkStudentPhone(int personId, int linkId) throws IOException {
+        delete("/api/admin/people/" + personId + "/phones/" + linkId);
+    }
+
     public Session changePassword(String current, String next) throws IOException {
         session = new Session(object("POST", "/api/auth/password", json("current_password", current, "new_password", next)));
         return session;
@@ -271,6 +358,11 @@ public final class Api {
 
     public JSONObject registerCapture(int captureId, Multipart form) throws IOException {
         return object("/api/admin/captures/" + captureId + "/register", form);
+    }
+
+    /** This saved face is someone already registered: add its photos to them. */
+    public JSONObject assignCapture(int captureId, int personId) throws IOException {
+        return object("POST", "/api/admin/captures/" + captureId + "/assign", json("person_id", personId));
     }
 
     public void deleteCapture(int captureId) throws IOException {

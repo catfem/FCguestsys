@@ -236,11 +236,11 @@ def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> Non
 
     if args.closing_time:
         env_set("FC_CLOSING_TIME", args.closing_time)
-    closing = env_get("FC_CLOSING_TIME") or "21:00"
+    closing = env_get("FC_CLOSING_TIME") or "00:00"
     if env_get("FC_AUTO_SIGN_OUT").strip().lower() in {"0", "false", "no", "off"}:
-        ok(f"Workshop closes at {closing}; automatic sign-out is off")
+        ok(f"Closing time {closing}: mentors still in are notified; automatic sign-out is off")
     else:
-        ok(f"Workshop closes at {closing}; anyone still in after midnight shows as a late night")
+        ok(f"Closing time {closing}: mentors still in are notified; late nights are noted")
 
     if args.language:
         env_set("FC_DEFAULT_LANGUAGE", args.language)
@@ -353,7 +353,7 @@ def self_check(args: argparse.Namespace) -> None:
             if response.status != 200:
                 raise InstallError(f"The kiosk page returned {response.status}.")
         _fetch_json(f"{base}/api/kiosk/config")["location_name"]
-        _fetch_json(f"{base}/api/kiosk/status")["mentor_needed"]  # time zone and closing time
+        _fetch_json(f"{base}/api/kiosk/status")["closes_at"]  # time zone and closing time
         elapsed = time.monotonic() - started
         ok(
             f"Version {health['version']} answered in {elapsed:.1f} s; "

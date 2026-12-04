@@ -12,11 +12,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import __version__
-from app.api import admin, auth, kiosk
+from app.api import admin, auth, kiosk, messages, phones
 from app.config import PROJECT_ROOT, Settings, get_settings
 from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
@@ -119,6 +120,16 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
                 response.headers.setdefault(header, value)
         return response
 
+    if settings.cors_origin_list:
+        # Last added runs first: answers preflight requests before the rest.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list,
+            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+            allow_headers=["Content-Type", "Accept", "Accept-Language"],
+            max_age=600,
+        )
+
     @app.exception_handler(ServiceError)
     async def service_error_handler(_request: Request, exc: ServiceError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=exc.to_body())
@@ -131,6 +142,9 @@ def create_app(settings: Settings | None = None, engine: FaceEngine | None = Non
     app.include_router(kiosk.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(phones.router)
+    app.include_router(phones.admin_router)
+    app.include_router(messages.router)
 
     @app.get("/api/health", tags=["system"])
     def health() -> dict[str, str]:

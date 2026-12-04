@@ -15,8 +15,10 @@ public final class Server {
     private static final String KEY_PIN = "pin";
     private static final String KEY_ALERTS = "alerts";
     private static final String KEY_LAST_ALERT = "last_alert";
+    private static final String KEY_LAST_MESSAGE = "last_message";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String KEY_USERNAME = "username";
+    private static final String KEY_STUDENT = "student";
 
     private Server() {}
 
@@ -37,10 +39,57 @@ public final class Server {
     /** Use another server (or the same one with a new certificate). */
     public static void save(Context context, String url, String pin) {
         String old = url(context);
-        prefs(context).edit().putString(KEY_URL, url).putString(KEY_PIN, pin).apply();
-        // Sign-ins belong to the old server.
-        if (old != null && !old.equals(url)) Cookies.get(context).clearAll();
+        SharedPreferences.Editor edit = prefs(context).edit().putString(KEY_URL, url).putString(KEY_PIN, pin);
+        // Sign-ins and a student link belong to the old server.
+        if (old != null && !old.equals(url)) {
+            Cookies.get(context).clearAll();
+            edit.remove(KEY_STUDENT);
+        }
+        edit.apply();
         Api.get(context).reset();
+    }
+
+    /**
+     * The student this phone is linked to (student mode: name, member ID, subteam, as last seen),
+     * or null when the app is used with an account.
+     */
+    public static org.json.JSONObject student(Context context) {
+        String saved = prefs(context).getString(KEY_STUDENT, null);
+        if (saved == null) return null;
+        try {
+            return new org.json.JSONObject(saved);
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
+    /** Student mode for this student (null leaves it). */
+    public static void setStudent(Context context, org.json.JSONObject student) {
+        SharedPreferences.Editor edit = prefs(context).edit();
+        if (student == null) edit.remove(KEY_STUDENT);
+        else edit.putString(KEY_STUDENT, student.toString());
+        edit.apply();
+    }
+
+    /**
+     * A QR code's certificate pin (SHA-256 of the certificate, base64url without padding) as the
+     * fingerprint this app keeps ("AB:CD:..."); null when it is not one.
+     */
+    public static String pinFromQr(String pin) {
+        if (pin == null || pin.isEmpty()) return null;
+        byte[] digest;
+        try {
+            digest = android.util.Base64.decode(pin, android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        if (digest.length != 32) return null;
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < digest.length; i++) {
+            if (i > 0) out.append(':');
+            out.append(String.format(Locale.ROOT, "%02X", digest[i]));
+        }
+        return out.toString();
     }
 
     public static boolean alerts(Context context) {
@@ -57,6 +106,15 @@ public final class Server {
 
     public static void setLastAlert(Context context, String key) {
         prefs(context).edit().putString(KEY_LAST_ALERT, key).apply();
+    }
+
+    /** The last message notified about ("msg:12" on a mentor's phone, "reply:12" on a student's). */
+    public static String lastMessage(Context context) {
+        return prefs(context).getString(KEY_LAST_MESSAGE, "");
+    }
+
+    public static void setLastMessage(Context context, String key) {
+        prefs(context).edit().putString(KEY_LAST_MESSAGE, key).apply();
     }
 
     /** The last username that signed in here, to fill in the sign-in form. */

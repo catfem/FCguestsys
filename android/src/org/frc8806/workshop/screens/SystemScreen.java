@@ -65,7 +65,6 @@ public final class SystemScreen extends Screen<SystemScreen.Data> {
         fact(str(R.string.system_auto_out), system.optBoolean("auto_sign_out")
                 ? str(R.string.system_auto_out_at, Json.str(system, "auto_sign_out_time", "")) : str(R.string.off));
         fact(str(R.string.system_season), Json.str(system, "season_start"));
-        fact(str(R.string.system_mentor), str(system.optBoolean("require_mentor") ? R.string.on : R.string.off));
         fact(str(R.string.system_approval), str(system.optBoolean("require_user_approval") ? R.string.on : R.string.off));
         fact(str(R.string.system_guest_pass), plural(R.plurals.hours_count, system.optInt("guest_pass_hours")));
         fact(str(R.string.system_cooldown), plural(R.plurals.seconds_count, system.optInt("scan_cooldown_seconds")));

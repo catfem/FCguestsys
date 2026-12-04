@@ -12,12 +12,15 @@ import org.frc8806.workshop.net.Json;
 import org.frc8806.workshop.ui.Format;
 import org.frc8806.workshop.ui.Rows;
 import org.frc8806.workshop.ui.Ui;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Who is here right now, who is not, unregistered faces today, and late nights. */
 public final class PresenceScreen extends Screen<JSONObject> {
@@ -39,6 +42,14 @@ public final class PresenceScreen extends Screen<JSONObject> {
     protected JSONObject fetch(Api api) throws Exception {
         JSONObject report = api.presence();
         Format.setZone(Json.str(report, "timezone"));
+        // Today's faces from the captures list, which says who each one may be.
+        Set<Integer> today = new HashSet<>();
+        for (JSONObject face : Json.objects(report, "unregistered_today")) today.add(face.optInt("id"));
+        JSONArray faces = new JSONArray();
+        if (!today.isEmpty()) {
+            for (JSONObject face : Json.objects(api.captures())) if (today.contains(face.optInt("id"))) faces.put(face);
+            report.put("unregistered_today", faces);
+        }
         return report;
     }
 

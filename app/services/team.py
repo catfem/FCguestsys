@@ -11,7 +11,6 @@ from app.config import Settings
 from app.models import (
     GUEST_ROLES,
     MEMBER_ROLES,
-    Clearance,
     Person,
     PersonType,
     Role,
@@ -19,6 +18,7 @@ from app.models import (
     utcnow,
 )
 from app.schemas import SiteStatus
+from app.services.attendance import past_closing
 from app.services.errors import InvalidInputError
 
 DEFAULT_ROLE = {PersonType.USER: Role.STUDENT, PersonType.GUEST: Role.VISITOR}
@@ -35,14 +35,9 @@ def resolve_role(person_type: PersonType, role: Role | None) -> Role:
     return role
 
 
-def member_only(
-    person_type: PersonType, subteam: Subteam | None, clearances: list[Clearance] | None
-) -> tuple[Subteam | None, list[str] | None]:
-    """Subteams and machine clearances only apply to team members."""
-    if person_type != PersonType.USER:
-        return None, None
-    unique = sorted({str(c) for c in clearances or []})
-    return subteam, unique
+def member_only(person_type: PersonType, subteam: Subteam | None) -> Subteam | None:
+    """Subteams only apply to team members."""
+    return subteam if person_type == PersonType.USER else None
 
 
 def site_status(db: Session, settings: Settings, now: datetime | None = None) -> SiteStatus:
@@ -60,12 +55,15 @@ def site_status(db: Session, settings: Settings, now: datetime | None = None) ->
         else:
             students += count
 
-    local_now = (now or utcnow()).replace(tzinfo=UTC).astimezone(settings.tz)
+    # The workshop does not close while anyone is in: past closing time (and through the night,
+    # until 06:00) it stays open until the last person signs out.
+    local_time = (now or utcnow()).replace(tzinfo=UTC).astimezone(settings.tz).time()
+    late = past_closing(local_time, settings.closing_time)
     return SiteStatus(
         students_inside=students,
         mentors_inside=mentors,
         guests_inside=guests,
-        mentor_needed=settings.require_mentor and students > 0 and mentors == 0,
-        open=local_now.time() < settings.closing_time,
+        open=not late or students + mentors + guests > 0,
+        past_closing=late,
         closes_at=settings.closing_time.strftime("%H:%M"),
     )

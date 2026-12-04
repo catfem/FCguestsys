@@ -12,10 +12,13 @@ import java.util.TreeMap;
 
 /**
  * The cookies the server sets, kept across restarts (in practice the admin session,
- * {@code fc_admin}). There is only ever one server, so cookies are kept by name alone.
+ * {@code fc_admin}, or a student's phone link, {@code fc_student}). There is only ever one
+ * server, so cookies are kept by name alone.
  */
 public final class Cookies {
     public static final String SESSION = "fc_admin";
+    /** A student's phone (student mode): which student it is linked to. */
+    public static final String STUDENT = "fc_student";
     private static final String PREFS = "cookies";
     private static final String SEPARATOR = "\n";
 
@@ -98,6 +101,11 @@ public final class Cookies {
     public synchronized void clearSession() {
         jar.remove(SESSION);
         prefs.edit().remove(SESSION).apply();
+    }
+
+    public synchronized void clear(String name) {
+        jar.remove(name);
+        prefs.edit().remove(name).apply();
     }
 
     public synchronized void clearAll() {

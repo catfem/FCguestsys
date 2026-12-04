@@ -13,9 +13,12 @@
     <!-- Keep the late-night check scheduled after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!--
-      No CAMERA permission on purpose: face photos are taken by the phone's own camera app
-      (ACTION_IMAGE_CAPTURE), which Android refuses to an app that declares CAMERA but was not granted it.
+      Scanning the admin panel's QR code. Declaring it also means Android opens the camera app for
+      face photos (ACTION_IMAGE_CAPTURE) only once it is granted, so the app asks for it there too.
+      Phones without a camera can still install the app and type the server address.
     -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <queries>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
@@ -57,6 +60,34 @@
             android:name=".SetupActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Reads the QR code on the admin panel. -->
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!--
+          Links this phone with a QR code (fcguestsys://link?...): from the scanner, or from the
+          phone's own camera app. It always asks before using a link that comes from another app.
+        -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fcguestsys" android:host="link" />
+            </intent-filter>
+        </activity>
+
+        <!-- Student mode: the app on a student's phone, linked by a mentor. -->
+        <activity
+            android:name=".StudentActivity"
+            android:exported="false" />
 
         <!-- Every screen that is not a tab: a person, the editor, reports, accounts, the server. -->
         <activity

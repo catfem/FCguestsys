@@ -14,9 +14,7 @@ function view(templateId) {
 
 const roleLabel = (person) => (person.role ? t(`team.roles.${person.role}`) : t(person.person_type === 'guest' ? 'common.guest' : 'team.member'));
 const subteamLabel = (subteam) => (subteam ? t(`team.subteams.${subteam}`) : null);
-const clearanceList = (keys) => keys.map((key) => t(`team.clearances.${key}`)).join(' · ');
 const isMember = (person) => person.person_type === 'user';
-const isStudent = (person) => isMember(person) && person.role !== 'mentor';
 
 /* ---------------------------------------------------------------- idle */
 
@@ -40,13 +38,11 @@ export function renderSite(root, site) {
   }
   strip.hidden = false;
   const someone = site.students_inside + site.mentors_inside + site.guests_inside > 0;
-  strip.dataset.tone = site.mentor_needed ? 'danger' : '';
   fill(strip, {
-    'site-label': site.mentor_needed ? t('kiosk.site.noMentor') : t('kiosk.site.label'),
+    'site-label': t('kiosk.site.label'),
     'site-counts': someone
       ? t('team.counts', { students: site.students_inside, mentors: site.mentors_inside, guests: site.guests_inside })
       : t('kiosk.site.empty'),
-    'site-warning': site.mentor_needed ? t('kiosk.site.noMentorText') : null,
   });
 }
 
@@ -66,24 +62,21 @@ const REFUSALS = {
   disabled: () => [t('kiosk.result.disabledTitle'), t('kiosk.result.disabledText')],
 };
 
-/** What to tell a recognised person: tone, kicker, greeting, verdict and whether to warn. */
-function verdictCopy({ person, access }, site) {
+/** What to tell a recognised person: tone, kicker, greeting and verdict. */
+function verdictCopy({ person, access }) {
   const time = formatTime(access.at);
   if (!access.granted) {
     const [title, text] = REFUSALS[access.code]?.(person)
       ?? [t('kiosk.result.refusedTitle'), t('kiosk.result.refusedText')];
-    return { tone: 'refused', kicker: t('kiosk.result.refused', { time }), salutation: t('kiosk.result.sorry'), title, text, warn: false };
+    return { tone: 'refused', kicker: t('kiosk.result.refused', { time }), salutation: t('kiosk.result.sorry'), title, text };
   }
   if (access.direction === 'in') {
-    // A student walking into a workshop with no mentor is told to keep off the machines.
-    const warn = isStudent(person) && Boolean(site?.mentor_needed);
     return {
       tone: 'in',
       kicker: t('kiosk.result.entry', { time }),
       salutation: t('kiosk.result.salutation', { greeting: greeting() }),
       title: t(access.repeat ? 'kiosk.result.alreadyIn' : 'kiosk.result.checkedIn', { time }),
-      text: warn ? t('kiosk.noMentorEntry') : t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.safety'),
-      warn,
+      text: t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.safety'),
     };
   }
   return {
@@ -92,7 +85,6 @@ function verdictCopy({ person, access }, site) {
     salutation: t('kiosk.result.goodbye'),
     title: t(access.repeat ? 'kiosk.result.alreadyOut' : 'kiosk.result.checkedOut', { time }),
     text: t(access.repeat ? 'kiosk.result.noNeed' : 'kiosk.result.seeYou'),
-    warn: false,
   };
 }
 
@@ -100,15 +92,10 @@ function verdictCopy({ person, access }, site) {
  * The card for one recognised person (granted or refused). It stays while they are in view;
  * with a `duration`, a bar shows how long it has left.
  */
-export function resultView({ person, access, similarity, hours, points }, { site = null, duration = null } = {}) {
+export function resultView({ person, access, similarity, hours, points }, { duration = null } = {}) {
   const node = view('view-result');
   const member = isMember(person);
-  const { tone, kicker, salutation, title, text, warn } = verdictCopy({ person, access }, site);
-
-  const clearances = person.clearances ?? [];
-  let cleared = null;
-  if (member && clearances.length) cleared = clearanceList(clearances);
-  else if (isStudent(person)) cleared = t('kiosk.notCleared');
+  const { tone, kicker, salutation, title, text } = verdictCopy({ person, access });
 
   fill(node, {
     kicker,
@@ -116,7 +103,6 @@ export function resultView({ person, access, similarity, hours, points }, { site
     name: person.full_name,
     'member-id': person.member_id,
     position: person.job_title,
-    cleared,
     'department-label': t(member ? (person.role === 'mentor' ? 'kiosk.register.organisation' : 'kiosk.register.department') : 'kiosk.register.org'),
     department: person.department,
     host: member ? null : person.host_name,
@@ -126,7 +112,6 @@ export function resultView({ person, access, similarity, hours, points }, { site
     'verdict-text': text,
     meta: t('kiosk.result.meta', { type: roleLabel(person), percent: percent(similarity) }),
   });
-  if (isStudent(person) && !clearances.length) $('[data-field="cleared"]', node).classList.add('warn');
 
   $('[data-slot="chips"]', node).replaceChildren(...[
     h('span', { class: 'tag tag-fill' }, roleLabel(person)),
@@ -150,7 +135,6 @@ export function resultView({ person, access, similarity, hours, points }, { site
   $('[data-slot="kicker-mark"]', node).dataset.tone = tone;
   const verdict = $('[data-slot="verdict"]', node);
   verdict.dataset.tone = tone;
-  if (warn) verdict.dataset.warn = '';
   const countdown = $('[data-slot="countdown"]', node);
   if (duration) countdown.style.setProperty('--duration', `${duration}ms`);
   else countdown.parentElement.hidden = true;
@@ -189,7 +173,7 @@ function groupItem(card) {
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { action: 'register-guest' } }, t('kiosk.unknown.guestTitle')))));
   }
   const { person, hours } = card.result;
-  const { tone, title, text, warn } = verdictCopy(card.result, card.site);
+  const { tone, title, text } = verdictCopy(card.result);
   const about = [roleLabel(person), isMember(person) && subteamLabel(person.subteam)].filter(Boolean).join(' · ');
   return h('li', { class: 'group-item', dataset: { tone, track: card.id } },
     h('div', { class: 'group-photo' }, h('canvas', { width: 96, height: 120, 'aria-hidden': 'true' })),
@@ -197,7 +181,7 @@ function groupItem(card) {
       h('p', { class: 'group-name' }, person.full_name),
       h('p', { class: 'group-about' }, about),
       h('p', { class: 'group-verdict' }, h('span', { class: 'verdict-mark', 'aria-hidden': 'true' }), title),
-      (tone === 'refused' || warn) && h('p', { class: 'group-text', dataset: { warn: warn ? '' : null } }, text),
+      tone === 'refused' && h('p', { class: 'group-text' }, text),
       hours && h('p', { class: 'group-hours mono' }, t('kiosk.group.hours', {
         today: formatDuration(hours.today), week: formatDuration(hours.week),
       }))));

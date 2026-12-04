@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+"""Publish the workshop server on the internet through a Cloudflare Tunnel.
+
+tunnel.sh (Linux, macOS) and tunnel.cmd (Windows) run this with the virtualenv's Python:
+
+  tunnel.sh
+      A quick tunnel: a temporary https://<words>.trycloudflare.com address, no Cloudflare account
+      or domain needed. It lasts until Ctrl+C, and the address changes every time.
+
+  tunnel.sh --token <TOKEN> --url https://8806.example.org
+      Your own address, from a tunnel made in the Cloudflare dashboard (Zero Trust -> Networks ->
+      Tunnels). cloudflared is installed as a service that starts at boot, and .env gets
+      FC_PUBLIC_URL and FC_KIOSK_ACCESS=paired. --foreground runs it in this window instead.
+
+  tunnel.sh --check https://8806.example.org
+      Check that API GET and POST requests reach the server through the tunnel.
+
+cloudflared is the program that runs a tunnel. When it is missing it is installed: with winget on
+Windows, Homebrew on macOS, otherwise Cloudflare's own build from GitHub into .tools/ (no admin
+rights needed). Wrangler is not needed: it deploys Cloudflare Workers and Pages, not tunnels.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import tarfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The sibling module, from any working directory.
+from install_helper import (
+    PUBLIC_URL,
+    ROOT,
+    WINDOWS,
+    InstallError,
+    _style,
+    env_get,
+    env_set,
+    info,
+    ok,
+    step,
+    warn,
+)
+
+TOOLS = ROOT / ".tools"
+LOG = ROOT / "data" / "tunnel.log"
+RELEASES = "https://github.com/cloudflare/cloudflared/releases"
+RELEASE_API = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest"
+QUICK_URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
+ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?$")
+USER_AGENT = "fcguestsys-tunnel-check/1"
+# Where winget puts cloudflared; a window opened before the install does not have it on PATH yet.
+WINDOWS_PLACES = [
+    Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "cloudflared",
+    Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "cloudflared",
+    Path(os.environ.get("LOCALAPPDATA", r"C:\Users\Default\AppData\Local"))
+    / "Microsoft/WinGet/Links",
+]
+
+
+# ----------------------------------------------------------- cloudflared
+def exe_name(windows: bool = WINDOWS) -> str:
+    return "cloudflared.exe" if windows else "cloudflared"
+
+
+def find_cloudflared() -> Path | None:
+    found = shutil.which("cloudflared")
+    if found:
+        return Path(found)
+    places = [
+        TOOLS,
+        *(WINDOWS_PLACES if WINDOWS else [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]),
+    ]
+    for place in places:
+        candidate = place / exe_name()
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def asset_name(system: str, machine: str) -> str:
+    """The file on Cloudflare's GitHub releases page for this computer."""
+    system, machine = system.lower(), machine.lower()
+    arch = {
+        "x86_64": "amd64",
+        "amd64": "amd64",
+        "aarch64": "arm64",
+        "arm64": "arm64",
+        "armv7l": "arm",
+        "armv6l": "arm",
+        "i386": "386",
+        "i686": "386",
+        "x86": "386",
+    }.get(machine)
+    if system == "windows" and arch in {"amd64", "386"}:
+        return f"cloudflared-windows-{arch}.exe"
+    if system == "darwin" and arch in {"amd64", "arm64"}:
+        return f"cloudflared-darwin-{arch}.tgz"
+    if system == "linux" and arch:
+        return f"cloudflared-linux-{arch}"
+    raise InstallError(
+        f"No cloudflared build for {system} on {machine}. Install it yourself: "
+        "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+    )
+
+
+def published_sha256(notes: str, asset: str) -> str | None:
+    """The SHA-256 Cloudflare lists for `asset` in the release notes ("name: hash"), if any."""
+    match = re.search(rf"^\s*{re.escape(asset)}\s*:\s*([0-9a-f]{{64}})\s*$", notes, re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def _download(url: str, timeout: float = 120) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # follows the redirect
+        return response.read()
+
+
+def download_cloudflared() -> Path:
+    asset = asset_name(platform.system(), platform.machine())
+    info(f"Downloading {asset} from {RELEASES}")
+    data = _download(f"{RELEASES}/latest/download/{asset}")
+    try:
+        notes = json.loads(_download(RELEASE_API, timeout=20)).get("body") or ""
+    except (OSError, ValueError):
+        notes = ""
+    expected = published_sha256(notes, asset)
+    actual = hashlib.sha256(data).hexdigest()
+    if expected and expected != actual:
+        raise InstallError(
+            f"The download of {asset} does not match its published SHA-256. Try again."
+        )
+    if expected:
+        ok("SHA-256 matches the one in the release notes")
+    else:
+        warn(
+            "Could not read the published SHA-256 to compare; "
+            "the download came over HTTPS from GitHub."
+        )
+
+    TOOLS.mkdir(exist_ok=True)
+    target = TOOLS / exe_name()
+    if asset.endswith(".tgz"):
+        data = _single_file_from_tgz(data, "cloudflared")
+    target.write_bytes(data)
+    if not WINDOWS:
+        target.chmod(0o755)
+    return target
+
+
+def _single_file_from_tgz(data: bytes, name: str) -> bytes:
+    import io
+
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        for member in archive.getmembers():
+            if member.isfile() and Path(member.name).name == name:
+                extracted = archive.extractfile(member)
+                if extracted:
+                    return extracted.read()
+    raise InstallError(f"The download has no {name} in it.")
+
+
+def install_cloudflared() -> Path:
+    """Install cloudflared the usual way for this system, else download Cloudflare's build."""
+    system = platform.system()
+    manager = None
+    if system == "Windows" and shutil.which("winget"):
+        manager = [
+            "winget", "install", "--id", "Cloudflare.cloudflared", "--exact", "--silent",
+            "--accept-source-agreements", "--accept-package-agreements",
+        ]  # fmt: skip
+    elif system == "Darwin" and shutil.which("brew"):
+        manager = ["brew", "install", "cloudflared"]
+    if manager:
+        info("Installing cloudflared: " + " ".join(manager[:4]))
+        if subprocess.run(manager).returncode == 0 and (found := find_cloudflared()):
+            return found
+        warn("That did not work; downloading Cloudflare's build instead.")
+    return download_cloudflared()
+
+
+def ensure_cloudflared(allow_install: bool) -> Path:
+    found = find_cloudflared()
+    if not found:
+        if not allow_install:
+            raise InstallError(f"cloudflared is not installed. Get it from {RELEASES}")
+        found = install_cloudflared()
+    version = subprocess.run(
+        [str(found), "--version"], capture_output=True, text=True, errors="replace"
+    )
+    if version.returncode != 0:
+        raise InstallError(f"{found} does not run: {(version.stderr or version.stdout).strip()}")
+    ok(f"{version.stdout.strip() or 'cloudflared'} at {found}")
+    return found
+
+
+# ------------------------------------------------------------ the server
+def local_server(port: int) -> str | None:
+    """The address the workshop server answers on here (http or https), or None."""
+    insecure = ssl._create_unverified_context()  # our own self-signed certificate (--https)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=insecure)
+    )
+    for scheme in ("http", "https"):
+        try:
+            with opener.open(f"{scheme}://127.0.0.1:{port}/api/health", timeout=3) as response:
+                if response.status == 200:
+                    return f"{scheme}://localhost:{port}"
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+# ----------------------------------------------------------------- check
+@dataclass
+class Answer:
+    status: int
+    headers: dict[str, str]
+    body: bytes
+
+
+def _request(
+    url: str, method: str = "GET", payload: dict | None = None, timeout: float = 15
+) -> Answer:
+    data = None if payload is None else json.dumps(payload).encode()
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return Answer(
+                response.status,
+                {k.lower(): v for k, v in response.headers.items()},
+                response.read(),
+            )
+    except urllib.error.HTTPError as exc:
+        return Answer(exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read())
+
+
+def from_server(answer: Answer) -> bool:
+    """True when the workshop server wrote this answer (JSON), not Cloudflare (an HTML page)."""
+    if not answer.headers.get("content-type", "").startswith("application/json"):
+        return False
+    try:
+        json.loads(answer.body)
+    except ValueError:
+        return False
+    return True
+
+
+def explain(answer: Answer) -> str:
+    """Why an answer came from Cloudflare instead of the server, and what to do."""
+    status = answer.status
+    challenged = answer.headers.get("cf-mitigated") == "challenge"
+    if challenged or (status in {403, 429} and not from_server(answer)):
+        return (
+            f"Cloudflare blocked the request ({status}): a bot check or firewall rule. "
+            "Apps and scripts cannot solve a challenge. In the Cloudflare dashboard turn off "
+            "Security -> Bots -> Bot Fight Mode for this domain, or add a WAF custom rule that "
+            "skips it for URI path starting with /api/. An Access application in front of "
+            "/api/admin also locks out the Android app."
+        )
+    if status in {502, 504}:
+        return (
+            f"The tunnel is up but cannot reach the server ({status}). Is the server running? "
+            "In the tunnel's public hostname the service must be http://localhost:<port> "
+            "(https://… with No TLS Verify if you installed with --https)."
+        )
+    if status == 530:
+        return "No tunnel is connected for this address (530). Is cloudflared running?"
+    if status == 404:
+        return (
+            "Not found (404): the address points somewhere else, or the public hostname has a path."
+        )
+    return f"Unexpected answer {status} that is not from the workshop server."
+
+
+def check(url: str, attempts: int = 1, wait: float = 5, out: Callable[[str], None] = ok) -> bool:
+    """GET and POST through the public address; True when both reach the workshop server."""
+    url = url.rstrip("/")
+    tests = [
+        ("GET ", "/api/health", "GET", None, {200}),
+        # An empty sign-in: the server answers 422 (the form is incomplete); nobody signs in.
+        ("POST", "/api/auth/login", "POST", {}, {422}),
+    ]
+    for attempt in range(1, attempts + 1):
+        problems = []
+        for label, path, method, payload, expected in tests:
+            try:
+                answer = _request(url + path, method, payload)
+            except (OSError, ValueError) as exc:
+                problems.append(f"{label} {path}: {getattr(exc, 'reason', exc)}")
+                continue
+            if answer.status in expected and from_server(answer):
+                out(f"{label} {path} reaches the server ({answer.status})")
+            else:
+                problems.append(f"{label} {path}: {explain(answer)}")
+        if not problems:
+            return True
+        if attempt < attempts:
+            time.sleep(wait)  # a new tunnel takes a few seconds to be reachable
+            continue
+        for problem in problems:
+            warn(problem)
+    return False
+
+
+# ------------------------------------------------------------------ .env
+def check_origin(value: str) -> str:
+    value = value.strip().rstrip("/")
+    if value != "*" and not ORIGIN.fullmatch(value):
+        raise argparse.ArgumentTypeError("use an origin like https://8806web.example.org (no path)")
+    return value
+
+
+def allow_origins(origins: list[str]) -> None:
+    current = [o.strip() for o in env_get("FC_CORS_ORIGINS").split(",") if o.strip()]
+    merged = current + [o for o in origins if o not in current]
+    env_set("FC_CORS_ORIGINS", ",".join(merged))
+    ok("Web pages on " + ", ".join(merged) + " may call the API (FC_CORS_ORIGINS)")
+
+
+def kiosk_warning() -> None:
+    if env_get("FC_KIOSK_ACCESS") != "paired":
+        warn(
+            "FC_KIOSK_ACCESS is not 'paired': anyone with the address can use the kiosk camera and "
+            "see names. Run with --paired (then restart the server) before sharing the address."
+        )
+
+
+def restart_hint() -> None:
+    if WINDOWS:
+        info("Restart the server so it reads .env: Restart-ScheduledTask FCguestsys (or close and")
+        info("start data\\run-server.cmd again).")
+    else:
+        info("Restart the server so it reads .env: sudo systemctl restart fcguestsys (or stop and")
+        info("start it again).")
+
+
+# ----------------------------------------------------------------- modes
+def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
+    step(3, "Quick tunnel")
+    info("A temporary address, no account needed. It stops with this window (Ctrl+C).")
+    command = [str(cloudflared), "tunnel", "--no-autoupdate", "--url", local]
+    if local.startswith("https:"):
+        command.append("--no-tls-verify")  # our own self-signed certificate
+    LOG.parent.mkdir(exist_ok=True)
+    proc = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+    )
+    found = threading.Event()
+    address: list[str] = []
+
+    def read_log() -> None:
+        with LOG.open("a", encoding="utf-8") as log:
+            for line in proc.stdout or []:
+                log.write(line)
+                log.flush()
+                if not found.is_set() and (match := QUICK_URL.search(line)):
+                    address.append(match.group(0))
+                    found.set()
+                elif " ERR " in line and not found.is_set():
+                    warn(line.strip()[-160:])
+
+    threading.Thread(target=read_log, daemon=True).start()
+    try:
+        deadline = time.monotonic() + 60
+        while not found.wait(1):
+            if proc.poll() is not None or time.monotonic() > deadline:
+                proc.terminate()
+                raise InstallError(f"cloudflared did not get an address. Its log: {LOG}")
+        url = address[0]
+        print()
+        info(_style("1", f"Kiosk:  {url}/"))
+        info(_style("1", f"Admin:  {url}/admin"))
+        info(f"API:    {url}/api/…   (log: {LOG})")
+        kiosk_warning()
+        step(4, "Checking GET and POST through the tunnel")
+        if not check(url, attempts=12):
+            warn("The tunnel is running, but the checks failed (see above).")
+        print()
+        info("Running. Press Ctrl+C to stop the tunnel.")
+        return proc.wait()
+    except KeyboardInterrupt:
+        print()
+        info("Stopping the tunnel.")
+        return 0
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def _is_admin() -> bool:
+    if WINDOWS:
+        try:
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        except (AttributeError, OSError):
+            return False
+    return os.geteuid() == 0
+
+
+def _as_admin(command: list[str]) -> list[str]:
+    if _is_admin():
+        return command
+    if WINDOWS:
+        raise InstallError(
+            "Installing the tunnel as a Windows service needs an administrator: right-click "
+            "Command Prompt, 'Run as administrator', and run tunnel.cmd again. Or add --foreground "
+            "to run it in this window only."
+        )
+    if not shutil.which("sudo"):
+        raise InstallError("Installing the tunnel as a service needs root; run this as root.")
+    return ["sudo", *command]
+
+
+def named(args: argparse.Namespace, cloudflared: Path, local: str | None) -> int:
+    step(3, "Your tunnel")
+    if args.url:
+        env_set("FC_PUBLIC_URL", args.url)
+        ok(f"FC_PUBLIC_URL={args.url}")
+    url = args.url or env_get("FC_PUBLIC_URL")
+    if args.url or args.paired:
+        env_set("FC_KIOSK_ACCESS", "paired")
+        ok("Only kiosk screens an admin pairs can use the camera (FC_KIOSK_ACCESS=paired)")
+        restart_hint()
+    info("In the Cloudflare dashboard, the tunnel's public hostname must point at")
+    info(
+        _style("1", f"    {local or 'http://localhost:8000'}")
+        + ("   (turn on No TLS Verify)" if local and local.startswith("https") else "")
+    )
+
+    if args.foreground:
+        info("Running the tunnel in this window. Press Ctrl+C to stop it.")
+        env = {
+            **os.environ,
+            "TUNNEL_TOKEN": args.token,
+        }  # not on the command line, where others see it
+        proc = subprocess.Popen([str(cloudflared), "tunnel", "--no-autoupdate", "run"], env=env)
+        try:
+            if url:
+                time.sleep(3)
+                step(4, "Checking GET and POST through the tunnel")
+                check(url, attempts=12)
+            return proc.wait()
+        except KeyboardInterrupt:
+            proc.terminate()
+            return 0
+
+    command = _as_admin([str(cloudflared), "service", "install", args.token])
+    result = subprocess.run(command, capture_output=True, text=True, errors="replace")
+    output = (result.stdout + result.stderr).strip()
+    if result.returncode != 0:
+        if "already installed" in output.lower():
+            raise InstallError(
+                "A cloudflared service is already installed. To replace its tunnel, "
+                "run this again with --reinstall."
+            )
+        raise InstallError(f"cloudflared could not install the service:\n{output[-800:]}")
+    ok("cloudflared runs as a service and starts at boot")
+    if url:
+        step(4, "Checking GET and POST through the tunnel")
+        if not check(url, attempts=12):
+            return 1
+    else:
+        info("Pass --url https://<your hostname> to check GET and POST through it.")
+    return 0
+
+
+def uninstall(cloudflared: Path) -> None:
+    result = subprocess.run(
+        _as_admin([str(cloudflared), "service", "uninstall"]),
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    if result.returncode == 0:
+        ok("Removed the cloudflared service")
+    else:
+        warn("cloudflared: " + (result.stdout + result.stderr).strip()[-300:])
+
+
+# ------------------------------------------------------------------ main
+def _public_url(value: str) -> str:
+    value = value.strip().rstrip("/")
+    if not PUBLIC_URL.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            "use the full https:// address, e.g. https://8806.example.org"
+        )
+    return value
+
+
+def _token(value: str) -> str:
+    value = value.strip()
+    if value.startswith("cloudflared ") or " " in value:
+        # Pasted the whole install command from the dashboard: keep only the token at its end.
+        value = value.split()[-1]
+    if not re.fullmatch(r"[A-Za-z0-9_=+/-]{40,}", value):
+        raise argparse.ArgumentTypeError(
+            "that is not a tunnel token (a long string starting with eyJ)"
+        )
+    return value
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tunnel",
+        description="Publish the workshop server through a Cloudflare Tunnel. "
+        "Without --token: a quick, temporary trycloudflare.com address.",
+        epilog="Installs cloudflared when it is missing. See README.md, 'Deploying'.",
+    )
+    parser.add_argument(
+        "--token",
+        type=_token,
+        help="tunnel token from the Cloudflare dashboard (or the whole install command)",
+    )
+    parser.add_argument("--url", type=_public_url, help="the tunnel's public address, https://…")
+    parser.add_argument(
+        "--foreground",
+        action="store_true",
+        help="with --token: run in this window, not as a service",
+    )
+    parser.add_argument(
+        "--reinstall",
+        action="store_true",
+        help="with --token: replace an installed cloudflared service",
+    )
+    parser.add_argument("--uninstall", action="store_true", help="remove the cloudflared service")
+    parser.add_argument(
+        "--check",
+        type=_public_url,
+        metavar="URL",
+        help="only check GET and POST through this address",
+    )
+    parser.add_argument(
+        "--paired",
+        action="store_true",
+        help="set FC_KIOSK_ACCESS=paired (only paired kiosk screens)",
+    )
+    parser.add_argument(
+        "--allow-origin", type=check_origin, action="append", default=[], metavar="ORIGIN",
+        help="let web pages on ORIGIN call the API from the browser (FC_CORS_ORIGINS); repeatable",
+    )  # fmt: skip
+    parser.add_argument(
+        "--port", type=int, default=8000, help="the server's port here (default 8000)"
+    )
+    parser.add_argument("--no-install", action="store_true", help="never install cloudflared")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if (args.foreground or args.reinstall) and not args.token:
+        parser.error("--foreground and --reinstall go with --token")
+    os.chdir(ROOT)
+    try:
+        if args.check:
+            step(1, f"Checking {args.check}")
+            return 0 if check(args.check) else 1
+        if args.allow_origin:
+            allow_origins(args.allow_origin)
+            restart_hint()
+        if args.paired and not args.token:
+            env_set("FC_KIOSK_ACCESS", "paired")
+            ok("Only kiosk screens an admin pairs can use the camera (FC_KIOSK_ACCESS=paired)")
+            restart_hint()
+
+        step(1, "cloudflared")
+        cloudflared = ensure_cloudflared(allow_install=not args.no_install)
+        if args.uninstall or args.reinstall:
+            uninstall(cloudflared)
+            if args.uninstall:
+                return 0
+
+        step(2, "The workshop server")
+        local = local_server(args.port)
+        if local:
+            ok(f"Answers at {local}")
+        elif args.token:
+            warn(
+                f"Nothing answers on port {args.port} yet; "
+                "the tunnel will connect once the server runs."
+            )
+        else:
+            raise InstallError(
+                f"The server does not answer on port {args.port}. "
+                "Start it first (see the installer's summary), or pass --port."
+            )
+        return (
+            named(args, cloudflared, local) if args.token else quick(args, cloudflared, local or "")
+        )
+    except InstallError as exc:
+        print(f"\n{_style('31', 'Stopped:')} {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

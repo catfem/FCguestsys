@@ -34,8 +34,21 @@ function passwordDialog(name, password) {
   });
 }
 
+/**
+ * Who an account is at the kiosk: past closing time, only the linked mentors still in are
+ * notified. Members only, mentors first.
+ */
+function profileSelect(people, selected, attrs = {}) {
+  const sorted = [...people].sort((a, b) => (a.role === 'mentor' ? 0 : 1) - (b.role === 'mentor' ? 0 : 1)
+    || a.full_name.localeCompare(b.full_name));
+  return h('select', { class: 'select', ...attrs },
+    h('option', { value: '' }, t('admin.accounts.profileNone')),
+    sorted.map((p) => h('option', { value: String(p.id), selected: p.id === selected },
+      p.role ? `${p.full_name} · ${t(`team.roles.${p.role}`)}` : p.full_name)));
+}
+
 /** The "add account" form. Resolves with the server's answer, or null. */
-function addDialog() {
+function addDialog(people) {
   return new Promise((resolve) => {
     const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
     const save = h('button', { class: 'btn btn-primary', type: 'submit' }, t('admin.accounts.create'));
@@ -51,6 +64,9 @@ function addDialog() {
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('admin.accounts.role')),
           h('select', { class: 'select', name: 'role' }, ROLES.map((role) => h('option', { value: role, selected: role === 'mentor' }, t(`admin.accounts.roles.${role}`))))),
         h('p', { class: 'field-hint' }, t('admin.accounts.roleHelp')),
+        h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('admin.accounts.profile')),
+          profileSelect(people, null, { name: 'person_id' }),
+          h('span', { class: 'field-hint' }, t('admin.accounts.profileHelp'))),
         error),
       h('div', { class: 'dialog-actions' },
         h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => dialog.close() }, t('common.cancel')),
@@ -59,6 +75,7 @@ function addDialog() {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form));
+      values.person_id = values.person_id ? Number(values.person_id) : null;
       await withBusy(save, async () => {
         try {
           created = await api.post('/api/admin/accounts', values);
@@ -88,18 +105,27 @@ export default {
     }
     const me = signedIn();
 
+    let people = [];
+
     async function load() {
-      const accounts = await api.get('/api/admin/accounts', null, { signal });
+      const [accounts, members] = await Promise.all([
+        api.get('/api/admin/accounts', null, { signal }),
+        api.get('/api/admin/people', { type: 'user' }, { signal }),
+      ]);
+      people = members;
       view.replaceChildren(h('section', {},
         sectionHead(t('admin.accounts.listTitle'), h('span', { class: 'eyebrow' }, String(accounts.length))),
         h('div', { class: 'table-wrap' }, h('table', { class: 'table accounts-table' },
           h('thead', {}, h('tr', {},
             h('th', {}, t('admin.accounts.name')),
             h('th', {}, t('admin.accounts.role')),
+            h('th', { class: 'hide-sm' }, t('admin.accounts.profile')),
             h('th', { class: 'hide-sm' }, t('admin.accounts.lastLogin')),
             h('th', { class: 'r' }, ''))),
           h('tbody', {}, accounts.map((a) => row(a))))),
-        h('div', { class: 'role-legend' }, ROLES.map((role) => h('p', {}, roleTag(role), ' ', t(`admin.accounts.roleText.${role}`))))));
+        h('div', { class: 'role-legend' },
+          ROLES.map((role) => h('p', {}, roleTag(role), ' ', t(`admin.accounts.roleText.${role}`))),
+          h('p', { class: 'muted' }, h('strong', {}, t('admin.accounts.profile')), ' — ', t('admin.accounts.profileHelp')))));
     }
 
     function row(a) {
@@ -107,6 +133,10 @@ export default {
       const select = h('select', { class: 'select select-sm', 'aria-label': t('admin.accounts.role'), disabled: self },
         ROLES.map((role) => h('option', { value: role, selected: role === a.role }, t(`admin.accounts.roles.${role}`))));
       select.addEventListener('change', () => change(a, { role: select.value }, select));
+      const known = a.person_id == null || people.some((p) => p.id === a.person_id);
+      const profile = profileSelect(known ? people : [...people, { id: a.person_id, full_name: a.person_name ?? '?' }],
+        a.person_id, { class: 'select select-sm', 'aria-label': t('admin.accounts.profile') });
+      profile.addEventListener('change', () => change(a, { person_id: profile.value ? Number(profile.value) : null }, profile));
       return h('tr', { class: a.is_active ? null : 'is-off' },
         h('td', {}, h('div', { class: 'cell-stack' },
           h('strong', {}, a.display_name, self && h('span', { class: 'muted' }, ` · ${t('admin.accounts.you')}`)),
@@ -114,6 +144,7 @@ export default {
           a.must_change_password && h('span', { class: 'tone-danger' }, t('admin.accounts.temporaryPending')),
           !a.is_active && h('span', { class: 'tone-danger' }, t('admin.accounts.off')))),
         h('td', {}, select),
+        h('td', { class: 'hide-sm' }, profile),
         h('td', { class: 'mono nowrap hide-sm' }, a.last_login_at ? formatStamp(a.last_login_at) : t('admin.accounts.never')),
         h('td', { class: 'r' }, h('div', { class: 'row-actions' },
           h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: (e) => reset(a, e.currentTarget) }, t('admin.accounts.reset')),
@@ -170,7 +201,7 @@ export default {
       class: 'btn btn-primary',
       type: 'button',
       onclick: async () => {
-        const created = await addDialog();
+        const created = await addDialog(people);
         if (!created) return;
         await passwordDialog(created.account.display_name, created.temporary_password);
         await load();

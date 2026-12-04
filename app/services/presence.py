@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import LateNight, Person, PersonStatus, PersonType, UnknownFace, utcnow
 from app.schemas import InsideEntry, LateNightOut, MemberBrief, PresenceReport, UnknownFaceOut
-from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS, Attendance
+from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS, Attendance, past_closing
 
 LATE_NIGHT_HISTORY_DAYS = 30
 
@@ -37,7 +37,7 @@ class Presence:
         return NIGHT_STARTS <= self._local(now).time() < NIGHT_ENDS
 
     def after_closing(self, now: datetime) -> bool:
-        return self.is_night(now) or self._local(now).time() >= self.settings.closing_time
+        return past_closing(self._local(now).time(), self.settings.closing_time)
 
     def night_of(self, now: datetime) -> date:
         """The evening a night belongs to: 00:40 on 3 Dec is the night of 2 Dec."""

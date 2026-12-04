@@ -1,5 +1,6 @@
 package org.frc8806.workshop.screens;
 
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -16,11 +17,13 @@ import org.frc8806.workshop.ui.Rows;
 import org.frc8806.workshop.ui.Ui;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Faces the kiosk saw but does not know: register one as a person (from its saved photos) or
- * delete it. They are deleted on their own after the retention period.
+ * Faces the kiosk saw but does not know: say who one is (someone already registered whom the
+ * kiosk missed: its photos become more of theirs), register it as a new person (from its saved
+ * photos), or delete it. They are deleted on their own after the retention period.
  */
 public final class CapturesScreen extends Screen<List<JSONObject>> {
     public CapturesScreen(BaseActivity activity) {
@@ -45,7 +48,10 @@ public final class CapturesScreen extends Screen<List<JSONObject>> {
         for (JSONObject face : faces) body.addView(row(activity, face, this::reload));
     }
 
-    /** A saved face: photo, when it was seen, and Register / Delete for those who may edit. */
+    /**
+     * A saved face: photo, when it was seen, who it may be, and "Who is it?" for those who may
+     * edit (from GET /api/admin/captures, which suggests who it may be).
+     */
     public static LinearLayout row(BaseActivity activity, JSONObject face, Runnable onChange) {
         int id = face.optInt("id");
         Avatar photo = new Avatar(activity, 48);
@@ -54,23 +60,57 @@ public final class CapturesScreen extends Screen<List<JSONObject>> {
         int seen = Math.max(1, face.optInt("sightings"));
         String under = activity.getResources().getQuantityString(R.plurals.seen_times, seen, seen) + " · "
                 + activity.getString(R.string.last_seen, Format.when(activity, Json.instant(face, "last_seen_at")));
-        LinearLayout actions = null;
-        if (activity.canEdit()) {
-            actions = Ui.row(activity);
-            TextView register = Rows.action(activity, activity.getString(R.string.register), Ui.Tone.ACCENT, v -> activity.startActivity(
-                    ScreenActivity.intent(activity, ScreenActivity.PERSON_EDIT).putExtra(ScreenActivity.EXTRA_CAPTURE, id)));
-            actions.addView(register);
-            TextView delete = Rows.action(activity, activity.getString(R.string.delete), Ui.Tone.QUIET, v -> activity.confirm(
-                    activity.getString(R.string.delete_face_title, id), activity.getString(R.string.delete_face_text),
-                    activity.getString(R.string.delete), () -> activity.act(() -> {
-                        activity.api().deleteCapture(id);
-                        return true;
-                    }, done -> {
-                        Photos.forget(Photos.captureKey(id));
-                        onChange.run();
-                    })));
-            actions.addView(delete, Ui.left(activity, 4));
+        JSONObject suggestion = face.optJSONObject("suggestion");
+        if (suggestion != null) under += "\n" + activity.getString(R.string.face_may_be, Json.str(suggestion, "full_name", "?"));
+        if (!activity.canEdit()) return Rows.item(activity, photo, title, under, null, null);
+        View.OnClickListener who = v -> choose(activity, face, onChange);
+        TextView button = Rows.action(activity, activity.getString(R.string.face_who), Ui.Tone.ACCENT, who);
+        return Rows.item(activity, photo, title, under, button, who);
+    }
+
+    /** Who is it: someone already registered (the suggestion first), someone new, or delete. */
+    private static void choose(BaseActivity activity, JSONObject face, Runnable onChange) {
+        int id = face.optInt("id");
+        JSONObject suggestion = face.optJSONObject("suggestion");
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (suggestion != null) {
+            labels.add(activity.getString(R.string.face_is, Json.str(suggestion, "full_name", "?")));
+            actions.add(() -> assign(activity, face, suggestion, onChange));
         }
-        return Rows.item(activity, photo, title, under, actions, null);
+        labels.add(activity.getString(R.string.face_someone_registered));
+        actions.add(() -> PersonPicker.show(activity, activity.getString(R.string.pick_title, id), null,
+                suggestion == null ? -1 : suggestion.optInt("person_id"), person -> assign(activity, face, person, onChange)));
+        labels.add(activity.getString(R.string.face_someone_new));
+        actions.add(() -> activity.startActivity(
+                ScreenActivity.intent(activity, ScreenActivity.PERSON_EDIT).putExtra(ScreenActivity.EXTRA_CAPTURE, id)));
+        labels.add(activity.getString(R.string.delete));
+        actions.add(() -> activity.confirm(
+                activity.getString(R.string.delete_face_title, id), activity.getString(R.string.delete_face_text),
+                activity.getString(R.string.delete), () -> activity.act(() -> {
+                    activity.api().deleteCapture(id);
+                    return true;
+                }, done -> {
+                    Photos.forget(Photos.captureKey(id));
+                    onChange.run();
+                })));
+        activity.dialog().setTitle(activity.getString(R.string.pick_title, id))
+                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
+    /** Add the face's photos to `person` (a suggestion has "person_id", a person "id"). */
+    private static void assign(BaseActivity activity, JSONObject face, JSONObject person, Runnable onChange) {
+        int id = face.optInt("id");
+        int personId = person.has("person_id") ? person.optInt("person_id") : person.optInt("id");
+        String name = Json.str(person, "full_name", "?");
+        int photos = Math.max(1, face.optInt("sample_count"));
+        activity.confirm(activity.getString(R.string.face_assign_title, name),
+                activity.getResources().getQuantityString(R.plurals.face_assign_text, photos, photos, name),
+                activity.getString(R.string.face_assign), () -> activity.act(() -> activity.api().assignCapture(id, personId), done -> {
+                    Photos.forget(Photos.captureKey(id));
+                    activity.toast(activity.getString(R.string.face_assigned, name));
+                    onChange.run();
+                }));
     }
 }

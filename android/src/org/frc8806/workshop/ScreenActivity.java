@@ -12,10 +12,12 @@ import org.frc8806.workshop.screens.DayScreen;
 import org.frc8806.workshop.screens.HoursScreen;
 import org.frc8806.workshop.screens.KioskScreensScreen;
 import org.frc8806.workshop.screens.LogScreen;
+import org.frc8806.workshop.screens.MessagesScreen;
 import org.frc8806.workshop.screens.PersonEditScreen;
 import org.frc8806.workshop.screens.PersonScreen;
 import org.frc8806.workshop.screens.PointsScreen;
 import org.frc8806.workshop.screens.SystemScreen;
+import org.frc8806.workshop.screens.ThreadScreen;
 import org.frc8806.workshop.ui.TopBar;
 import org.frc8806.workshop.ui.Ui;
 
@@ -38,6 +40,8 @@ public class ScreenActivity extends BaseActivity {
     public static final String ACCOUNTS = "accounts";
     public static final String KIOSKS = "kiosks";
     public static final String SYSTEM = "system";
+    public static final String MESSAGES = "messages";
+    public static final String THREAD = "thread";
 
     private Screen<?> screen;
 
@@ -90,6 +94,8 @@ public class ScreenActivity extends BaseActivity {
             case ACCOUNTS: return new AccountsScreen(this);
             case KIOSKS: return new KioskScreensScreen(this);
             case SYSTEM: return new SystemScreen(this);
+            case MESSAGES: return new MessagesScreen(this);
+            case THREAD: return new ThreadScreen(this, id);
             default: return null;
         }
     }

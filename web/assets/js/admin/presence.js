@@ -5,6 +5,7 @@ import { h } from '../lib/dom.js';
 import { formatDate, formatDuration, formatStamp, formatTime, timeAgo } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
+import { assignFace } from './assign-face.js';
 import { openPersonEditor } from './person-editor.js';
 import { captureUrl, emptyLine, filterTabs, personPortrait, roleTag, sectionHead, subteamLabel } from './shared.js';
 
@@ -65,7 +66,7 @@ function outSection(report) {
       : emptyLine(t('admin.inout.everyoneIn')));
 }
 
-function faceCard(face, { onRegister, onDelete }) {
+function faceCard(face, { onRegister, onAssign, onDelete }) {
   return h('li', { class: 'face-card' },
     h('div', { class: 'face-photo' }, h('img', { src: captureUrl(face.id), alt: t('admin.captures.photoAlt', { n: face.id }), loading: 'lazy' })),
     h('div', { class: 'face-body' },
@@ -75,8 +76,12 @@ function faceCard(face, { onRegister, onDelete }) {
         t('admin.captures.sightings', { count: face.sightings }),
         t('admin.captures.firstSeen', { when: formatDate(face.first_seen_at) }),
       ].join(' · ')),
+      face.suggestion && h('span', { class: 'face-suggestion small' },
+        t('admin.captures.mayBe', { name: face.suggestion.full_name })),
       h('div', { class: 'face-actions' },
         h('button', { class: 'btn btn-sm btn-primary', dataset: { requires: 'mentor' }, type: 'button', onclick: () => onRegister(face) }, t('admin.captures.register')),
+        h('button', { class: 'btn btn-sm', dataset: { requires: 'mentor' }, type: 'button', onclick: () => onAssign(face) },
+          face.suggestion ? t('admin.captures.isName', { name: face.suggestion.full_name }) : t('admin.captures.assign')),
         h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onDelete(face, e.currentTarget) }, t('admin.captures.delete')))));
 }
 
@@ -127,6 +132,9 @@ export default {
       });
     };
     const registerFace = (face) => openPersonEditor({ capture: face, onChange: () => load().catch(showError) });
+    const assign = async (face) => {
+      if (await assignFace(face)) await load().catch(showError);
+    };
     const deleteFace = async (face, button) => {
       const ok = await confirmDialog({
         title: t('admin.captures.deleteTitle', { n: face.id }),
@@ -145,14 +153,16 @@ export default {
     };
 
     async function load() {
+      // The captures list says who each face may be; the report says which were seen today.
       const [report, allFaces] = await Promise.all([
         api.get('/api/admin/presence', null, { signal }),
-        state.faces === 'all' ? api.get('/api/admin/captures', null, { signal }) : Promise.resolve(null),
+        api.get('/api/admin/captures', null, { signal }),
       ]);
       state.report = report;
       setLede(t('admin.inout.lede', { timezone: report.timezone }));
-      const faces = allFaces ?? report.unregistered_today;
-      faceTabs.render(state.faces, { today: report.unregistered_today.length, all: allFaces ? allFaces.length : undefined });
+      const today = new Set(report.unregistered_today.map((face) => face.id));
+      const faces = state.faces === 'all' ? allFaces : allFaces.filter((face) => today.has(face.id));
+      faceTabs.render(state.faces, { today: report.unregistered_today.length, all: allFaces.length });
 
       view.replaceChildren(...[
         nightNotice(report),
@@ -161,7 +171,7 @@ export default {
           sectionHead(t('admin.inout.unregistered'), h('span', { class: 'eyebrow' }, t('admin.captures.retentionNote'))),
           h('div', { class: 'toolbar' }, faceTabs.el),
           faces.length
-            ? h('ul', { class: 'face-grid' }, faces.map((face) => faceCard(face, { onRegister: registerFace, onDelete: deleteFace })))
+            ? h('ul', { class: 'face-grid' }, faces.map((face) => faceCard(face, { onRegister: registerFace, onAssign: assign, onDelete: deleteFace })))
             : emptyLine(t(state.faces === 'all' ? 'admin.inout.noneSaved' : 'admin.inout.noneToday'))),
         lateNightsSection(report),
       ].filter(Boolean));

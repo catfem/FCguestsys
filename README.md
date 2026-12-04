@@ -4,14 +4,12 @@
 
 The sign-in kiosk for the workshop of [FRC Team 8806](https://8806web.ctze.workers.dev/) (OLPDL, Our Lady of
 Providence High School, Taipei). Students, mentors and visitors sign **in** and **out** by looking at a
-webcam by the door. The kiosk greets them by name, shows which machine tools they are cleared for and
-how many hours they have put in this week, and warns when students are in the shop without a mentor.
-Mentors run the admin panel: approve new members, sign off machine training, read the hours per subteam,
-and correct the access log.
+webcam by the door. The kiosk greets them by name and shows how many hours they have put in this week.
+Mentors run the admin panel: approve new members, read the hours per subteam, and correct the access log.
 
 | Part | What it does | Where |
 | --- | --- | --- |
-| **Kiosk** | Live camera, recognition, greeting with role, clearances and hours, self-registration | `/` → `web/index.html` |
+| **Kiosk** | Live camera, recognition, greeting with role and hours, self-registration | `/` → `web/index.html` |
 | **Admin panel** | Today in the workshop, people and face photos, hours, access log, maintenance | `/admin` → `web/admin.html` |
 | **Core** | Open-source face detection and recognition, embedding index, access and workshop rules | `app/core`, `app/services` |
 
@@ -21,17 +19,13 @@ and correct the access log.
 
 | Kind | Roles | Extra fields |
 | --- | --- | --- |
-| Team member | Student, Mentor | Subteam (Marketing, Engineering, Programming & electrical), class or job, machine clearances |
+| Team member | Student, Mentor | Subteam (Marketing, Engineering, Programming & electrical), class or job |
 | Guest | Visiting team, Sponsor, Parent, Alumni, Other visitor | Team or organisation, who they are visiting, reason for the visit, pass end time |
 
-**Machine clearances.** A mentor ticks *Laser cutter*, *CNC* or *Large machine tools* in the person editor once
-a student has been trained. The kiosk greeting lists them; a student with none is told *"No machine tools
-yet. Ask a mentor about training."*
-
-**Mentor on site.** With `FC_REQUIRE_MENTOR=true` (the default) the kiosk strip and the admin overview turn
-hatched red while students are signed in and no mentor is. A student signing in at that moment sees *"No
-mentor is signed in yet. Stay off the machine tools until one arrives."* instead of the usual safety-glasses
-reminder. `GET /api/kiosk/status` returns the same counts (no names) for a hallway screen.
+**Who is in.** The kiosk strip shows how many students, mentors and guests are in the workshop right now.
+Everyone on the team is trained when they join, so nobody needs a mentor present to use the machines, and
+the kiosk does not ask for one. `GET /api/kiosk/status` returns the same counts (no names) for a hallway
+screen.
 
 **Hours.** Visits are paired from the sign-in and sign-out events and counted in the workshop's time zone
 (`Asia/Taipei`): today, this week (from Monday) and this season (from 1 September, or `FC_SEASON_START`).
@@ -44,9 +38,23 @@ signed in after **00:00** (local time, `Asia/Taipei` = GMT+8) turns the page and
 midnight: 2 people are still signed in"*, with a **Sign out** button per person. A watcher notes each late
 night once per person, and the page keeps the last 30 days of them; the calendar marks those nights too.
 
-**Closing time.** People who never sign out stay on the In & out page through the night, so a late stay is
+**Closing time.** The workshop does not close on anyone. Before `FC_CLOSING_TIME` (00:00, midnight) the
+kiosk header reads *"Open until midnight"*; after it, *"Open until everyone leaves"* while anyone is signed
+in, and *"Closed"* once the last person has signed out. Signing in after closing time opens it again, and
+`GET /api/kiosk/status` reports the same (`open`, `past_closing`). Whoever signs out properly gets every
+hour they stayed. A closing time before 06:00 belongs to the night after that day: 00:00 closes the evening
+before it, not the morning of that date.
+
+Past closing time the **mentors still in the workshop get a notification** on their phone, from the
+Android app: *"Past closing time (00:00): you and 2 others are still in."* "Still in" means an
+account linked to its kiosk profile (admin panel: **Accounts → At the kiosk**) whose person is
+signed in at the kiosk. When none of the linked mentors is in, every mentor and admin hears about who is
+left, so a student is never there alone without anyone knowing. The app asks `GET /api/auth/alerts`
+every 15 minutes and notifies once a night (again only if someone new comes in).
+
+People who never sign out stay on the In & out page through the night, so a late stay is
 visible, and are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00 by default). Their exit is recorded at
-`FC_CLOSING_TIME` (21:00), or at midnight if they came in after closing, and marked *auto* in the log, so a
+`FC_CLOSING_TIME` (00:00), or at midnight if they came in after closing, and marked *auto* in the log, so a
 forgotten sign-out does not add a night of hours. Admins also have **Sign everyone out** on the overview,
 and every manual change of "inside" is logged with the source *admin*.
 
@@ -67,6 +75,16 @@ refused entry, so mentors know who came in. The same face seen again updates the
 or later in the admin panel - can use the saved photos, so in a crowded doorway nobody has to point the
 camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
 faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
+
+**Teaching the kiosk a face it missed.** Sometimes the kiosk does not recognise someone who *is* registered -
+a new angle, a hood, poor light - and saves them as an unregistered face. Each saved face says who it *may
+be*: the registered person it looks most like, when that is close but below `FC_MATCH_THRESHOLD`. On the
+*In & out* page, **This is Kai…** (or **This is…** and a search) adds the face's saved photos to that person
+as more face samples, moves the visits the kiosk logged for it to them, and deletes the saved face. The kiosk
+then knows them from that angle too: the more such photos a person has, the less often they are missed. A
+photo that already belongs to someone else is refused. Choose carefully: the wrong person would be
+recognised as them; the photos can be deleted again from that person's page. The app does the same under
+**Who is it?**.
 
 **Registering a group.** When several new faces are in view, the kiosk offers *"We're on the team"* or
 *"We're visiting"* under the list. Each person then gets the form in turn ("Person 2 of 4"), with their own
@@ -100,9 +118,30 @@ System page.
 
 **Android app.** [`android/`](android/README.md) has a native app for mentors' and admins' phones to
 run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
-calendar, points, the scan log, accounts and the data export, plus a notification when someone is
-still signed in after midnight. The kiosk stays in a browser. Install
-[`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release and enter the server address.
+calendar, points, the scan log, accounts and the data export, plus a notification for the mentors still
+in the workshop past closing time. The kiosk stays in a browser. Install
+[`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release, tap **Scan QR code** and scan the code
+from **Link my phone** in the admin panel (or type the server address and sign in).
+
+**Phones by QR code.** No addresses or passwords to type on a phone:
+
+- *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
+  the server's address and certificate in it.
+- On a student's page, *Phones → Link a phone* shows a QR code for the student's own phone. The app
+  then opens in **student mode**: who they are, whether they are in, and their messages to the
+  mentors. The page lists the student's phones, and a mentor can unlink any of them.
+
+Each code works once, for 10 minutes; the panel shows when it was used, and on which phone. See the
+[Android README](android/README.md#linking-with-a-qr-code).
+
+**Messages.** A student writes to the mentors from the app on their own phone (*Ask the mentors* in
+student mode). Each student has one conversation, which every mentor and admin can read and answer:
+admin panel → **Messages** (the menu counts unread ones), or the app → **More → Messages**, or
+**Messages** on the student's page. A mentor can also write first (**Write to a student**). The
+answer appears on the student's phone; both apps check every 15 minutes and notify (*"Amy Lin
+wrote"*, *"Ms. Chen answered"*), and *Seen* under a message means the other side has read it.
+View-only accounts do not see messages. A student can send 10 messages in 10 minutes, each up to
+1,000 characters. Deleting a student deletes their messages.
 
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
@@ -137,7 +176,7 @@ The pages follow the team website: the scorpion crest on near-black, with a sing
 
 - **Palette:** charcoal `#121316` with panels `#17191D`/`#1D2025`, 1px rules `#2C2E33`–`#5C5F67`, text
   `#F2F2F3`. 8806 blue `#2A6DF4` means *live* or *signed in*; red `#E5534B` is only for refusals,
-  "no mentor" and destructive buttons, and comes with a diagonal hatch so it does not rely on colour alone.
+  late-night alerts and destructive buttons, and comes with a diagonal hatch so it does not rely on colour alone.
   No gradients, glows or shadows.
 - **Type:** Archivo (variable width) in its wide, heavy cuts for headlines, names and figures, as on the
   team site; Inter for text; JetBrains Mono for IDs, times and labels; Noto Sans TC for Chinese. All OFL
@@ -292,6 +331,17 @@ not even signed ones. The same from PowerShell:
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
+**Running `.\install.ps1` itself** from the GitHub zip stops with *"A certificate chain processed, but
+terminated in a root certificate which is not trusted by the trust provider"* (or *"…is not digitally
+signed"*) when PowerShell's policy is `RemoteSigned`. Windows marks files unzipped from a download as
+coming from the internet, and then runs them only with a signature from a certificate the PC trusts,
+which the team's self-signed certificate is not until you trust it (below). Use `install.cmd` or the
+command above instead, or unblock the file once and run it as before:
+
+```powershell
+Unblock-File .\install.ps1
+```
+
 On a PC without the code, this downloads it into `C:\fcguestsys` first:
 
 ```powershell
@@ -305,8 +355,9 @@ register a task that runs before anyone signs in. The task runs as your account,
 installer again stops the server while it updates the packages (Windows will not replace files that
 are in use) and starts it again afterwards.
 
-**If Windows still refuses** ("cannot be loaded… not digitally signed", or the `install.cmd` window
-shows that error): a school or company computer can require signed scripts through Group Policy,
+**If Windows still refuses** ("cannot be loaded… not digitally signed" or "…terminated in a root
+certificate which is not trusted", also in the `install.cmd` window): a school or company computer
+can require signed scripts through Group Policy,
 which `-ExecutionPolicy Bypass` cannot override. `install.ps1` is signed with the team's own
 certificate, `install-signing.cer`. It is self-signed, so Windows accepts the signature only after you
 trust the certificate on that computer, once. First check it is the team's:
@@ -441,22 +492,43 @@ workshop (Windows, Linux or macOS). How people reach it is your choice:
 
 ### Cloudflare Tunnel, step by step
 
-You need a domain on Cloudflare; the free plan is enough.
+The workshop PC dials out to Cloudflare, so no port is opened on the router. `tunnel.sh` (Linux,
+macOS) and `tunnel.cmd` (Windows) do the work: they install `cloudflared` when it is missing (winget on
+Windows, Homebrew on macOS, otherwise Cloudflare's own build into `.tools/`, no admin rights needed),
+start the tunnel, and check that API `GET` and `POST` requests reach the server through it. Wrangler is
+not needed: it deploys Cloudflare Workers and Pages, not tunnels.
 
-1. Install on the workshop PC so the server starts at boot, with the public address:
+**Try it now, without an account.** With the server running:
 
-   ```bash
-   ./install.sh --service --public-url https://8806.example.org
-   ```
+```bash
+./tunnel.sh
+```
 
-   On Windows: `.\install.ps1 -Service -PublicUrl https://8806.example.org`. This sets
-   `FC_PUBLIC_URL` and `FC_KIOSK_ACCESS=paired`.
-2. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
-   *Cloudflared*, and run the install command it shows on the workshop PC. That installs
-   `cloudflared` as a service, with the tunnel's token.
-3. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
+On Windows, double-click `tunnel.cmd`. It prints a temporary address such as
+`https://brave-little-robot.trycloudflare.com`, which lasts until Ctrl+C (or until the window is
+closed) and changes every time. Add `--paired` and restart the server before you share it; otherwise
+anyone with the address can use the kiosk.
+
+**Your own address.** You need a domain on Cloudflare; the free plan is enough.
+
+1. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
+   *Cloudflared*, and copy the install command it shows. It ends with the tunnel's token, `eyJ…`.
+2. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
    `localhost:8000`. If you installed with `--https`, use **HTTPS** → `localhost:8000` and turn on
    *No TLS Verify* (the local certificate is self-signed).
+3. On the workshop PC (the whole install command from step 1 also works in place of the token):
+
+   ```bash
+   ./tunnel.sh --token eyJ... --url https://8806.example.org
+   ```
+
+   On Windows, in a Command Prompt run as administrator:
+   `tunnel.cmd --token eyJ... --url https://8806.example.org`. This installs `cloudflared` as a service
+   that starts at boot (with `sudo` on Linux and macOS), sets `FC_PUBLIC_URL` and
+   `FC_KIOSK_ACCESS=paired` in `.env`, and checks `GET` and `POST` through the address. Restart the
+   server so it reads `.env`. `--foreground` runs the tunnel in the window instead of as a service,
+   `--reinstall` replaces a tunnel installed before, and `--uninstall` removes it. (The installer's
+   `--public-url` sets the same two settings.)
 4. Open `https://8806.example.org/admin`, sign in, and add an account for every mentor under
    **Accounts**.
 5. On each kiosk tablet, open `https://8806.example.org/admin`, sign in as an admin, and pair it under
@@ -464,12 +536,25 @@ You need a domain on Cloudflare; the free plan is enough.
    the camera works without warnings. A screen that is not paired explains how to pair it instead of
    starting the camera.
 
+To check the address again at any time: `./tunnel.sh --check https://8806.example.org`.
+
+| The check says | Meaning | Fix |
+| --- | --- | --- |
+| `403` from Cloudflare ("Just a moment…") | Cloudflare's bot check or a firewall rule stopped the request. Browsers get through; the Android app and scripts cannot | Turn off **Security → Bots → Bot Fight Mode** for the domain, or add a WAF custom rule that skips it when the URI path starts with `/api/` |
+| `502` or `504` | The tunnel runs but cannot reach the server | Start the server; check the public hostname's service (`http://localhost:8000`) |
+| `530` | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+
+**The API from another website.** Pages on another site, such as the team website showing how many
+people are in the workshop, can call the public API from the browser once their origin is listed:
+`./tunnel.sh --allow-origin https://8806web.example.org` adds it to `FC_CORS_ORIGINS` (restart the
+server). Only what needs no sign-in works from there (`/api/kiosk/status`, `/api/kiosk/config`,
+`/api/health`): the admin cookie is never sent to another site. A server-side caller, such as a
+Cloudflare Worker or a script, needs no CORS.
+
 A second lock, optional: in **Zero Trust → Access → Applications**, add a self-hosted application for
 `8806.example.org/admin` and `8806.example.org/api/admin` that lets in only the mentors' e-mail
-addresses (one-time PIN). Leave the kiosk paths outside it.
-
-To try a tunnel without a domain, `cloudflared tunnel --url http://localhost:8000` prints a temporary
-`trycloudflare.com` address.
+addresses (one-time PIN). Leave the kiosk paths outside it. The Android app cannot answer Access's
+e-mail PIN, so use this only if nobody uses the app.
 
 **With Docker**, [`compose.yaml`](compose.yaml) runs the server and `cloudflared` together. Put
 `TUNNEL_TOKEN=…` (from step 2), `FC_SECRET_KEY`, `FC_ADMIN_PASSWORD` and `FC_PUBLIC_URL` in `.env`,
@@ -504,7 +589,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_LOCATION_NAME_ZH` | `崇光高中 · 機器人工作室` | Location shown in Chinese |
 | `FC_DEFAULT_LANGUAGE` | `auto` | `auto` follows each browser; `en` or `zh-Hant` sets the default (see [Languages](#languages)) |
 | `FC_TIMEZONE` | `Asia/Taipei` | Time zone for closing time, "today" and "this week". Checked at start-up |
-| `FC_CLOSING_TIME` | `21:00` | Workshop closing time (24-hour, local) |
+| `FC_CLOSING_TIME` | `00:00` | Closing time (24-hour, local; before 06:00 counts as that night). The workshop stays open until the last person signs out; the mentors still in are notified in the app |
 | `FC_AUTO_SIGN_OUT` | `true` | Sign out people who never signed out, recorded at closing time |
 | `FC_AUTO_SIGN_OUT_TIME` | `06:00` | When that happens: the end of the night, so late nights show first |
 | `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |
@@ -512,7 +597,6 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_EXPORT_DIR` | `./data/exports` | Where the daily exports are saved |
 | `FC_SESSION_MAX_AGE_SECONDS` | `28800` | How long an admin stays signed in (`.env.example`: a day, for the app's alerts) |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
-| `FC_REQUIRE_MENTOR` | `true` | Warn on the kiosk and in the admin panel when students are in and no mentor is |
 
 **Access and recognition**
 
@@ -520,8 +604,10 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | --- | --- | --- |
 | `FC_ADMIN_USERNAME` | `admin` | Username of the first admin account, created when there are no accounts yet |
 | `FC_ADMIN_PASSWORD` | `admin` | Its password. A placeholder or anything under 10 characters must be changed at first sign-in. Ignored once accounts exist |
-| `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer |
+| `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer, and put in the phones' QR codes |
+| `FC_TLS_CERT` | `./data/tls/cert.pem` | The HTTPS certificate the installer made (`--https`). Phone QR codes carry its SHA-256 so the app trusts the server without asking |
 | `FC_KIOSK_ACCESS` | `open` | `paired`: only screens an admin paired (System → Kiosk screens) and the server's own screen can run the kiosk. Use it whenever the server is reachable from the internet |
+| `FC_CORS_ORIGINS` | empty | Other websites whose pages may call the API from the browser, comma-separated (`https://…`, or `*`). Only what needs no sign-in works from there |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
 | `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
@@ -545,7 +631,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | --- | --- | --- | --- |
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
-| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `mentor_needed`, `open` |
+| `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `open` (before closing time or anyone in), `past_closing`, `closes_at` |
 | `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, each unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
@@ -553,6 +639,17 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/auth/login` · `/logout` | – | Admin session |
 | `GET` | `/api/auth/session` | – | Who is signed in: username, name, role, whether the password must change |
 | `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions) |
+| `POST` | `/api/auth/link-code` | account | A QR code that signs a phone in as you: `payload`, `server`, `expires_in` |
+| `GET` | `/api/auth/link-code/{id}` | account | Whether a code you showed was used (`used`, `expired`, `device_name`) |
+| `POST` | `/api/auth/link` | – | The app uses a code (`code`, `device_name`): signed in as the account, or the student's phone cookie (student mode). Throttled like sign-in |
+| `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in, unread answers (`unread_messages`, `latest_reply`) |
+| `GET/POST` | `/api/student/messages` | student's phone | The conversation with the mentors (reading marks their answers read) / write to them: `{"body"}`, up to 1,000 characters, 10 per 10 minutes |
+| `POST` | `/api/student/unlink` | student's phone | The student unlinks their phone |
+| `POST` | `/api/admin/people/{id}/link-code` | admin | A QR code that links an active student's phone |
+| `GET` | `/api/admin/people/{id}/phones` | admin | The phones linked to a student |
+| `DELETE` | `/api/admin/people/{id}/phones/{link}` | admin | Unlink one |
+| `GET` | `/api/admin/messages` | mentor | Every student's conversation, newest first, with unread counts |
+| `GET/POST` | `/api/admin/people/{id}/messages` | mentor | One student's conversation (reading marks the student's messages read) / answer: `{"body"}`, signed with your name |
 | `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |
 | `PATCH/DELETE` | `/api/admin/accounts/{id}` | admin role | Change role, turn off or on, delete |
 | `POST` | `/api/admin/accounts/{id}/reset-password` | admin role | New temporary password |
@@ -563,13 +660,15 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/admin/presence` | admin | Who is in now, members not in, unregistered faces today, late nights |
 | `GET/DELETE` | `/api/admin/captures[/{id}]` · `/{id}/photo` | admin | Unregistered faces |
 | `POST` | `/api/admin/captures/{id}/register` | admin | Create a person from a saved face |
+| `POST` | `/api/admin/captures/{id}/assign` | admin | `{"person_id"}`: the saved face is someone already registered; its photos become theirs (the list's `suggestion` says who it may be) |
+| `GET` | `/api/auth/alerts` | account | What the app should notify this account about (`closing`: past closing time, who is still in; `messages`: students' unread messages) |
 | `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not |
 | `PUT/DELETE` | `/api/admin/calendar/{date}/team-day` | admin | Mark or unmark a team day |
 | `GET` | `/api/admin/points?period=` | admin | Leaderboard for `season`, `month` or `week`, with rules |
 | `POST/DELETE` | `/api/admin/points/adjustments[/{id}]` | admin | Award or deduct points by hand |
 | `GET` | `/api/admin/export` | admin | Everything as CSV files in one ZIP |
 | `GET` | `/api/admin/exports` · `/exports/{name}` | admin | The automatic daily exports |
-| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam, clearances |
+| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
 | `GET/DELETE` | `/api/admin/samples/{id}[/image]` | admin | Sample thumbnail / delete sample |
@@ -579,7 +678,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/admin/maintenance/reload-index` | admin | Rebuild the in-memory index |
 
 In the *Auth* column, *admin* means any signed-in account. Viewers can only read (`GET`). Every change
-needs a mentor or admin. *Admin role* endpoints, clearing the log, deleting expired guests and reloading
+needs a mentor or admin. *Mentor* endpoints (messages) need a mentor or admin even to read. *Admin role* endpoints, clearing the log, deleting expired guests and reloading
 the index need an admin. Kiosk endpoints marked – are limited to paired screens when
 `FC_KIOSK_ACCESS=paired`; the exceptions are `config`, `status` and `access`.
 
@@ -590,7 +689,7 @@ app/
   main.py              App factory: wiring, middleware, static pages, closing-time watcher
   config.py            Settings (FC_* environment variables)
   database.py          SQLAlchemy engine / sessions, additive schema upgrades
-  models.py            Person (role, subteam, clearances), FaceSample, AccessEvent
+  models.py            Person (role, subteam), FaceSample, AccessEvent
   schemas.py           Pydantic request/response models
   security.py          Login throttling
   core/                ── Face recognition core (no web or DB code)
@@ -625,6 +724,7 @@ web/
 install.sh, install.ps1      One-file installers for Linux and macOS, and for Windows
 install.cmd                  Runs install.ps1 whatever the PowerShell execution policy is
 install-signing.cer          The certificate install.ps1 is signed with (public half only)
+tunnel.sh, tunnel.cmd        Publish through a Cloudflare Tunnel (installs cloudflared; scripts/tunnel.py)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Native Android admin app (Java, no libraries), build.sh, release scripts
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
@@ -661,6 +761,10 @@ models are not downloaded.
 - Every admin-panel user has their own account and role. Passwords are stored as scrypt hashes; sessions
   are signed, `SameSite=Strict`, HTTP-only cookies, `Secure` over HTTPS, and end when the password, role
   or account changes. Failed logins are throttled per client.
+- **Phone QR codes** sign a phone in, so treat them like a password: each works once, for 10 minutes,
+  and is stored only as a hash, and using one is throttled like a password. A student's phone holds a
+  random token (hashed in the database) that can only read that student's name, ID and whether they
+  are in; mentors see every linked phone and can unlink it, and turning the student off locks it out.
 - Responses include a strict Content-Security-Policy and other hardening headers.
 - **No liveness detection:** a good printed photo or a phone screen may fool a standard 2D camera. For
   high-security doors, add an anti-spoofing / liveness model or an IR or depth camera. Treat this system as

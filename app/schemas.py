@@ -16,7 +16,6 @@ from pydantic import (
 
 from app.models import (
     AccountRole,
-    Clearance,
     Direction,
     PersonStatus,
     PersonType,
@@ -95,7 +94,6 @@ class AdminCreateForm(PersonFields):
     person_type: PersonType = PersonType.USER
     status: PersonStatus = PersonStatus.ACTIVE
     valid_until: datetime | None = None
-    clearances: list[Clearance] = Field(default_factory=list)
 
     @field_validator("valid_until", mode="before")
     @classmethod
@@ -126,7 +124,14 @@ class PersonUpdate(BaseModel):
     is_inside: bool | None = None
     role: Role | None = None
     subteam: Subteam | None = None
-    clearances: list[Clearance] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_clearances(cls, value: object) -> object:
+        # Machine clearances were removed; app 2.0 still sends them with every edit.
+        if isinstance(value, dict) and "clearances" in value:
+            value = {k: v for k, v in value.items() if k != "clearances"}
+        return value
 
     @field_validator(
         "member_id",
@@ -177,12 +182,6 @@ class PersonPublic(BaseModel):
     is_inside: bool
     role: Role | None
     subteam: Subteam | None
-    clearances: list[Clearance] = Field(default_factory=list)
-
-    @field_validator("clearances", mode="before")
-    @classmethod
-    def _none_to_list(cls, value: object) -> object:
-        return value or []
 
 
 class FaceSampleOut(BaseModel):
@@ -272,8 +271,8 @@ class SiteStatus(BaseModel):
     students_inside: int
     mentors_inside: int
     guests_inside: int
-    mentor_needed: bool = Field(description="Students are in and no mentor is signed in")
-    open: bool
+    open: bool  # before closing time, or anyone still in: it closes when the last one leaves
+    past_closing: bool  # closing time has passed (or it is 00:00-06:00)
     closes_at: str  # "21:00", local time
 
 
@@ -331,7 +330,6 @@ class KioskConfig(BaseModel):
     location_name_zh: str
     default_language: Language
     closing_time: str
-    require_mentor: bool
     registration_samples: int
     guest_pass_hours: int
     require_user_approval: bool
@@ -352,6 +350,100 @@ class SessionInfo(BaseModel):
     must_change_password: bool = False
 
 
+class LinkCodeOut(BaseModel):
+    """A QR code that links a phone: show `payload` as the QR code."""
+
+    id: int
+    payload: str  # fcguestsys://link?s=<server>&p=<certificate pin>&t=<one-time code>
+    server: str
+    expires_at: UTCDateTime
+    expires_in: int  # seconds left, so a countdown does not depend on the viewer's clock
+    student: str | None = None  # whose phone, for a student's code
+
+
+class LinkCodeStatus(BaseModel):
+    used: bool
+    expired: bool
+    device_name: str | None
+
+
+class LinkRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=100)
+    device_name: str = Field(default="", max_length=80)
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    from_student: bool
+    author_name: str
+    body: str
+    created_at: UTCDateTime
+    read_at: UTCDateTime | None
+
+
+class MessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+class StudentMe(BaseModel):
+    """What a linked student's phone may know: who it belongs to, and their messages' state."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    member_id: str | None
+    subteam: Subteam | None
+    is_inside: bool
+    unread_messages: int = 0  # mentors' answers the student has not opened yet
+    latest_reply: MessageOut | None = None  # the newest answer, for the phone's notification
+
+
+class StudentMessages(BaseModel):
+    messages: list[MessageOut]  # oldest first
+
+
+class Conversation(BaseModel):
+    """A student's messages with the mentors, as listed in the inbox."""
+
+    person: MemberBrief
+    last: MessageOut
+    unread: int  # the student's messages no mentor has read yet
+    messages: int
+
+
+class Thread(BaseModel):
+    person: MemberBrief
+    has_phone: bool  # a linked phone that would see an answer
+    messages: list[MessageOut]  # oldest first
+
+
+class MessageAlert(BaseModel):
+    unread: int  # students' messages no mentor has read
+    latest_id: int  # the newest unread one: notify again only when it changes
+    person_id: int
+    full_name: str
+    body: str
+
+
+class LinkResult(BaseModel):
+    mode: Literal["account", "student"]
+    session: SessionInfo | None = None
+    student: StudentMe | None = None
+
+
+class PhoneLinkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    created_by: str | None
+    created_at: UTCDateTime
+    last_seen_at: UTCDateTime | None
+
+
 class PasswordChange(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: str = Field(max_length=200)
@@ -368,18 +460,24 @@ class AccountOut(BaseModel):
     must_change_password: bool
     created_at: UTCDateTime
     last_login_at: UTCDateTime | None
+    person_id: int | None = None  # who this account is at the kiosk
+    person_name: str | None = None
 
 
 class AccountCreate(BaseModel):
     username: str = Field(min_length=2, max_length=40)
     display_name: str = Field(default="", max_length=120)
     role: AccountRole = AccountRole.MENTOR
+    person_id: int | None = None
 
 
 class AccountUpdate(BaseModel):
+    """Only the fields sent change; `person_id: null` unlinks the kiosk profile."""
+
     display_name: str | None = Field(default=None, max_length=120)
     role: AccountRole | None = None
     is_active: bool | None = None
+    person_id: int | None = None
 
 
 class AccountWithPassword(BaseModel):
@@ -469,7 +567,6 @@ class SystemInfo(BaseModel):
     auto_sign_out: bool
     auto_sign_out_time: str
     season_start: str
-    require_mentor: bool
     unknown_retention_days: int
     public_url: str = ""
     kiosk_access: Literal["open", "paired"] = "open"
@@ -481,6 +578,14 @@ class Message(BaseModel):
 
 
 # ------------------------------------------------------------ unregistered faces
+class CaptureSuggestion(BaseModel):
+    """The registered person an unregistered face looks most like (below the match threshold)."""
+
+    person_id: int
+    full_name: str
+    similarity: float
+
+
 class UnknownFaceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -489,6 +594,13 @@ class UnknownFaceOut(BaseModel):
     last_seen_at: UTCDateTime
     sightings: int
     sample_count: int
+    suggestion: CaptureSuggestion | None = None  # only in the captures list
+
+
+class CaptureAssign(BaseModel):
+    """This unregistered face is someone already registered: add its photos to them."""
+
+    person_id: int
 
 
 # ------------------------------------------------------------------- presence
@@ -509,6 +621,23 @@ class InsideEntry(MemberBrief):
     since: UTCDateTime | None  # their last entry
     after_closing: bool  # still in after closing time today
     late_night: bool  # still in after midnight
+
+
+class ClosingAlert(BaseModel):
+    """Past closing time with people still in. The workshop stays open; this only lets the
+    mentors who are still there know (or every mentor, when none of them is linked as in)."""
+
+    day: str  # the workshop day it is about, YYYY-MM-DD: notify once per day
+    closing_time: str  # "00:00", local time
+    you_are_inside: bool  # this account's kiosk profile is among those still in
+    others: list[str]  # who else is still in, by name
+
+
+class Alerts(BaseModel):
+    """What the app checks every few minutes to notify the person holding the phone."""
+
+    closing: ClosingAlert | None = None
+    messages: MessageAlert | None = None  # mentors and admins: students' unread messages
 
 
 class LateNightOut(BaseModel):

@@ -10,6 +10,7 @@ import org.frc8806.workshop.R;
 import org.frc8806.workshop.Screen;
 import org.frc8806.workshop.ScreenActivity;
 import org.frc8806.workshop.net.Api;
+import org.frc8806.workshop.net.ApiException;
 import org.frc8806.workshop.net.Json;
 import org.frc8806.workshop.ui.Avatar;
 import org.frc8806.workshop.ui.Format;
@@ -17,7 +18,6 @@ import org.frc8806.workshop.ui.Photos;
 import org.frc8806.workshop.ui.Rows;
 import org.frc8806.workshop.ui.TopBar;
 import org.frc8806.workshop.ui.Ui;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.Instant;
@@ -29,6 +29,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
         JSONObject person;
         JSONObject hours; // a row of the hours report; null for guests
         List<JSONObject> events;
+        List<JSONObject> phones; // a student's linked phones; null for everyone else
     }
 
     private final int id;
@@ -62,6 +63,13 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             }
         }
         data.events = Json.objects(api.events(10, 0, null, null, null, id), "items");
+        if (isStudent(data.person)) {
+            try {
+                data.phones = Json.objects(api.studentPhones(id));
+            } catch (ApiException e) {
+                if (e.status != 404) throw e; // a server from before phone links
+            }
+        }
         return data;
     }
 
@@ -100,6 +108,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
         if (data.hours != null) hours(data.hours);
         details(guest);
         photos(name);
+        if (data.phones != null) phones(data.phones, name, status);
         recent(data.events);
 
         if (activity.canEdit()) {
@@ -165,14 +174,6 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
                     : Format.subteam(activity, Json.str(person, "subteam")));
             detail(str(R.string.field_job_title), Json.str(person, "job_title"));
             detail(str(R.string.field_class), Json.str(person, "department"));
-            JSONArray clearances = person.optJSONArray("clearances");
-            StringBuilder cleared = new StringBuilder();
-            for (String c : Json.strings(clearances)) {
-                if (cleared.length() > 0) cleared.append(str(R.string.list_separator));
-                cleared.append(Format.clearance(activity, c));
-            }
-            TextView value = detail(str(R.string.field_clearances), cleared.length() == 0 ? str(R.string.not_cleared) : cleared.toString());
-            if (cleared.length() == 0 && value != null) value.setTextColor(Ui.DANGER_FG);
         } else {
             detail(str(R.string.field_organisation), Json.str(person, "department"));
             detail(str(R.string.field_visiting), Json.str(person, "host_name"));
@@ -235,6 +236,51 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             buttons.addView(Rows.action(activity, str(R.string.choose_photos), Ui.Tone.NEUTRAL, v -> picker.choosePhotos()));
             add(buttons, 12);
         }
+    }
+
+    static boolean isStudent(JSONObject person) {
+        return "user".equals(Json.str(person, "person_type")) && "student".equals(Json.str(person, "role"));
+    }
+
+    /** The phones linked to this student (student mode), and a QR code to link another. */
+    private void phones(List<JSONObject> phones, String name, String status) {
+        add(Ui.section(activity, str(R.string.phones_title), phones.isEmpty() ? null : Integer.toString(phones.size())), 28);
+        if (phones.isEmpty()) body.addView(Ui.empty(activity, str(R.string.phones_none)));
+        for (JSONObject phone : phones) {
+            String device = Json.str(phone, "name");
+            if (device == null || device.isEmpty()) device = str(R.string.a_phone);
+            String when = Format.when(activity, Json.instant(phone, "created_at"));
+            String by = Json.str(phone, "created_by");
+            String line = by != null ? str(R.string.phones_linked_by, by, when) : str(R.string.phones_linked_at, when);
+            Instant seen = Json.instant(phone, "last_seen_at");
+            if (seen != null) line += "\n" + str(R.string.phones_last_seen, Format.when(activity, seen));
+            String shown = device;
+            TextView unlink = activity.canEdit()
+                    ? Rows.action(activity, str(R.string.phones_unlink), Ui.Tone.QUIET, v -> unlinkPhone(phone.optInt("id"), shown, name)) : null;
+            body.addView(Rows.item(activity, null, device, line, unlink, null));
+        }
+        body.addView(Ui.small(activity, str(R.string.phones_help)), Ui.top(activity, 10));
+        if (activity.canEdit()) {
+            boolean active = "active".equals(status);
+            LinearLayout buttons = Ui.row(activity);
+            TextView link = Rows.action(activity, str(R.string.phones_link), Ui.Tone.NEUTRAL, v -> PhoneQr.show(activity, id, name, this::reload));
+            Ui.enable(link, active);
+            buttons.addView(link, rightGap());
+            buttons.addView(Rows.action(activity, str(R.string.messages_title), Ui.Tone.NEUTRAL, v -> ThreadScreen.open(activity, id)));
+            body.addView(buttons, Ui.wrapTop(activity, 12));
+            if (!active) body.addView(Ui.small(activity, str(R.string.phones_not_active)), Ui.top(activity, 8));
+        }
+    }
+
+    private void unlinkPhone(int linkId, String device, String name) {
+        activity.confirm(str(R.string.phones_unlink_title, device), str(R.string.phones_unlink_text, name), str(R.string.phones_unlink),
+                () -> activity.act(() -> {
+                    activity.api().unlinkStudentPhone(id, linkId);
+                    return true;
+                }, done -> {
+                    activity.toast(str(R.string.phones_unlinked, device));
+                    reload();
+                }));
     }
 
     private void removePhoto(JSONObject sample, int count) {

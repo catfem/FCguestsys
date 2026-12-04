@@ -40,6 +40,8 @@ public abstract class Screen<T> {
     private boolean loaded;
     private boolean visible;
     private boolean again;
+    private boolean toEnd;
+    private String drawn;
     private long loadedAt;
 
     protected Screen(BaseActivity activity) {
@@ -102,6 +104,14 @@ public abstract class Screen<T> {
         return 0;
     }
 
+    /**
+     * For a page with a box someone may be typing in: the same answer as last time is not drawn
+     * again, so the box keeps its focus. Null (the default): always redraw.
+     */
+    protected String fingerprint(T data) {
+        return null;
+    }
+
     /** False for forms: what someone typed must survive a trip to the camera app. */
     protected boolean reloadOnShow() {
         return true;
@@ -157,12 +167,24 @@ public abstract class Screen<T> {
         pending = Async.run(activity, () -> fetch(api), data -> {
             spinner.setVisibility(View.GONE);
             hideFailure();
+            String print = fingerprint(data);
+            if (loaded && print != null && print.equals(drawn)) {
+                loadedAt = SystemClock.elapsedRealtime();
+                next();
+                return;
+            }
+            drawn = print;
             int y = scroll.getScrollY();
+            View focused = activity.getCurrentFocus();
+            toEnd = false;
             body.removeAllViews();
             render(data);
+            // A box kept across redraws (the reply box) keeps the focus, and the keyboard stays.
+            if (focused != null && focused.isAttachedToWindow() && !focused.hasFocus()) focused.requestFocus();
             loaded = true;
             loadedAt = SystemClock.elapsedRealtime();
-            scroll.post(() -> scroll.scrollTo(0, y));
+            boolean end = toEnd;
+            scroll.post(() -> scroll.scrollTo(0, end ? body.getHeight() : y));
             next();
         }, error -> {
             spinner.setVisibility(View.GONE);
@@ -187,6 +209,11 @@ public abstract class Screen<T> {
 
     protected String plural(int id, int count) {
         return activity.getResources().getQuantityString(id, count, count);
+    }
+
+    /** From {@link #render}: after this redraw, show the end of the page (a conversation's newest). */
+    protected void scrollToEnd() {
+        toEnd = true;
     }
 
     /** Adds a view to the page with a top margin. */

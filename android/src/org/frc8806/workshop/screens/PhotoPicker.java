@@ -45,8 +45,16 @@ public final class PhotoPicker {
         this.onPicked = onPicked;
     }
 
-    /** One photo with the camera app (no camera permission needed: the camera app takes it). */
+    /**
+     * One photo with the camera app. The app declares the camera permission (for scanning QR
+     * codes), and Android then lets it open the camera app only once that permission is granted.
+     */
     public void takePhotos() {
+        activity.withPermission(android.Manifest.permission.CAMERA, this::openCamera,
+                () -> activity.toast(R.string.camera_denied_photos));
+    }
+
+    private void openCamera() {
         File file = PhotoFiles.cameraFile(activity);
         if (file.exists() && !file.delete()) return;
         Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
