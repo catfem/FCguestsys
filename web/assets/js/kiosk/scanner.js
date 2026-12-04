@@ -1,8 +1,12 @@
 // Continuous scan loop: one request in flight at a time, cancellable, with backoff when the
 // server is unreachable. Results that arrive after `pause()` are dropped.
 //
-// While the face tracker sees nobody, it only scans every few seconds (in case the tracker
-// misses a face); as soon as someone appears it scans again within a fraction of a second.
+// The pace follows who is in view, so people can walk past and be named at a glance:
+// - nobody (as far as the face tracker can tell): a scan every few seconds, in case it missed
+//   someone;
+// - a face nobody has a name for yet: scans back to back, starting the moment the tracker sees
+//   it (`wake()`), so the one frame where a passer-by glances at the camera is not missed;
+// - everyone in view named (or offered registration): a scan now and then, to notice changes.
 import { api, isAbort } from '../lib/api.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -17,19 +21,25 @@ export class Scanner {
    * @param {(status: {state: string, latency?: number, retryIn?: number, message?: string}) => void} opts.onConnection
    * @param {() => void} [opts.onLocked]               the server no longer accepts this screen
    * @param {() => boolean} [opts.isEmpty]             nobody in view (scan only now and then)
+   * @param {() => boolean} [opts.isUrgent]            a face in view has no name yet (scan at once)
    * @param {number} [opts.interval]                    pause between scans, ms
+   * @param {number} [opts.urgentInterval]              pause while a face has no name yet, ms
    * @param {number} [opts.emptyInterval]               between scans while nobody is in view, ms
+   * @param {number} [opts.width]                       frame width sent, px: wider finds faces farther away
    */
   constructor({
     camera, getMode, getCapture = () => false, onResult, onConnection, onLocked, isEmpty = () => false,
-    interval = 650, emptyInterval = 3000,
+    isUrgent = () => false, interval = 650, urgentInterval = 30, emptyInterval = 3000, width = 960,
   }) {
-    Object.assign(this, { camera, getMode, getCapture, onResult, onConnection, onLocked, isEmpty, interval, emptyInterval });
+    Object.assign(this, {
+      camera, getMode, getCapture, onResult, onConnection, onLocked, isEmpty, isUrgent, interval, urgentInterval, emptyInterval, width,
+    });
     this.paused = true;
     this.running = false;
     this.controller = null;
     this.failures = 0;
-    this.lastScan = -Infinity;
+    this.lastScan = -Infinity; // when the last scan finished
+    this.waking = null; // resolves the current nap early
   }
 
   start() {
@@ -45,6 +55,12 @@ export class Scanner {
 
   resume() {
     this.paused = false;
+    this.wake();
+  }
+
+  /** Someone new is in view: stop waiting and scan now (if no scan is in flight). */
+  wake() {
+    this.waking?.();
   }
 
   stop() {
@@ -55,31 +71,37 @@ export class Scanner {
   async #loop() {
     while (this.running) {
       if (this.paused || document.hidden || !this.camera.active) {
-        await sleep(250);
+        await this.#nap(250);
         continue;
       }
-      if (this.isEmpty() && performance.now() - this.lastScan < this.emptyInterval) {
-        await sleep(100);
+      const pause = this.isEmpty() ? this.emptyInterval : this.isUrgent() ? this.urgentInterval : this.interval;
+      const due = this.lastScan + pause - performance.now();
+      if (due > 0) {
+        await this.#nap(Math.min(100, due)); // look again soon: who is in view changes the pace
         continue;
       }
-      this.lastScan = performance.now();
       await this.#scanOnce();
-      await this.#rest();
+      this.lastScan = performance.now();
     }
   }
 
-  /** The pause between scans, cut short when everyone leaves (nothing left to scan). */
-  async #rest() {
-    const until = performance.now() + this.interval;
-    while (performance.now() < until && !this.paused) {
-      if (this.isEmpty()) return;
-      await sleep(Math.min(100, until - performance.now()));
-    }
+  /** Wait `ms`, or less if `wake()` is called. */
+  #nap(ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      const self = this;
+      function done() {
+        clearTimeout(timer);
+        if (self.waking === done) self.waking = null;
+        resolve();
+      }
+      this.waking = done;
+    });
   }
 
   async #scanOnce() {
     const at = performance.now();
-    const frame = await this.camera.capture({ maxWidth: 640 });
+    const frame = await this.camera.capture({ maxWidth: this.width });
     if (!frame || this.paused) return;
     frame.at = at; // when the frame was taken, to place its faces among the tracker's
 
@@ -101,7 +123,7 @@ export class Scanner {
         this.failures += 1;
         const retryIn = Math.min(15000, 1000 * 2 ** (this.failures - 1));
         this.onConnection({ state: this.failures > 3 ? 'offline' : 'retrying', retryIn, message: err.message });
-        await sleep(retryIn);
+        await sleep(retryIn); // not a nap: a new face does not bring the server back
       } else if (err.code === 'kiosk_not_paired') {
         // An admin removed this screen from the paired kiosks.
         this.onLocked?.();

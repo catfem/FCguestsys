@@ -29,6 +29,9 @@ class DetectedFace:
     score: float  # detector confidence (0..1)
     embedding: np.ndarray  # L2-normalised float32 vector
     thumbnail: np.ndarray  # aligned face crop (BGR)
+    # Turned toward the camera and in focus: a fair test of who it is. Someone walking past
+    # is often caught turned away or blurred; not knowing such a face says little.
+    clear: bool = True
 
     @property
     def area(self) -> int:
@@ -58,6 +61,45 @@ def l2_normalize(vector: np.ndarray) -> np.ndarray:
     vector = np.asarray(vector, dtype=np.float32).ravel()
     norm = float(np.linalg.norm(vector))
     return vector / norm if norm > 0 else vector
+
+
+# A face counts as clear when the nose sits near the middle between the eyes (not turned more
+# than about 40 degrees), between the eyes and the mouth (not tipped far up or down), and the
+# face is sharp enough: fast walking smears it sideways until no one can be told apart.
+MAX_TURN = 0.45  # nose off the eyes' midpoint, sideways, in eye distances
+NOSE_HEIGHT = (0.2, 0.85)  # nose from the eyes toward the mouth (0 at the eyes, 1 at the mouth)
+# Detail over contrast in the middle of the face, in the blurrier direction (walking smears
+# sideways and leaves the up-down detail). Below this, SFace mostly stops telling people apart.
+MIN_SHARPNESS = 0.03
+
+
+def face_is_clear(landmarks: np.ndarray, aligned: np.ndarray) -> bool:
+    """Whether a face is frontal and sharp enough to judge, from YuNet's five landmarks
+    (eye, eye, nose, mouth corner, mouth corner as x, y pairs) and SFace's 112 px aligned crop."""
+    points = np.asarray(landmarks, dtype=np.float64).reshape(5, 2)
+    eye_a, eye_b, nose, mouth_a, mouth_b = points
+    across = eye_b - eye_a
+    eye_distance = float(np.linalg.norm(across))
+    if eye_distance < 1:
+        return False
+    across /= eye_distance
+    down = np.array([-across[1], across[0]])  # perpendicular to the eyes, so a tilted head is fine
+    eyes = (eye_a + eye_b) / 2
+    mouth_drop = float(np.dot((mouth_a + mouth_b) / 2 - eyes, down))
+    if abs(mouth_drop) < 1:
+        return False
+    turn = abs(float(np.dot(nose - eyes, across))) / eye_distance
+    height = float(np.dot(nose - eyes, down)) / mouth_drop
+    if turn > MAX_TURN or not NOSE_HEIGHT[0] <= height <= NOSE_HEIGHT[1]:
+        return False
+    gray = cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY).astype(np.float64)
+    middle = gray[16:96, 16:96]
+    contrast = float(middle.var())
+    if contrast < 1:
+        return False
+    across_detail = float(cv2.Sobel(middle, cv2.CV_64F, 2, 0, ksize=3).var())
+    up_down_detail = float(cv2.Sobel(middle, cv2.CV_64F, 0, 2, ksize=3).var())
+    return min(across_detail, up_down_detail) / contrast >= MIN_SHARPNESS
 
 
 def _quiet_opencv_logs() -> None:
@@ -140,6 +182,7 @@ class OpenCVFaceEngine:
                         score=float(row[14]),
                         embedding=l2_normalize(embedding),
                         thumbnail=aligned,
+                        clear=face_is_clear(row[4:14], aligned),
                     )
                 )
         return faces

@@ -18,6 +18,12 @@
       Phones without a camera can still install the app and type the server address.
     -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!--
+      The app updates itself from the team's GitHub releases (Updater). Android 12 and later
+      install an app's update of itself without asking; older phones ask the person to tap Update.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <queries>
         <intent>
@@ -107,5 +113,20 @@
             android:name=".LateNightJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Looks for a new version every 6 hours and installs it while the app is not in use. -->
+        <service
+            android:name=".UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- How an update install went, and "this app was updated" (in the new version). -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

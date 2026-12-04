@@ -56,7 +56,6 @@
     <string name="setup_signed_out">尚未登入。</string>
     <string name="setup_alerts">通知</string>
     <string name="setup_alerts_text">新訊息，以及過了關門時間時你仍在工作室（或仍有人在而已連結的指導老師都不在）。App 登入或連結期間每 15 分鐘檢查一次。</string>
-    <string name="setup_version">App 版本 %1$s</string>
 
     <!-- 自簽憑證 -->
     <string name="cert_title">要信任這台伺服器的憑證嗎？</string>
@@ -180,7 +179,7 @@
     <string name="overview_waiting">等待核准</string>
     <string name="overview_inside_now">目前在場人員</string>
     <string name="overview_latest">最新辨識紀錄</string>
-    <string name="unregistered_today_text">有簽到機不認得的人進入了工作室。請為他登記，或刪除照片。</string>
+    <string name="unregistered_today_text">有簽到機不認得的人進入了工作室。請為對方登記，或刪除照片。</string>
     <string name="late_text_short">請確認他們是否真的還在。</string>
     <string name="default_password_title">還有人在用臨時密碼。</string>
     <string name="default_password_text">有帳號尚未設定自己的密碼。在那之前，看過臨時密碼的人都能用它登入。</string>
@@ -285,7 +284,7 @@
     <string name="remove_only_photo_text">沒有照片，簽到機將無法辨識 %1$s。</string>
     <string name="recent_scans">最近的辨識紀錄</string>
     <string name="no_scans_person">尚無辨識紀錄。</string>
-    <string name="all_scans">他的所有紀錄</string>
+    <string name="all_scans">所有紀錄</string>
     <string name="delete_person">刪除人員</string>
     <string name="delete_person_title">要刪除 %1$s 嗎？</string>
     <string name="deleted_person">已刪除 %1$s。</string>
@@ -311,7 +310,7 @@
 
     <!-- 未登記臉孔 -->
     <string name="captures_title">未登記的臉孔</string>
-    <string name="captures_lede">簽到機不認得的人。可用儲存的照片為他登記，或將照片刪除。一段時間後也會自動刪除。</string>
+    <string name="captures_lede">簽到機不認得的人。可用儲存的照片為對方登記，或將照片刪除。一段時間後也會自動刪除。</string>
     <string name="captures_empty">目前沒有儲存任何未登記的臉孔。</string>
     <string name="unregistered_n">未登記臉孔 #%1$d</string>
     <string name="last_seen">最後出現 %1$s</string>
@@ -325,7 +324,7 @@
     <string name="face_someone_new">新的人：登記</string>
     <string name="face_assign_title">要把照片加到 %1$s 嗎？</string>
     <string name="face_assign">加入照片</string>
-    <string name="face_assigned">已把照片加到 %1$s。簽到機現在也能從這個角度認出他。</string>
+    <string name="face_assigned">已把照片加到 %1$s。簽到機現在也能從這個角度認出對方。</string>
     <string name="pick_title">未登記臉孔 #%1$d 是誰？</string>
     <string name="pick_find">用姓名或隊員編號搜尋</string>
     <string name="pick_none">找不到這個名字。</string>
@@ -396,7 +395,7 @@
 
     <!-- 出入紀錄 -->
     <string name="log_title">出入紀錄</string>
-    <string name="log_person_title">他的紀錄</string>
+    <string name="log_person_title">個人紀錄</string>
     <string name="log_search">以姓名或編號搜尋</string>
     <string name="log_all">全部</string>
     <string name="log_in">進入</string>
@@ -429,7 +428,7 @@
     <string name="account_reset_title">要重設 %1$s 的密碼嗎？</string>
     <string name="account_reset_text">對方會在所有裝置上被登出，並取得一組臨時密碼，下次登入時必須更改。</string>
     <string name="account_delete_title">要刪除 %1$s 的帳號嗎？</string>
-    <string name="account_delete_text">對方將無法再登入。他給過的分數仍會保留他的名字。</string>
+    <string name="account_delete_text">對方將無法再登入。對方給過的分數仍會保留其名字。</string>
     <string name="account_profile">簽到身分</string>
     <string name="account_profile_title">%1$s 在簽到機上是誰？</string>
     <string name="account_profile_none">未連結</string>
@@ -530,7 +529,7 @@
     <string name="channel_messages_text">學生傳給指導老師的訊息，以及指導老師的回覆</string>
     <string name="notify_message_title">%1$s 傳來訊息</string>
     <string name="notify_reply_title">%1$s 回覆了</string>
-    <string name="more_settings">伺服器網址與通知</string>
+    <string name="more_settings">伺服器網址、通知與 App 更新</string>
     <string name="more_sign_out">在這支手機上登出</string>
 
     <!-- 通知 -->
@@ -614,8 +613,46 @@
     <string name="qr_new">產生新的</string>
     <string name="qr_linked">%1$s 已連結到 %2$s。</string>
 
+    <!-- App 更新（設定、學生的手機、通知） -->
+    <string name="update_title">App 更新</string>
+    <string name="update_auto">自動安裝更新</string>
+    <string name="update_auto_text">新版本來自隊伍的 GitHub 發行版。App 每 6 小時檢查一次，並在沒有人使用時自動安裝。</string>
+    <string name="update_off_text">這份 App 建置時沒有開啟更新功能，請手動安裝新版本。</string>
+    <string name="update_version">版本 %1$s。</string>
+    <string name="update_latest">版本 %1$s，已是最新版本。檢查於 %2$s。</string>
+    <string name="update_available">新版本 %1$s 已推出，這支手機目前是 %2$s。</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_downloading">正在下載 %1$s… %2$d%%</string>
+    <string name="update_installing">正在安裝 %1$s。更新期間 App 會關閉，之後可從通知再次開啟。</string>
+    <string name="update_installing_tap">正在安裝 %1$s：請在 Android 的畫面上點「更新」。</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_install">安裝 %1$s</string>
+    <string name="update_page">發行版頁面</string>
+    <string name="update_other_key">版本 %1$s 的簽署金鑰與這個 App 不同，Android 不會把它安裝在這個 App 上。請先解除安裝這個 App，再從發行版頁面安裝新版本。</string>
+    <string name="update_failed_check">無法檢查更新：%1$s</string>
+    <string name="update_failed">未更新：%1$s</string>
+    <string name="update_err_offline">這支手機無法連線到 GitHub。</string>
+    <string name="update_err_busy">GitHub 忙碌中，請稍後再試。</string>
+    <string name="update_err_download">下載中斷或檔案已損壞。</string>
+    <string name="update_err_broken">下載的檔案不是這個 App。</string>
+    <string name="update_err_older">發行版沒有比這個 App 新。</string>
+    <string name="update_err_other_key">它的簽署金鑰與這個 App 不同。</string>
+    <string name="update_err_cancelled">已取消。</string>
+    <string name="update_err_space">手機的儲存空間不足。</string>
+    <string name="update_err_android">Android 拒絕安裝（%1$s）。</string>
+    <string name="update_offer_title">要更新到 %1$s 嗎？</string>
+    <string name="update_offer_text">已下載新版本的 App。Android 會請你確認。</string>
+    <string name="update_offer_install">更新</string>
+    <string name="update_later">稍後</string>
+    <string name="channel_updates_name">App 更新</string>
+    <string name="channel_updates_text">已安裝新版本，或新版本可以安裝了</string>
+    <string name="notify_updated">已更新到 %1$s</string>
+    <string name="notify_updated_text">點一下開啟 App。</string>
+    <string name="notify_update_ready">版本 %1$s 可以安裝了</string>
+    <string name="notify_update_ready_text">點一下安裝。</string>
+
     <plurals name="face_assign_text">
-        <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出他，這張臉孔的紀錄也會轉到他名下。</item>
+        <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出對方，這張臉孔的紀錄也會轉到對方名下。</item>
     </plurals>
     <plurals name="messages_unread">
         <item quantity="other">%d 則新訊息</item>

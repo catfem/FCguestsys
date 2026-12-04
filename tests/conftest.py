@@ -29,6 +29,10 @@ class FakeEngine:
 
     name = "Fake colour engine"
 
+    def __init__(self) -> None:
+        # Colours (BGR) whose faces count as unclear: turned away or blurred.
+        self.unclear: set[tuple[int, int, int]] = set()
+
     def analyze(self, image: np.ndarray) -> list[DetectedFace]:
         height, width = image.shape[:2]
         columns = image.mean(axis=0)  # one colour per column
@@ -46,6 +50,7 @@ class FakeEngine:
                     score=0.99,
                     embedding=l2_normalize(vector),
                     thumbnail=cv2.resize(image[:, start:end], (112, 112)),
+                    clear=tuple(round(float(c)) for c in mean) not in self.unclear,
                 )
             )
         return faces

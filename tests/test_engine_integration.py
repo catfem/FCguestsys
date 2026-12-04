@@ -71,3 +71,13 @@ def test_locate_finds_the_same_face_as_analyze(faces, photos):
     assert size == (image.shape[1], image.shape[0])
     assert {f.box for f in located} == {f.box for f in analyzed}
     assert located == sorted(located, key=lambda f: f.box[2] * f.box[3], reverse=True)
+
+
+def test_a_face_smeared_by_walking_is_not_clear(faces, photos):
+    """The kiosk only takes a clear face for a stranger: frontal and in focus."""
+    lena = faces.load_image(photos["lena.jpg"])
+    assert faces.primary_face(lena).clear
+    smear = np.zeros((31, 31), dtype=np.float32)
+    smear[15, :] = 1 / 31  # walking fast past the camera: still found, no longer recognisable
+    smeared = faces.primary_face(cv2.filter2D(lena, -1, smear))
+    assert smeared is not None and not smeared.clear

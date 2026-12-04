@@ -84,10 +84,11 @@ class AccessService:
     def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
         """Recognise every face in a frame and record each person's passage.
 
-        With `capture`, every unrecognised face in the frame is saved (once per face; see
-        CaptureService). The kiosk asks for that once a stranger has stayed in view, on the scan
-        that brings up "guest or team member?" for them; saving each stranger in a group lets
-        them register one after another from their own photo.
+        With `capture`, every clear unrecognised face in the frame is saved (once per face; see
+        CaptureService). The kiosk asks for that once a stranger has stayed in view, on the scans
+        that bring up "guest or team member?" for them; saving each stranger in a group lets
+        them register one after another from their own photo. A face turned away or blurred is
+        not saved: it would make a poor photo to register from, or to teach the kiosk with.
         """
         found = self.faces.identify_all(image, self.settings.kiosk_max_faces)
         if not found:
@@ -99,10 +100,10 @@ class AccessService:
             box = FaceBox(box=face.box, score=face.score, image_size=seen.image_size)
             person = self.db.get(Person, match.person_id) if match else None
             if person is None:
-                info = self._capture(face) if capture else None
-                faces.append(ScanFace(status="unknown", face=box, capture=info))
+                info = self._capture(face) if capture and face.clear else None
+                faces.append(ScanFace(status="unknown", face=box, capture=info, clear=face.clear))
             else:
-                faces.append(self._recognized(person, box, match.similarity, mode))
+                faces.append(self._recognized(person, box, match.similarity, mode, face.clear))
 
         site = site_status(self.db, self.settings) if any(f.person for f in faces) else None
         first = faces[0]
@@ -120,7 +121,7 @@ class AccessService:
         )
 
     def _recognized(
-        self, person: Person, box: FaceBox, similarity: float, mode: DirectionMode
+        self, person: Person, box: FaceBox, similarity: float, mode: DirectionMode, clear: bool
     ) -> ScanFace:
         access = self._record_passage(person, mode, similarity)
         hours = points = None
@@ -135,6 +136,7 @@ class AccessService:
             access=access,
             hours=hours,
             points=points,
+            clear=clear,
         )
 
     def _capture(self, face: DetectedFace) -> CaptureInfo:

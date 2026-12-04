@@ -3,15 +3,17 @@
 A phone app for mentors and admins: it runs the workshop from a phone, talking to the FCguestsys
 server's API, answers students' messages, and notifies the mentors still in the workshop past
 closing time. Students can link their own phone too (student mode: whether they are in, and
-writing to the mentors). Every screen is native Android (no web view). The kiosk is not in the app: it runs in a browser on the workshop's tablet or computer.
+writing to the mentors). It keeps itself up to date from the GitHub releases. Every screen is
+native Android (no web view). The kiosk is not in the app: it runs in a browser on the workshop's
+tablet or computer.
 
 | | |
 | --- | --- |
-| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (440 KB) |
-| Package | `org.frc8806.workshop`, version 2.2.*n* (`VERSION`, then the build number) |
+| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (460 KB) |
+| Package | `org.frc8806.workshop`, version 2.3.*n* (`VERSION`, then the build number) |
 | Android | 8.0 or newer (API 26+), built for Android 15 (API 35) |
 | Languages | 繁體中文 (Taiwan, Hong Kong) and English, following the phone |
-| Permissions | Internet; camera, asked the first time you scan a QR code or take a face photo; notifications (Android 13+ asks once) |
+| Permissions | Internet; camera, asked the first time you scan a QR code or take a face photo; notifications (Android 13+ asks once); installing its own updates |
 
 ## Install on a phone
 
@@ -19,8 +21,8 @@ writing to the mentors). Every screen is native Android (no web view). The kiosk
    it on a computer and send it to yourself).
 2. Open it. Android asks to allow installing apps from that source (Files, Chrome, LINE…):
    allow it once, then **Install**. Play Protect may warn about an app that is not from the Play
-   Store; choose **Install anyway**. A newer release installs over the app the same way; Settings
-   in the app shows the version you have.
+   Store; choose **Install anyway**. From then on the app updates itself (see
+   [App updates](#app-updates)); a phone with version 2.2 or older installs 2.3 by hand once.
 3. Open **8806 工作室 / 8806 Workshop** and tap **Scan QR code**. On a computer, sign in to the
    admin panel and choose **Link my phone** under your name, then point the phone at the QR code.
    The app connects to the server, trusts its certificate and signs in as you: nothing to type.
@@ -103,6 +105,33 @@ The server checks every request, so the app cannot do more than the account may.
   Settings turns them off. With an older server (no alerts) it notifies after midnight, as before.
 - **Accounts → At the kiosk**: who an account is at the kiosk (admins set it for any account).
 
+## App updates
+
+The app keeps itself up to date from this repository's GitHub releases (every change to the app on
+main is published as one, see [Releases on GitHub](#releases-on-github)).
+
+- Every 6 hours, and soon after the app is opened when it has not looked for a while, it asks
+  GitHub for the latest release. When that is newer, it downloads `8806-workshop.apk` and checks it
+  before Android sees it: the SHA-256 GitHub lists for the file, that it is this app, that it is
+  newer, and that it is signed with the same key.
+- **Android 12 and later** install it without asking, while nobody is using the app: when the app
+  is open, it waits until a minute after it is left. The app closes while it updates, and a
+  notification, *"Updated to 2.3.41"*, opens it again.
+- **Android 8 to 11** (and a phone where *Install unknown apps* is turned off for this app) ask
+  first: a notification says *"Version … is ready to install"*, the app offers it when opened, and
+  you tap **Update** on Android's screen. The first time, Android may ask to allow installing apps
+  from 8806 Workshop.
+- **Settings → App updates** shows the version, when the app last looked, **Check for updates** and
+  **Install**. Its switch turns automatic updates off; Settings still checks and installs when you
+  tap. A student's phone shows the same on its screen.
+- GitHub answers 60 checks an hour per internet address, which is plenty for a team's phones on one
+  school network checking every 6 hours. A busy or unreachable GitHub just means the next check.
+- An APK signed with another key (one you build yourself) cannot install over a release, nor a
+  release over it: Settings says so and links the release page. Uninstall first.
+- Android 12+ updates without asking only for apps built for a recent Android version (this one
+  targets Android 15, `--target-sdk-version` in `build.sh`). When Google raises that bar, raise it,
+  or phones go back to asking.
+
 A kiosk screen is paired from its own browser (admin panel → System → Kiosk screens → **Pair this
 browser**); the app lists paired screens and removes them.
 
@@ -118,6 +147,10 @@ It needs JDK 17+ and two SDK packages, `platforms;android-35` and `build-tools;3
 Studio's SDK Manager, or `sdkmanager "platforms;android-35" "build-tools;35.0.0"`). The APK is
 written to `android/build/8806-workshop.apk`. Java warnings fail the build.
 
+The app updates itself from the releases of `UPDATE_REPO` (owner/name, default
+`catfem/FCguestsys`; the release workflow sets the repository it runs in, so a fork's app updates
+from the fork). `UPDATE_REPO= ./android/build.sh` builds an app that does not update itself.
+
 The QR code reader and encoder are plain Java. `./android/test/qr_test.sh` (a JDK and Node.js, no
 SDK) checks them against the admin panel's encoder: hundreds of generated photos of its codes,
 turned, tilted, blurred, dim, damaged and mirrored, and the same modules for the same text.
@@ -132,7 +165,7 @@ first), unless you build with the key the releases use.
 `.github/workflows/android.yml` builds the APK on every change to `android/` and publishes the app
 as a [GitHub release](https://github.com/catfem/FCguestsys/releases) by itself:
 
-- **A push to main** publishes a release, `v2.1.`*run number*, when the app (`src/`, `res/`, the
+- **A push to main** publishes a release, `v`*VERSION*`.`*run number* (e.g. `v2.3.41`), when the app (`src/`, `res/`, the
   manifest, `build.sh` or `VERSION`) changed since the last release. A change to only the docs or the
   CI scripts builds the APK but publishes nothing. Release notes list the pull requests since the
   last release, and the new release becomes *Latest*, so the download link above always gives it.
@@ -140,11 +173,12 @@ as a [GitHub release](https://github.com/catfem/FCguestsys/releases) by itself:
   whatever changed, for example after fixing the signing secrets.
 - **A release you publish by hand** gets the APK attached.
 
-`VERSION` holds major.minor (`2.1`); raise it for a big change. The patch is the workflow's run
+`VERSION` holds major.minor (`2.3`); raise it for a big change. The patch is the workflow's run
 number, which also gives every build a larger Android version code than the one before.
 `android/ci_release.sh` makes these decisions.
 
-Every release must be signed with the same key, or phones refuse to update. Give the workflow the
+The phones install each new release by themselves (see [App updates](#app-updates)), so every
+release must be signed with the same key, or phones refuse to update. Give the workflow the
 team's key as repository secrets (*Settings → Secrets and variables → Actions → New repository
 secret*):
 
@@ -192,6 +226,7 @@ The launcher icons come from the team crest: `.venv/bin/python android/make_icon
 | `src/.../ScanActivity.java`, `LinkActivity.java`, `StudentActivity.java` | The QR scanner (Camera2), linking with a scanned or opened QR code, student mode |
 | `src/.../qr/` | QR codes without libraries: `QrReader` (finds a code in a camera frame), `QrDecoder` (modules to text, Reed–Solomon), `QrEncoder` (the code a mentor shows, `screens/PhoneQr`) |
 | `test/` | `qr_test.sh`: the QR code tests, on a desktop JVM |
+| `src/.../Updater.java`, `UpdateJob.java`, `UpdateReceiver.java`, `UpdatePanel.java` | App updates: checking GitHub, downloading and checking the APK, Android's installer and its answers, the 6-hour job, the Settings panel |
 | `src/.../LateNightJob.java` | The 15-minute check and the notifications: past closing time, new messages (a student's phone: a mentor's answer) |
 | `res/` | Strings (`values/` English, `values-b+zh+Hant/` 繁體中文), colours, icons |
 | `VERSION`, `ci_release.sh`, `ci_signing_key.sh` | Version (major.minor); CI: when to publish a release, and checking the signing secrets |

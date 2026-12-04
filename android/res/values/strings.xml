@@ -59,7 +59,6 @@
     <string name="setup_signed_out">Not signed in.</string>
     <string name="setup_alerts">Notifications</string>
     <string name="setup_alerts_text">New messages, and past closing time while you are still in the workshop (or while anyone is and none of the linked mentors is). Checks every 15 minutes while this app is signed in or linked.</string>
-    <string name="setup_version">App version %1$s</string>
 
     <!-- Self-signed certificate -->
     <string name="cert_title">Trust this server\'s certificate?</string>
@@ -533,7 +532,7 @@
     <string name="channel_messages_text">Students\' messages to the mentors, and the mentors\' answers</string>
     <string name="notify_message_title">%1$s wrote</string>
     <string name="notify_reply_title">%1$s answered</string>
-    <string name="more_settings">Server address and notifications</string>
+    <string name="more_settings">Server address, notifications and app updates</string>
     <string name="more_sign_out">Sign out of this phone</string>
 
     <!-- Notifications -->
@@ -616,6 +615,44 @@
     <string name="qr_expired">This code expired. Make a new one.</string>
     <string name="qr_new">New code</string>
     <string name="qr_linked">%1$s is now linked to %2$s.</string>
+
+    <!-- App updates (Settings, a student's phone, notifications) -->
+    <string name="update_title">App updates</string>
+    <string name="update_auto">Install updates by themselves</string>
+    <string name="update_auto_text">New versions come from the team\'s GitHub releases. The app checks every 6 hours and installs them while nobody is using it.</string>
+    <string name="update_off_text">This copy of the app was built without updates: install new versions by hand.</string>
+    <string name="update_version">Version %1$s.</string>
+    <string name="update_latest">Version %1$s, the latest. Checked %2$s.</string>
+    <string name="update_available">Version %1$s is out. This phone has %2$s.</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_downloading">Downloading %1$s… %2$d%%</string>
+    <string name="update_installing">Installing %1$s. The app closes while it updates; a notification opens it again.</string>
+    <string name="update_installing_tap">Installing %1$s: tap Update on Android\'s screen.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_install">Install %1$s</string>
+    <string name="update_page">Release page</string>
+    <string name="update_other_key">Version %1$s is signed with another key than this app, so Android will not install it over this one. Uninstall this app, then install the new one from the release page.</string>
+    <string name="update_failed_check">Could not check for updates: %1$s</string>
+    <string name="update_failed">Not updated: %1$s</string>
+    <string name="update_err_offline">GitHub cannot be reached from this phone.</string>
+    <string name="update_err_busy">GitHub is busy; try again later.</string>
+    <string name="update_err_download">the download was cut off or damaged.</string>
+    <string name="update_err_broken">the downloaded file is not this app.</string>
+    <string name="update_err_older">the release is not newer than this app.</string>
+    <string name="update_err_other_key">it is signed with another key than this app.</string>
+    <string name="update_err_cancelled">cancelled.</string>
+    <string name="update_err_space">the phone is out of space.</string>
+    <string name="update_err_android">Android refused it (%1$s).</string>
+    <string name="update_offer_title">Update to %1$s?</string>
+    <string name="update_offer_text">A new version of the app is downloaded. Android asks you to confirm it.</string>
+    <string name="update_offer_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="channel_updates_name">App updates</string>
+    <string name="channel_updates_text">A new version was installed, or is ready to install</string>
+    <string name="notify_updated">Updated to %1$s</string>
+    <string name="notify_updated_text">Tap to open the app.</string>
+    <string name="notify_update_ready">Version %1$s is ready to install</string>
+    <string name="notify_update_ready_text">Tap to install it.</string>
 
     <plurals name="face_assign_text">
         <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>

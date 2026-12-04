@@ -48,6 +48,7 @@ pytest
 
 ```bash
 node scripts/check_i18n.mjs
+node scripts/check_tracks.mjs
 ```
 
 The API tests use a fake face engine, so they run anywhere. `tests/test_engine_integration.py` uses
@@ -78,8 +79,10 @@ password in `install-signing.pfx.pass`:
 osslsigncode sign -pkcs12 install-signing.pfx -readpass install-signing.pfx.pass -h sha256 -in install.ps1 -out install.ps1.signed && mv install.ps1.signed install.ps1
 ```
 
-Both replace the old signature. The certificate is valid until December 2036; before then, make a
-new one, replace `install-signing.cer` and update its thumbprint in the README.
+Both replace the old signature. With osslsigncode installed, `pytest` checks the signature too, so
+a change that breaks it shows up before the Windows job does. The certificate is valid until
+December 2036; before then, make a new one, replace `install-signing.cer` and update its thumbprint
+in the README.
 
 ## How the code is laid out
 

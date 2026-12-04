@@ -104,15 +104,22 @@ const overlay = new FaceOverlay($('#overlay'), els.video, els.stage, { tracks, d
 const scanner = new Scanner({
   camera,
   getMode: () => state.mode,
-  // Save a stranger's face on the scan that offers them registration (not a passer-by's).
+  // Save a stranger's face on the scans that offer them registration (not a passer-by's).
   getCapture: () => tracks.wantsCapture(),
   isEmpty: () => tracks.empty(),
+  isUrgent: () => tracks.urgent(),
   onResult: handleScan,
   onConnection: showConnection,
   onLocked: () => lock(),
 });
 // Keeps the boxes on the faces between scans, in every phase while the camera is on.
-const tracker = new FaceTracker({ camera, onDetection: (detection, at) => tracks.detected(detection, at) });
+const tracker = new FaceTracker({
+  camera,
+  onDetection: (detection, at) => {
+    tracks.detected(detection, at);
+    if (tracks.urgent()) scanner.wake(); // someone new: scan now, not at the next turn
+  },
+});
 
 /* =================================================================== phases */
 
@@ -202,7 +209,8 @@ function describe(track) {
       label: `${result.person.full_name.toUpperCase()} · ${percent(result.similarity)}`,
     };
   }
-  if (track.unknownScans > 0) return { tone: 'unknown', label: t('kiosk.labelUnknown') };
+  // Not known yet is not "unknown": a passer-by caught turned away is often named a moment later.
+  if (track.stranger) return { tone: 'unknown', label: t('kiosk.labelUnknown') };
   return { tone: 'neutral', label: '' };
 }
 

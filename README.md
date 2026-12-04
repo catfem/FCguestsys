@@ -69,8 +69,28 @@ seconds). Everyone the camera can see is recorded, including people walking past
 kiosk, so point the camera where people face it only on their way in or out, or use *Entry only* and *Exit
 only* at separate doors. `FC_MIN_FACE_SIZE` ignores faces far in the background.
 
-**Unregistered faces.** When the kiosk asks someone it does not recognise *"guest or team member?"*, it
-saves that face once (every stranger in view gets their own), shows the person the photo it kept, and logs a
+**Walking past.** Nobody has to stop and pose. The kiosk names people as they walk past, from a glance
+toward the camera: as soon as a new face appears it scans, and it keeps scanning back to back (15–20
+frames a second) while any face in view has no name yet, so the moment someone looks up is not missed.
+Measured with a fake camera on a 4-core PC running both the server and the kiosk browser: the name was on
+screen 0.05–0.07 s after the face detector (which looks ten times a second) first saw the face, so within
+about 0.2 s of the face appearing. That held beside someone already standing there and at 2–3 m, and for a
+quarter-second glance from someone walking past with their head turned, it came within 0.07 s of the
+glance. Scans are 960 px wide, so faces farther away are still large enough. Once everyone in view has a name, it goes
+back to a scan every 0.65 s, and after 4 s it stops hurrying for someone who never faces the camera.
+For the best results:
+
+- Put the camera at about eye height (1.5–1.6 m), on the path people walk, facing them as they come
+  in, with the path 1–2.5 m away. A tablet's own camera at chest height sees the underside of chins.
+- Light the faces from the front. A window or bright doorway behind the people leaves faces dark.
+- Over Wi-Fi or a tunnel each scan also waits on the network: keep the kiosk on the workshop network,
+  or run the browser on the server PC.
+
+**Unregistered faces.** One scan that does not know a face proves little: someone walking past is often
+caught turned away or blurred. So the kiosk only takes a face for a stranger once they *stop* and it has
+seen them clearly (turned toward the camera, in focus) several times over a second; someone it has never
+seen clearly gets 2.5 s. People walking past get no card and are not saved. When the kiosk asks someone it
+does not recognise *"guest or team member?"*, it saves that face once (every stranger in view gets their own), shows the person the photo it kept, and logs a
 refused entry, so mentors know who came in. The same face seen again updates the saved one instead of adding another. Registering - at the kiosk
 or later in the admin panel - can use the saved photos, so in a crowded doorway nobody has to point the
 camera at the right person again; a kiosk registration from the saved photo also signs them in. Unregistered
@@ -121,7 +141,9 @@ run the workshop through the server's API: who is in, people and face photos, ap
 calendar, points, the scan log, accounts and the data export, plus a notification for the mentors still
 in the workshop past closing time. The kiosk stays in a browser. Install
 [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release, tap **Scan QR code** and scan the code
-from **Link my phone** in the admin panel (or type the server address and sign in).
+from **Link my phone** in the admin panel (or type the server address and sign in). From then on
+the app updates itself from the GitHub releases: on Android 12 and later without asking, while
+nobody is using it ([App updates](android/README.md#app-updates)).
 
 **Phones by QR code.** No addresses or passwords to type on a phone:
 
@@ -290,8 +312,16 @@ server decides for each person separately. The kiosk pairs each result with the 
 that frame, so names, colours and cards stay with the right faces, and a card lasts exactly as long as its
 box: when the detector stops seeing a face for 0.6 s, its card goes. The server keeps, in memory, when it
 last saw each person; someone seen again within `FC_SCAN_COOLDOWN_SECONDS` (at least 5 s) is still in front
-of the camera and gets the same decision again, not the opposite one. Scans pause while the detector sees
-nobody, apart from one every 3 seconds in case it missed someone.
+of the camera and gets the same decision again, not the opposite one.
+
+**The scan pace** follows who is in view. Nobody (as far as the detector can tell): one scan every 3
+seconds, in case it missed someone. A face with no name yet: the detector's answer wakes the scanner at
+once, and scans follow back to back (30 ms apart; the server needs about 20–40 ms for a 960 px frame) for
+up to 4 seconds. Everyone named: a scan every 0.65 s. Each face in a scan also says whether it was `clear`:
+YuNet's landmarks put the nose near the middle between the eyes (turned less than about 40°) and between
+the eyes and the mouth, and the aligned crop keeps enough detail in its blurrier direction (walking smears
+it sideways). Only clear unrecognised faces count toward taking someone for a stranger, and only clear ones
+are saved, so the photos mentors see and teach the kiosk with are usable.
 
 The engine sits behind a small `FaceEngine` protocol (`app/core/engine.py`). You can swap in another
 library, such as InsightFace or `face_recognition`, by implementing `analyze(image) -> list[DetectedFace]`.
@@ -632,7 +662,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/config` | – | Kiosk settings: team, location names, closing time, policy |
 | `POST` | `/api/kiosk/detect` | – | `image` (small frame) → face boxes only, largest first. No recognition, nothing stored; the kiosk calls it ~10×/s to keep the box on the face |
 | `GET` | `/api/kiosk/status` | – | Who is in the workshop, as counts only: students, mentors, guests, `open` (before closing time or anyone in), `past_closing`, `closes_at` |
-| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, each unrecognised face is saved once |
+| `POST` | `/api/kiosk/scan` | – | `image` + `mode` (`auto`/`in`/`out`) + `capture` → `faces`: recognition, decision, member hours and points, and `clear` (frontal and in focus) for every face (largest first), plus workshop status. The top-level fields repeat the largest face for older clients. With `capture`, each clear unrecognised face is saved once |
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
 | `GET` | `/api/kiosk/access` | – | Whether this browser may run the kiosk (`FC_KIOSK_ACCESS`) |
@@ -732,6 +762,7 @@ scripts/accounts.py          List accounts, or reset a password, from the server
 scripts/download_models.py   Fetch the ONNX models
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
+scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
 .github/workflows/           CI (lint, tests, translations, installers) and the Android APK build
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```

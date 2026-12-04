@@ -1,11 +1,12 @@
 name: Android app
 
 # Builds android/ into an APK on every change to it, and publishes the app as GitHub releases:
-#   - a push to main publishes a release (v2.0.<run>) when the app changed since the last one;
+#   - a push to main publishes a release (v<VERSION>.<run>) when the app changed since the last one;
 #   - "Run workflow" on main with "release" ticked publishes one whatever changed;
 #   - a release someone publishes by hand gets the APK attached.
-# The latest APK is always at releases/latest/download/8806-workshop.apk. android/VERSION holds
-# major.minor; android/ci_release.sh decides the version and whether to publish.
+# The latest APK is always at releases/latest/download/8806-workshop.apk, where the app looks for
+# its own updates (Updater.java). android/VERSION holds major.minor; android/ci_release.sh decides
+# the version and whether to publish.
 #
 # Signing: add repository secrets so every build is signed with the team's key (Android only
 # installs an update over the app when the key is the same). See android/README.md.
@@ -76,6 +77,7 @@ jobs:
         env:
           VERSION_NAME: ${{ steps.plan.outputs.version }}
           VERSION_CODE: ${{ steps.plan.outputs.code }}
+          UPDATE_REPO: ${{ github.repository }} # the app updates itself from this repository's releases
         run: ./android/build.sh
       - uses: actions/upload-artifact@v4
         with:
