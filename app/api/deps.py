@@ -93,6 +93,16 @@ def require_admin_role(account: AccountDep) -> Account:
 AdminDep = Annotated[Account, Depends(require_admin_role)]
 
 
+def require_mentor_role(account: Annotated[Account, Depends(require_account)]) -> Account:
+    """Mentors and admins: what view-only accounts may not even read (students' messages)."""
+    if account.role == AccountRole.VIEWER:
+        raise ForbiddenError("Only mentors and admins can do this.", "mentors_only")
+    return account
+
+
+MentorDep = Annotated[Account, Depends(require_mentor_role)]
+
+
 def kiosk_guard(request: Request, db: DbDep, settings: SettingsDep) -> None:
     """With FC_KIOSK_ACCESS=paired, only set-up kiosks (and the server's own screen) pass."""
     KioskDevices(db, settings).require(request)

@@ -1,14 +1,14 @@
 # 8806 Workshop — Android app
 
 A phone app for mentors and admins: it runs the workshop from a phone, talking to the FCguestsys
-server's API, and notifies the mentors still in the workshop past closing time. Students can
-link their own phone too (student mode, for now a placeholder). Every screen is native Android (no
-web view). The kiosk is not in the app: it runs in a browser on the workshop's tablet or computer.
+server's API, answers students' messages, and notifies the mentors still in the workshop past
+closing time. Students can link their own phone too (student mode: whether they are in, and
+writing to the mentors). Every screen is native Android (no web view). The kiosk is not in the app: it runs in a browser on the workshop's tablet or computer.
 
 | | |
 | --- | --- |
-| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (420 KB) |
-| Package | `org.frc8806.workshop`, version 2.1.*n* (`VERSION`, then the build number) |
+| File | [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the [latest release](https://github.com/catfem/FCguestsys/releases/latest) (440 KB) |
+| Package | `org.frc8806.workshop`, version 2.2.*n* (`VERSION`, then the build number) |
 | Android | 8.0 or newer (API 26+), built for Android 15 (API 35) |
 | Languages | 繁體中文 (Taiwan, Hong Kong) and English, following the phone |
 | Permissions | Internet; camera, asked the first time you scan a QR code or take a face photo; notifications (Android 13+ asks once) |
@@ -47,9 +47,9 @@ on request.
   whatever your role. Show this code only to your own phone: whoever scans it is signed in as you.
 - **A student's phone.** A mentor opens the student's page (admin panel or app) → **Phones** →
   **Link a phone**, and the student scans that code with the app on their phone. The app opens in
-  **student mode**: their name, member ID and subteam, and whether they are in the workshop. That is
-  all for now; student features (hours, points, team days) are planned. Student mode has no
-  account and never opens the admin screens. The student must be *Active*; a student can have more
+  **student mode**: their name, member ID and subteam, whether they are in the workshop, and
+  **Ask the mentors**: they write to the mentors and read the answers, and the phone notifies them
+  when a mentor answers. Student mode has no account and never opens the admin screens. The student must be *Active*; a student can have more
   than one phone.
 - **Unlinking.** The student's page lists their phones (when linked, by whom, last used), each with
   **Unlink**. The student can also unlink in the app. An unlinked phone, or one whose student was
@@ -86,6 +86,11 @@ The server checks every request, so the app cannot do more than the account may.
 - **Downloads**: the data export ZIP and the daily copies are saved to the phone's Downloads folder.
 - **A student's phones**: on a student's page, the phones linked to them, with **Unlink**, and
   **Link a phone**, which shows a QR code for the student to scan (see above).
+- **Messages** (More → Messages, or **Messages** on a student's page): students' conversations
+  with the mentors, unread ones counted. Open one to read it (that marks it *Seen* on the student's
+  phone) and answer; **+** writes to a student first. Any mentor or admin can answer; view-only
+  accounts do not see messages. A new message from a student notifies every mentor and admin
+  within 15 minutes; tapping it opens the conversation.
 - **Closing-time alerts**: the workshop does not close at `FC_CLOSING_TIME` (midnight by default);
   it stays open until the last person leaves. Every 15 minutes (the shortest Android allows) the
   app asks the server (`GET /api/auth/alerts`) whether to tell you anything. Past closing time, if
@@ -180,13 +185,13 @@ The launcher icons come from the team crest: `.venv/bin/python android/make_icon
 | --- | --- |
 | `src/.../MainActivity.java` | The four tabs; `ScreenActivity` opens every other page |
 | `src/.../Screen.java`, `BaseActivity.java`, `Async.java` | Loading, refresh, errors and background work shared by every page |
-| `src/.../screens/` | One class per page: Overview, Presence, People, Person, PersonEdit, Hours, Calendar, Day, Points, Log, Captures, Accounts, KioskScreens, System, More |
+| `src/.../screens/` | One class per page: Overview, Presence, People, Person, PersonEdit, Hours, Calendar, Day, Points, Log, Captures, Messages, Thread, Accounts, KioskScreens, System, More |
 | `src/.../net/` | `Api` (every server call), `Http` (certificate pinning), `Cookies`, `Multipart`, `Json`, `Server` (saved settings) |
-| `src/.../ui/` | Views built in code (`Ui`, `Rows`, `TopBar`), dates and durations (`Format`), API errors in the phone's language (`Errors`), photos |
+| `src/.../ui/` | Views built in code (`Ui`, `Rows`, `TopBar`, `Chat` for message bubbles and the reply box), dates and durations (`Format`), API errors in the phone's language (`Errors`), photos |
 | `src/.../SetupActivity.java`, `LoginActivity.java`, `PasswordForm.java` | Server address and certificate trust, sign-in, changing a temporary password |
 | `src/.../ScanActivity.java`, `LinkActivity.java`, `StudentActivity.java` | The QR scanner (Camera2), linking with a scanned or opened QR code, student mode |
 | `src/.../qr/` | QR codes without libraries: `QrReader` (finds a code in a camera frame), `QrDecoder` (modules to text, Reed–Solomon), `QrEncoder` (the code a mentor shows, `screens/PhoneQr`) |
 | `test/` | `qr_test.sh`: the QR code tests, on a desktop JVM |
-| `src/.../LateNightJob.java` | The 15-minute check and the notification |
+| `src/.../LateNightJob.java` | The 15-minute check and the notifications: past closing time, new messages (a student's phone: a mentor's answer) |
 | `res/` | Strings (`values/` English, `values-b+zh+Hant/` 繁體中文), colours, icons |
 | `VERSION`, `ci_release.sh`, `ci_signing_key.sh` | Version (major.minor); CI: when to publish a release, and checking the signing secrets |

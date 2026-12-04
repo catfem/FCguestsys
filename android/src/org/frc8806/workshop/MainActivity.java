@@ -1,9 +1,6 @@
 package org.frc8806.workshop;
 
-import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -31,7 +28,6 @@ public class MainActivity extends BaseActivity {
     public static final int TAB_PEOPLE = 2;
     public static final int TAB_MORE = 3;
 
-    private static final int REQ_NOTIFICATIONS = 3;
     private static final int[] ICONS = {R.drawable.ic_overview, R.drawable.ic_presence, R.drawable.ic_people, R.drawable.ic_more};
     private static final int[] LABELS = {R.string.tab_overview, R.string.tab_presence, R.string.tab_people, R.string.tab_more};
 
@@ -162,13 +158,5 @@ public class MainActivity extends BaseActivity {
         text.setTag("label");
         cell.addView(text, Ui.wrapTop(this, 2));
         return cell;
-    }
-
-    private void askForNotifications() {
-        if (Build.VERSION.SDK_INT < 33 || !Server.alerts(this)) return;
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
-        if (Server.firstNotificationAsk(this)) {
-            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
-        }
     }
 }

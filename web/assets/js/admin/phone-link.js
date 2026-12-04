@@ -203,9 +203,18 @@ export function studentPhones(person) {
     onLinked: load,
   }));
 
+  // Their conversation with the mentors: closes this profile (asking first if it was edited).
+  const messages = h('button', {
+    class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'mentor' },
+    onclick: (event) => {
+      location.hash = `#/messages?person=${person.id}`;
+      event.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    },
+  }, t('admin.phones.messages'));
+
   load();
   return h('div', { class: 'phones' },
     h('p', { class: 'small muted' }, t(active ? 'admin.phones.help' : 'admin.phones.notActive')),
     list,
-    h('div', { class: 'photo-actions' }, add));
+    h('div', { class: 'photo-actions' }, add, messages));
 }

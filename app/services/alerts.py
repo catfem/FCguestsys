@@ -1,4 +1,5 @@
-"""What the app on a mentor's phone tells them about, checked every few minutes.
+"""What the app on a mentor's phone tells them about, checked every few minutes: closing time,
+and students' messages no mentor has read yet (mentors and admins).
 
 Past closing time (FC_CLOSING_TIME, midnight by default) the workshop does not close: it stays
 open until the last person signs out. The mentors who are still there get a notification
@@ -17,6 +18,7 @@ from app.config import Settings
 from app.models import Account, AccountRole, Person, utcnow
 from app.schemas import Alerts, ClosingAlert
 from app.services.attendance import workshop_day
+from app.services.messages import MessageService
 from app.services.presence import Presence
 
 
@@ -26,7 +28,11 @@ class AlertService:
         self.settings = settings
 
     def for_account(self, account: Account, now: datetime | None = None) -> Alerts:
-        return Alerts(closing=self.closing(account, now or utcnow()))
+        mentor = account.role != AccountRole.VIEWER
+        return Alerts(
+            closing=self.closing(account, now or utcnow()),
+            messages=MessageService(self.db, self.settings).alert() if mentor else None,
+        )
 
     def closing(self, account: Account, now: datetime) -> ClosingAlert | None:
         if not Presence(self.db, self.settings).after_closing(now):

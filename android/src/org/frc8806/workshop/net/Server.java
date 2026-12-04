@@ -15,6 +15,7 @@ public final class Server {
     private static final String KEY_PIN = "pin";
     private static final String KEY_ALERTS = "alerts";
     private static final String KEY_LAST_ALERT = "last_alert";
+    private static final String KEY_LAST_MESSAGE = "last_message";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String KEY_USERNAME = "username";
     private static final String KEY_STUDENT = "student";
@@ -105,6 +106,15 @@ public final class Server {
 
     public static void setLastAlert(Context context, String key) {
         prefs(context).edit().putString(KEY_LAST_ALERT, key).apply();
+    }
+
+    /** The last message notified about ("msg:12" on a mentor's phone, "reply:12" on a student's). */
+    public static String lastMessage(Context context) {
+        return prefs(context).getString(KEY_LAST_MESSAGE, "");
+    }
+
+    public static void setLastMessage(Context context, String key) {
+        prefs(context).edit().putString(KEY_LAST_MESSAGE, key).apply();
     }
 
     /** The last username that signed in here, to fill in the sign-in form. */

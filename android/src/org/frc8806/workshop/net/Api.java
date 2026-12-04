@@ -219,6 +219,30 @@ public final class Api {
         return object("GET", "/api/student/me", null);
     }
 
+    /** Student mode: the conversation with the mentors ({"messages": [...]}, oldest first). */
+    public JSONObject studentMessages() throws IOException {
+        return object("GET", "/api/student/messages", null);
+    }
+
+    /** Student mode: write to the mentors. */
+    public JSONObject studentSend(String body) throws IOException {
+        return object("POST", "/api/student/messages", json("body", body));
+    }
+
+    /** Students' conversations with the mentors, the newest first (mentors and admins). */
+    public JSONArray conversations() throws IOException {
+        return array("/api/admin/messages");
+    }
+
+    /** One student's conversation; opening it marks their messages read. */
+    public JSONObject thread(int personId) throws IOException {
+        return object("GET", "/api/admin/people/" + personId + "/messages", null);
+    }
+
+    public JSONObject sendMessage(int personId, String body) throws IOException {
+        return object("POST", "/api/admin/people/" + personId + "/messages", json("body", body));
+    }
+
     /** Student mode: unlink this phone. */
     public void studentUnlink() throws IOException {
         call("POST", "/api/student/unlink", null, null, TIMEOUT);

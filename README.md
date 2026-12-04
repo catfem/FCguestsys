@@ -128,11 +128,20 @@ from **Link my phone** in the admin panel (or type the server address and sign i
 - *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
   the server's address and certificate in it.
 - On a student's page, *Phones → Link a phone* shows a QR code for the student's own phone. The app
-  then opens in **student mode**: who they are and whether they are in. Student features are a
-  placeholder for now. The page lists the student's phones, and a mentor can unlink any of them.
+  then opens in **student mode**: who they are, whether they are in, and their messages to the
+  mentors. The page lists the student's phones, and a mentor can unlink any of them.
 
 Each code works once, for 10 minutes; the panel shows when it was used, and on which phone. See the
 [Android README](android/README.md#linking-with-a-qr-code).
+
+**Messages.** A student writes to the mentors from the app on their own phone (*Ask the mentors* in
+student mode). Each student has one conversation, which every mentor and admin can read and answer:
+admin panel → **Messages** (the menu counts unread ones), or the app → **More → Messages**, or
+**Messages** on the student's page. A mentor can also write first (**Write to a student**). The
+answer appears on the student's phone; both apps check every 15 minutes and notify (*"Amy Lin
+wrote"*, *"Ms. Chen answered"*), and *Seen* under a message means the other side has read it.
+View-only accounts do not see messages. A student can send 10 messages in 10 minutes, each up to
+1,000 characters. Deleting a student deletes their messages.
 
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
@@ -633,11 +642,14 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/auth/link-code` | account | A QR code that signs a phone in as you: `payload`, `server`, `expires_in` |
 | `GET` | `/api/auth/link-code/{id}` | account | Whether a code you showed was used (`used`, `expired`, `device_name`) |
 | `POST` | `/api/auth/link` | – | The app uses a code (`code`, `device_name`): signed in as the account, or the student's phone cookie (student mode). Throttled like sign-in |
-| `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in |
+| `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in, unread answers (`unread_messages`, `latest_reply`) |
+| `GET/POST` | `/api/student/messages` | student's phone | The conversation with the mentors (reading marks their answers read) / write to them: `{"body"}`, up to 1,000 characters, 10 per 10 minutes |
 | `POST` | `/api/student/unlink` | student's phone | The student unlinks their phone |
 | `POST` | `/api/admin/people/{id}/link-code` | admin | A QR code that links an active student's phone |
 | `GET` | `/api/admin/people/{id}/phones` | admin | The phones linked to a student |
 | `DELETE` | `/api/admin/people/{id}/phones/{link}` | admin | Unlink one |
+| `GET` | `/api/admin/messages` | mentor | Every student's conversation, newest first, with unread counts |
+| `GET/POST` | `/api/admin/people/{id}/messages` | mentor | One student's conversation (reading marks the student's messages read) / answer: `{"body"}`, signed with your name |
 | `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |
 | `PATCH/DELETE` | `/api/admin/accounts/{id}` | admin role | Change role, turn off or on, delete |
 | `POST` | `/api/admin/accounts/{id}/reset-password` | admin role | New temporary password |
@@ -649,7 +661,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET/DELETE` | `/api/admin/captures[/{id}]` · `/{id}/photo` | admin | Unregistered faces |
 | `POST` | `/api/admin/captures/{id}/register` | admin | Create a person from a saved face |
 | `POST` | `/api/admin/captures/{id}/assign` | admin | `{"person_id"}`: the saved face is someone already registered; its photos become theirs (the list's `suggestion` says who it may be) |
-| `GET` | `/api/auth/alerts` | account | What the app should notify this account about (`closing`: past closing time, who is still in) |
+| `GET` | `/api/auth/alerts` | account | What the app should notify this account about (`closing`: past closing time, who is still in; `messages`: students' unread messages) |
 | `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not |
 | `PUT/DELETE` | `/api/admin/calendar/{date}/team-day` | admin | Mark or unmark a team day |
 | `GET` | `/api/admin/points?period=` | admin | Leaderboard for `season`, `month` or `week`, with rules |
@@ -666,7 +678,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/admin/maintenance/reload-index` | admin | Rebuild the in-memory index |
 
 In the *Auth* column, *admin* means any signed-in account. Viewers can only read (`GET`). Every change
-needs a mentor or admin. *Admin role* endpoints, clearing the log, deleting expired guests and reloading
+needs a mentor or admin. *Mentor* endpoints (messages) need a mentor or admin even to read. *Admin role* endpoints, clearing the log, deleting expired guests and reloading
 the index need an admin. Kiosk endpoints marked – are limited to paired screens when
 `FC_KIOSK_ACCESS=paired`; the exceptions are `config`, `status` and `access`.
 

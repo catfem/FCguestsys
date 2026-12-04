@@ -372,8 +372,23 @@ class LinkRequest(BaseModel):
     device_name: str = Field(default="", max_length=80)
 
 
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    from_student: bool
+    author_name: str
+    body: str
+    created_at: UTCDateTime
+    read_at: UTCDateTime | None
+
+
+class MessageIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
 class StudentMe(BaseModel):
-    """What a linked student's phone may know: who it belongs to."""
+    """What a linked student's phone may know: who it belongs to, and their messages' state."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -382,6 +397,35 @@ class StudentMe(BaseModel):
     member_id: str | None
     subteam: Subteam | None
     is_inside: bool
+    unread_messages: int = 0  # mentors' answers the student has not opened yet
+    latest_reply: MessageOut | None = None  # the newest answer, for the phone's notification
+
+
+class StudentMessages(BaseModel):
+    messages: list[MessageOut]  # oldest first
+
+
+class Conversation(BaseModel):
+    """A student's messages with the mentors, as listed in the inbox."""
+
+    person: MemberBrief
+    last: MessageOut
+    unread: int  # the student's messages no mentor has read yet
+    messages: int
+
+
+class Thread(BaseModel):
+    person: MemberBrief
+    has_phone: bool  # a linked phone that would see an answer
+    messages: list[MessageOut]  # oldest first
+
+
+class MessageAlert(BaseModel):
+    unread: int  # students' messages no mentor has read
+    latest_id: int  # the newest unread one: notify again only when it changes
+    person_id: int
+    full_name: str
+    body: str
 
 
 class LinkResult(BaseModel):
@@ -593,6 +637,7 @@ class Alerts(BaseModel):
     """What the app checks every few minutes to notify the person holding the phone."""
 
     closing: ClosingAlert | None = None
+    messages: MessageAlert | None = None  # mentors and admins: students' unread messages
 
 
 class LateNightOut(BaseModel):

@@ -1,9 +1,11 @@
 package org.frc8806.workshop;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -13,6 +15,7 @@ import android.widget.Toast;
 import org.frc8806.workshop.net.Api;
 import org.frc8806.workshop.net.ApiException;
 import org.frc8806.workshop.net.Cookies;
+import org.frc8806.workshop.net.Server;
 import org.frc8806.workshop.ui.Errors;
 import org.frc8806.workshop.ui.Ui;
 
@@ -110,6 +113,7 @@ public abstract class BaseActivity extends Activity {
     /* --------------------------------------------------------------- permissions */
 
     private static final int REQ_PERMISSION = 77;
+    private static final int REQ_NOTIFICATIONS = 78;
     private Runnable onGranted;
     private Runnable onDenied;
 
@@ -222,5 +226,14 @@ public abstract class BaseActivity extends Activity {
     public static void showFormError(TextView view, CharSequence message) {
         view.setText(message);
         view.setVisibility(message == null ? View.GONE : View.VISIBLE);
+    }
+
+    /** Android 13 and later: ask once for permission to notify (closing time, messages). */
+    protected void askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || !Server.alerts(this)) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        if (Server.firstNotificationAsk(this)) {
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        }
     }
 }

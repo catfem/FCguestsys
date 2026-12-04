@@ -57,8 +57,8 @@
     <string name="setup_account">Account</string>
     <string name="setup_signed_in">Signed in as %1$s · %2$s</string>
     <string name="setup_signed_out">Not signed in.</string>
-    <string name="setup_alerts">Closing-time alerts</string>
-    <string name="setup_alerts_text">Past closing time, notify this phone while you are still in the workshop, or while anyone is and none of the linked mentors is. Checks every 15 minutes while you are signed in to this app.</string>
+    <string name="setup_alerts">Notifications</string>
+    <string name="setup_alerts_text">New messages, and past closing time while you are still in the workshop (or while anyone is and none of the linked mentors is). Checks every 15 minutes while this app is signed in or linked.</string>
     <string name="setup_version">App version %1$s</string>
 
     <!-- Self-signed certificate -->
@@ -133,6 +133,10 @@
     <string name="error_not_a_student">Only a student\'s phone can be linked here. Mentors link their own account.</string>
     <string name="error_student_not_active">Approve or turn on this student before linking a phone.</string>
     <string name="error_phone_not_linked">This phone is not linked to a student.</string>
+    <string name="error_mentors_only">Only mentors and admins can do this.</string>
+    <string name="error_message_empty">Write a message first.</string>
+    <string name="error_message_too_long">Messages are at most %1$d characters.</string>
+    <string name="error_too_many_messages">That is a lot of messages at once. Wait a few minutes.</string>
     <string name="error_phone_not_found">This phone is no longer linked.</string>
 
     <!-- Names for values -->
@@ -511,7 +515,25 @@
     <string name="more_kiosks">Screens that run the kiosk</string>
     <string name="more_system">Settings, data export and maintenance</string>
     <string name="more_this_phone">This phone</string>
-    <string name="more_settings">Server address and closing-time alerts</string>
+    <string name="more_messages">Students write to the mentors</string>
+    <string name="messages_title">Messages</string>
+    <string name="messages_write">Write to a student</string>
+    <string name="messages_lede">Students write to the mentors from this app on their own phone. Every mentor and admin sees every conversation; answers go to the student\'s phone.</string>
+    <string name="messages_conversations">Conversations</string>
+    <string name="messages_none">No messages yet. Students write from this app once their phone is linked.</string>
+    <string name="messages_by">%1$s: %2$s</string>
+    <string name="chat_seen">Seen</string>
+    <string name="chat_sent">Sent</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_hint">Write to %1$s…</string>
+    <string name="chat_hint_mentor">Write an answer…</string>
+    <string name="chat_no_phone">%1$s has no linked phone yet: they will see this once they link the app.</string>
+    <string name="chat_empty">No messages with %1$s yet.</string>
+    <string name="channel_messages_name">Messages</string>
+    <string name="channel_messages_text">Students\' messages to the mentors, and the mentors\' answers</string>
+    <string name="notify_message_title">%1$s wrote</string>
+    <string name="notify_reply_title">%1$s answered</string>
+    <string name="more_settings">Server address and notifications</string>
     <string name="more_sign_out">Sign out of this phone</string>
 
     <!-- Notifications -->
@@ -553,8 +575,12 @@
     <string name="student_kicker">Student mode</string>
     <string name="student_inside">In the workshop</string>
     <string name="student_outside">Not in the workshop</string>
-    <string name="student_soon_title">Student features are coming</string>
-    <string name="student_soon_text">This phone is linked to you. Your hours, points and team days will show up here in a later version.</string>
+    <string name="student_messages_title">Ask the mentors</string>
+    <string name="student_messages_text">Write to the team\'s mentors. Every mentor can read it and answers here; this phone tells you when they do.</string>
+    <string name="student_hint">Write to the mentors…</string>
+    <string name="student_you">You</string>
+    <string name="student_messages_empty">No messages yet.</string>
+    <string name="student_mentors">Mentors</string>
     <string name="student_unlink">Unlink this phone</string>
     <string name="student_unlink_title">Unlink this phone?</string>
     <string name="student_unlink_text">The app forgets who you are. A mentor can link it again with a new QR code.</string>
@@ -594,6 +620,10 @@
     <plurals name="face_assign_text">
         <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
         <item quantity="other">The %1$d saved photos are added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+    </plurals>
+    <plurals name="messages_unread">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
     </plurals>
     <plurals name="late_title">
         <item quantity="one">After midnight: %d person still signed in</item>

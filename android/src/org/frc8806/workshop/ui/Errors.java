@@ -60,6 +60,10 @@ public final class Errors {
             case "student_not_active": return context.getString(R.string.error_student_not_active);
             case "phone_not_linked": return context.getString(R.string.error_phone_not_linked);
             case "phone_not_found": return context.getString(R.string.error_phone_not_found);
+            case "mentors_only": return context.getString(R.string.error_mentors_only);
+            case "message_empty": return context.getString(R.string.error_message_empty);
+            case "message_too_long": return context.getString(R.string.error_message_too_long, 1000);
+            case "too_many_messages": return context.getString(R.string.error_too_many_messages);
             default:
                 return e.status >= 500 ? context.getString(R.string.error_server, e.status) : e.detail;
         }

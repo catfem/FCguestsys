@@ -54,8 +54,8 @@
     <string name="setup_account">帳號</string>
     <string name="setup_signed_in">已登入：%1$s・%2$s</string>
     <string name="setup_signed_out">尚未登入。</string>
-    <string name="setup_alerts">關門提醒</string>
-    <string name="setup_alerts_text">過了關門時間，若你還在工作室，或仍有人在而已連結的指導老師都不在，就通知這支手機。登入此 App 期間每 15 分鐘檢查一次。</string>
+    <string name="setup_alerts">通知</string>
+    <string name="setup_alerts_text">新訊息，以及過了關門時間時你仍在工作室（或仍有人在而已連結的指導老師都不在）。App 登入或連結期間每 15 分鐘檢查一次。</string>
     <string name="setup_version">App 版本 %1$s</string>
 
     <!-- 自簽憑證 -->
@@ -130,6 +130,10 @@
     <string name="error_not_a_student">這裡只能連結學生的手機；指導老師請連結自己的帳號。</string>
     <string name="error_student_not_active">請先核准或啟用這位學生，再連結手機。</string>
     <string name="error_phone_not_linked">這支手機沒有連結到任何學生。</string>
+    <string name="error_mentors_only">只有指導老師和管理員可以這麼做。</string>
+    <string name="error_message_empty">請先輸入訊息。</string>
+    <string name="error_message_too_long">訊息最多 %1$d 個字。</string>
+    <string name="error_too_many_messages">短時間內訊息太多了，請等幾分鐘再傳。</string>
     <string name="error_phone_not_found">這支手機已經取消連結。</string>
 
     <!-- 數值名稱 -->
@@ -508,7 +512,25 @@
     <string name="more_kiosks">當作簽到機的螢幕</string>
     <string name="more_system">設定、資料匯出與維護</string>
     <string name="more_this_phone">這支手機</string>
-    <string name="more_settings">伺服器網址與關門提醒</string>
+    <string name="more_messages">學生傳給指導老師的訊息</string>
+    <string name="messages_title">訊息</string>
+    <string name="messages_write">傳訊息給學生</string>
+    <string name="messages_lede">學生用自己手機上的這個 App 傳訊息給指導老師。每位指導老師與管理員都看得到所有對話；回覆會傳到學生的手機。</string>
+    <string name="messages_conversations">對話</string>
+    <string name="messages_none">還沒有訊息。學生的手機連結後，就能用這個 App 傳訊息。</string>
+    <string name="messages_by">%1$s：%2$s</string>
+    <string name="chat_seen">已讀</string>
+    <string name="chat_sent">已傳送</string>
+    <string name="chat_send">傳送</string>
+    <string name="chat_hint">寫給 %1$s…</string>
+    <string name="chat_hint_mentor">寫下回覆…</string>
+    <string name="chat_no_phone">%1$s 還沒有連結手機：連結 App 後就會看到這些訊息。</string>
+    <string name="chat_empty">還沒有和 %1$s 的訊息。</string>
+    <string name="channel_messages_name">訊息</string>
+    <string name="channel_messages_text">學生傳給指導老師的訊息，以及指導老師的回覆</string>
+    <string name="notify_message_title">%1$s 傳來訊息</string>
+    <string name="notify_reply_title">%1$s 回覆了</string>
+    <string name="more_settings">伺服器網址與通知</string>
     <string name="more_sign_out">在這支手機上登出</string>
 
     <!-- 通知 -->
@@ -550,8 +572,12 @@
     <string name="student_kicker">學生模式</string>
     <string name="student_inside">在工作室內</string>
     <string name="student_outside">不在工作室</string>
-    <string name="student_soon_title">學生功能即將推出</string>
-    <string name="student_soon_text">這支手機已連結到你。之後的版本會在這裡顯示你的時數、點數和出席天數。</string>
+    <string name="student_messages_title">問指導老師</string>
+    <string name="student_messages_text">傳訊息給團隊的指導老師。每位指導老師都看得到，並會在這裡回覆；有回覆時這支手機會通知你。</string>
+    <string name="student_hint">寫給指導老師…</string>
+    <string name="student_you">你</string>
+    <string name="student_messages_empty">還沒有訊息。</string>
+    <string name="student_mentors">指導老師</string>
     <string name="student_unlink">取消連結這支手機</string>
     <string name="student_unlink_title">取消連結這支手機？</string>
     <string name="student_unlink_text">App 會忘記你的身分。指導老師可以用新的 QR 碼再連結。</string>
@@ -590,6 +616,9 @@
 
     <plurals name="face_assign_text">
         <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出他，這張臉孔的紀錄也會轉到他名下。</item>
+    </plurals>
+    <plurals name="messages_unread">
+        <item quantity="other">%d 則新訊息</item>
     </plurals>
     <plurals name="late_title">
         <item quantity="other">午夜過後：仍有 %d 人簽到中</item>

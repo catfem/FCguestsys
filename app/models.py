@@ -306,6 +306,27 @@ class PhoneLink(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class Message(Base):
+    """A message between a student, from their linked phone, and the team's mentors.
+
+    One conversation per student: the student writes to the mentors as a group, and any mentor
+    or admin can read and answer. `read_at` is when the other side first read it (a mentor, for
+    the student's messages; the student, for the mentors' answers).
+    """
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    from_student: Mapped[bool] = mapped_column(Boolean)
+    # The mentor who answered; the name stays when their account is deleted.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    author_name: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class KioskDevice(Base):
     """A browser a mentor set up as a kiosk (needed when FC_KIOSK_ACCESS=paired)."""
 

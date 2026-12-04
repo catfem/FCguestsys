@@ -262,9 +262,12 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
         body.addView(Ui.small(activity, str(R.string.phones_help)), Ui.top(activity, 10));
         if (activity.canEdit()) {
             boolean active = "active".equals(status);
+            LinearLayout buttons = Ui.row(activity);
             TextView link = Rows.action(activity, str(R.string.phones_link), Ui.Tone.NEUTRAL, v -> PhoneQr.show(activity, id, name, this::reload));
             Ui.enable(link, active);
-            body.addView(link, Ui.wrapTop(activity, 12));
+            buttons.addView(link, rightGap());
+            buttons.addView(Rows.action(activity, str(R.string.messages_title), Ui.Tone.NEUTRAL, v -> ThreadScreen.open(activity, id)));
+            body.addView(buttons, Ui.wrapTop(activity, 12));
             if (!active) body.addView(Ui.small(activity, str(R.string.phones_not_active)), Ui.top(activity, 8));
         }
     }

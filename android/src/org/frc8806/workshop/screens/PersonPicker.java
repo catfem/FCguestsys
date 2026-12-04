@@ -31,8 +31,9 @@ final class PersonPicker {
     private PersonPicker() {
     }
 
-    static void show(BaseActivity activity, CharSequence title, int suggestedId, Picked onPick) {
-        activity.act(() -> Json.objects(activity.api().people(null, null, null, null)),
+    /** {@code type}: "user" for team members only, or null for everyone. */
+    static void show(BaseActivity activity, CharSequence title, String type, int suggestedId, Picked onPick) {
+        activity.act(() -> Json.objects(activity.api().people(null, type, null, null)),
                 people -> open(activity, title, sorted(people, suggestedId), suggestedId, onPick));
     }
 

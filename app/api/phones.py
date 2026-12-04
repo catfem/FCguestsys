@@ -6,16 +6,20 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.auth import _client_key, _info, _start_session
 from app.api.deps import AccountDep, DbDep, PeopleDep, SettingsDep, require_account
-from app.models import utcnow
+from app.models import Person, utcnow
 from app.schemas import (
     LinkCodeOut,
     LinkCodeStatus,
     LinkRequest,
     LinkResult,
+    MessageIn,
+    MessageOut,
     PhoneLinkOut,
     StudentMe,
+    StudentMessages,
 )
 from app.services.errors import AuthenticationError, RateLimitedError
+from app.services.messages import MessageService
 from app.services.phone_links import (
     STUDENT_COOKIE,
     STUDENT_COOKIE_MAX_AGE,
@@ -28,6 +32,16 @@ router = APIRouter(tags=["phones"])
 admin_router = APIRouter(
     prefix="/api/admin", tags=["phones"], dependencies=[Depends(require_account)]
 )
+
+
+def _student_me(db, settings, person: Person) -> StudentMe:
+    unread, latest = MessageService(db, settings).student_state(person)
+    return StudentMe.model_validate(person).model_copy(
+        update={
+            "unread_messages": unread,
+            "latest_reply": MessageOut.model_validate(latest) if latest else None,
+        }
+    )
 
 
 def _code_out(
@@ -97,7 +111,7 @@ def link(
         samesite="lax",
         secure=secure,
     )
-    return LinkResult(mode="student", student=StudentMe.model_validate(person))
+    return LinkResult(mode="student", student=_student_me(db, settings, person))
 
 
 # ------------------------------------------------------------ a student's phone
@@ -105,7 +119,22 @@ def link(
 def student_me(request: Request, db: DbDep, settings: SettingsDep) -> StudentMe:
     """The student this phone is linked to."""
     _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
-    return StudentMe.model_validate(person)
+    return _student_me(db, settings, person)
+
+
+@router.get("/api/student/messages")
+def student_messages(request: Request, db: DbDep, settings: SettingsDep) -> StudentMessages:
+    """The student's conversation with the mentors, oldest first; marks answers as read."""
+    _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    messages = MessageService(db, settings).for_student(person)
+    return StudentMessages(messages=[MessageOut.model_validate(m) for m in messages])
+
+
+@router.post("/api/student/messages", status_code=201)
+def student_send(body: MessageIn, request: Request, db: DbDep, settings: SettingsDep) -> MessageOut:
+    """The student writes to the mentors."""
+    _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    return MessageOut.model_validate(MessageService(db, settings).student_sends(person, body.body))
 
 
 @router.post("/api/student/unlink", status_code=204)

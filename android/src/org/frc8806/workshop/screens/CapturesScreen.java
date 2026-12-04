@@ -79,7 +79,7 @@ public final class CapturesScreen extends Screen<List<JSONObject>> {
             actions.add(() -> assign(activity, face, suggestion, onChange));
         }
         labels.add(activity.getString(R.string.face_someone_registered));
-        actions.add(() -> PersonPicker.show(activity, activity.getString(R.string.pick_title, id),
+        actions.add(() -> PersonPicker.show(activity, activity.getString(R.string.pick_title, id), null,
                 suggestion == null ? -1 : suggestion.optInt("person_id"), person -> assign(activity, face, person, onChange)));
         labels.add(activity.getString(R.string.face_someone_new));
         actions.add(() -> activity.startActivity(
