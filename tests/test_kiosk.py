@@ -21,6 +21,8 @@ def test_detect_follows_faces_without_recording_anything(client):
     assert detect(RED) == {
         "image_size": [160, 160],
         "faces": [{"box": [0, 0, 160, 160], "score": 0.99}],
+        # what a scan needs, so the kiosk does not take a smaller face for one it found
+        "min_face_size": client.app.state.settings.min_face_size,
     }
     assert detect(BLACK)["faces"] == []
     with client.app.state.session_factory() as db:

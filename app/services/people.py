@@ -6,16 +6,11 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, defer, selectinload
 
 from app.config import Settings
 from app.core import DetectedFace, FaceService
-from app.core.imaging import (
-    InvalidImageError,
-    embedding_from_bytes,
-    embedding_to_bytes,
-    encode_jpeg,
-)
+from app.core.imaging import InvalidImageError, encode_jpeg
 from app.models import (
     AccessEvent,
     Direction,
@@ -276,10 +271,13 @@ class PeopleService:
         return len(expired)
 
     def reload_index(self) -> None:
-        rows = self.db.execute(select(FaceSample.id, FaceSample.person_id, FaceSample.embedding))
+        # Photos load only for faces saved before a recognition model was turned on.
+        samples = list(self.db.scalars(select(FaceSample).options(defer(FaceSample.thumbnail))))
+        vectors = self.faces.sample_vectors(samples)
+        self.db.commit()  # keeps the embeddings just computed for them, if any
         self.faces.index.bulk_load(
-            (sample_id, person_id, embedding_from_bytes(blob))
-            for sample_id, person_id, blob in rows
+            (sample.id, sample.person_id, vector)
+            for sample, vector in zip(samples, vectors, strict=True)
         )
 
     # ----------------------------------------------------------------- helpers
@@ -347,7 +345,7 @@ class PeopleService:
         samples = [
             FaceSample(
                 person=person,
-                embedding=embedding_to_bytes(face.embedding),
+                **self.faces.columns(face.embedding),
                 thumbnail=encode_jpeg(face.thumbnail),
                 detection_score=face.score,
             )
@@ -359,6 +357,4 @@ class PeopleService:
 
     def _index_samples(self, samples: Sequence[FaceSample]) -> None:
         for sample in samples:
-            self.faces.index.add(
-                sample.id, sample.person_id, embedding_from_bytes(sample.embedding)
-            )
+            self.faces.index.add(sample.id, sample.person_id, self.faces.sample_vector(sample))

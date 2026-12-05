@@ -1,6 +1,8 @@
 // Keeps the face box on a moving face. About ten times a second it sends a small frame to
 // /api/kiosk/detect, which only finds faces (a few milliseconds on the server, nothing kept),
-// and hands the answer to the overlay, which glides the box between answers.
+// and hands the answer to the overlay, which glides the box between answers. The frames are
+// 640 px wide: the server looks for faces at the same sizes in them as in a scan's, so every
+// face that gets a box is one a scan can name.
 //
 // It runs beside the recognition scanner and never affects it: one request in flight at a
 // time, quiet while the tab is hidden or the camera is off, and slower when the server is.
@@ -16,7 +18,7 @@ export class FaceTracker {
    * @param {number} [opts.width]   frame width sent to the server, px
    * @param {number} [opts.period]  aim for one detection per this many ms
    */
-  constructor({ camera, onDetection, width = 320, period = 100 }) {
+  constructor({ camera, onDetection, width = 640, period = 100 }) {
     Object.assign(this, { camera, onDetection, width, period });
     this.canvas = document.createElement('canvas');
     this.running = false;

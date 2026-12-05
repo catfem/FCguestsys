@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: models/*.onnx
-          key: face-models-${{ hashFiles('scripts/download_models.py') }}
+          key: face-models-${{ hashFiles('scripts/download_models.py', 'scripts/minifasnet.py') }}
       - run: python scripts/download_models.py
       - run: ruff check .
       - run: ruff format --check .

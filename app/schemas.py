@@ -190,6 +190,13 @@ class FaceSampleOut(BaseModel):
     id: int
     detection_score: float
     created_at: UTCDateTime
+    # "registered": a photo someone registered; "kiosk": learned from the kiosk camera.
+    source: Literal["registered", "kiosk"] = "registered"
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _registered_by_default(cls, value: str | None) -> str:
+        return value or "registered"
 
 
 class PersonAdmin(PersonPublic):
@@ -242,9 +249,12 @@ class FaceDetection(BaseModel):
 
     image_size: tuple[int, int]
     faces: list[FaceSpot]
+    # A scan only names faces at least this wide, in pixels of the frame it scans: the kiosk
+    # does not take a smaller face for one it found (it asks the person to come closer).
+    min_face_size: int = 0
 
 
-AccessCode = Literal["ok", "disabled", "pending", "expired"]
+AccessCode = Literal["ok", "disabled", "pending", "expired", "spoof"]
 Language = Literal["auto", "en", "zh-Hant"]
 
 
@@ -287,9 +297,13 @@ class CaptureInfo(BaseModel):
 
 
 class ScanFace(BaseModel):
-    """One face in a kiosk frame and what the kiosk did about it."""
+    """One face in a kiosk frame and what the kiosk did about it.
 
-    status: Literal["recognized", "unknown"]
+    "spoof": the face looks like a photo or a screen held up to the camera. Whoever it shows is
+    not named, signed in, saved or learned from.
+    """
+
+    status: Literal["recognized", "unknown", "spoof"]
     face: FaceBox
     person: PersonPublic | None = None
     similarity: float | None = None
@@ -300,13 +314,16 @@ class ScanFace(BaseModel):
     # Turned toward the camera and in focus. Not knowing an unclear face (someone walking past
     # with their head turned) says little; the kiosk only counts clear ones as a stranger.
     clear: bool = True
+    # How likely it is a real face rather than a photo or a screen (0..1); None when the
+    # anti-spoofing check is off.
+    liveness: float | None = None
 
 
 class ScanResult(BaseModel):
     """Every face in the frame (`faces`, largest first). The other fields describe the largest
     face only; they are kept for clients written before the kiosk handled several people."""
 
-    status: Literal["recognized", "unknown", "no_face"]
+    status: Literal["recognized", "unknown", "spoof", "no_face"]
     face: FaceBox | None = None
     person: PersonPublic | None = None
     similarity: float | None = None
@@ -556,6 +573,8 @@ class SystemInfo(BaseModel):
     app_name: str
     version: str
     engine: str
+    liveness: str | None = None  # anti-spoofing models and weights; None when off
+    liveness_threshold: float = 0.5
     indexed_samples: int
     indexed_people: int
     match_threshold: float
@@ -766,3 +785,17 @@ class ExportInfo(BaseModel):
     keep_days: int  # automatic daily exports kept; 0 = automatic export off
     folder: str
     archives: list[ExportArchive]
+
+
+class BackupInfo(BaseModel):
+    keep_days: int  # automatic daily backups kept; 0 = automatic backup off
+    folder: str
+    archives: list[ExportArchive]
+
+
+class RestoreResult(BaseModel):
+    made_at: str | None  # when the backup was made (UTC, ISO 8601)
+    app_version: str | None  # the version that made it
+    tables: dict[str, int]  # rows restored per table
+    before: str | None  # the backup of the data as it was, saved first
+    signed_in: bool  # False: this account is not in the backup (or changed); sign in again

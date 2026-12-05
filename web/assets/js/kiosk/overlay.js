@@ -2,7 +2,9 @@
 //
 // One box per face in view (see tracks.js). Each glides toward where its face is heading, so it
 // moves smoothly between the tracker's reports instead of jumping, and fades out when the face
-// leaves. Recognition adds a tone and a label (the name) to a box.
+// leaves. While a face stands still the box eases in more gently and stops leading, so the
+// detector's jitter of a few pixels does not shake it. Recognition adds a tone and a label (the
+// name) to a box.
 import { mapBoxToElement } from '../lib/camera.js';
 import { boxInVideo } from './tracks.js';
 
@@ -16,12 +18,24 @@ const TONES = {
 const PAPER = '#F2F2F3';
 const LABEL_FONT = '500 12px "JetBrains Mono", "Noto Sans TC", ui-monospace, monospace';
 
-const GLIDE_MS = 80; // time constant: the box covers ~70% of the way to a new position in 100 ms
+// Time constants of the glide toward a new position: brisk while the face moves (~70% of the
+// way in 100 ms), gentle while it stands. Its size, which jitters most, always eases slowly.
+const GLIDE_MOVING_MS = 80;
+const GLIDE_STILL_MS = 220;
+const GLIDE_SIZE_MOVING_MS = 120;
+const GLIDE_SIZE_STILL_MS = 260;
+// Face widths per second: below STILL_BELOW the face stands (its "speed" is jitter), above
+// MOVING_ABOVE it moves; in between the box blends the two.
+const STILL_BELOW = 0.6;
+const MOVING_ABOVE = 2;
 const FADE_MS = 160;
-// The box aims where the face is heading: its last position plus its velocity times the age of
-// that report and the glide delay, so a steadily moving face is not trailed. Capped, so a
-// missed report cannot send the box flying.
+// A moving face's box aims where the face is heading: its last position plus its velocity times
+// the age of that report and the glide delay, so a steadily moving face is not trailed. Capped,
+// so a missed report cannot send the box flying.
 const MAX_LEAD_MS = 220;
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const blend = (still, moving, m) => still + (moving - still) * m;
 
 export class FaceOverlay {
   /**
@@ -56,17 +70,20 @@ export class FaceOverlay {
     this.frame.classList.remove('has-face');
   }
 
-  /** Where a face's box should be drawn now, in video pixels. */
+  /** Where a face's box should be drawn now, in video pixels, and how much it is moving (0..1). */
   #aim(track, now) {
     const vw = this.video.videoWidth;
     const box = boxInVideo(track.box, vw);
+    let moving = 0;
     if (track.velocity && !this.reduceMotion) {
-      const lead = Math.min(MAX_LEAD_MS, now - track.capturedAt + GLIDE_MS);
+      const widthsPerSecond = (Math.hypot(track.velocity.x, track.velocity.y) * 1000) / Math.max(track.box.w, 1);
+      moving = clamp01((widthsPerSecond - STILL_BELOW) / (MOVING_ABOVE - STILL_BELOW));
+      const lead = Math.min(MAX_LEAD_MS, now - track.capturedAt + GLIDE_MOVING_MS) * moving;
       const k = vw / 1000;
       box.x += track.velocity.x * k * lead;
       box.y += track.velocity.y * k * lead;
     }
-    return box;
+    return { box, moving };
   }
 
   #tick = (now) => {
@@ -78,15 +95,23 @@ export class FaceOverlay {
     const visible = this.tracks.visible();
     for (const d of this.drawn.values()) d.present = false;
     for (const track of visible) {
-      const aim = this.#aim(track, now);
-      const d = this.drawn.get(track.id) ?? { shown: { ...aim }, alpha: 0 };
+      const { box: aim, moving } = this.#aim(track, now);
+      const d = this.drawn.get(track.id) ?? { shown: { ...aim }, alpha: 0, moving };
       Object.assign(d, { track, aim, present: true });
+      // Eased too: quickly into moving, so a face that sets off is not trailed; slowly back to
+      // standing, so a pause in a walk does not make the box lag at once.
+      d.moving += (moving - d.moving) * (1 - Math.exp(-dt / (moving > d.moving ? GLIDE_MOVING_MS / 2 : GLIDE_STILL_MS)));
       this.drawn.set(track.id, d);
     }
-    const k = this.reduceMotion ? 1 : 1 - Math.exp(-dt / GLIDE_MS);
+    const ease = (ms) => (this.reduceMotion ? 1 : 1 - Math.exp(-dt / ms));
     for (const [id, d] of this.drawn) {
-      d.alpha = Math.min(1, Math.max(0, d.alpha + (d.present ? dt : -dt) / FADE_MS));
-      if (d.present) for (const key of ['x', 'y', 'w', 'h']) d.shown[key] += (d.aim[key] - d.shown[key]) * k;
+      d.alpha = clamp01(d.alpha + (d.present ? dt : -dt) / FADE_MS);
+      if (d.present) {
+        const place = ease(blend(GLIDE_STILL_MS, GLIDE_MOVING_MS, d.moving));
+        const size = ease(blend(GLIDE_SIZE_STILL_MS, GLIDE_SIZE_MOVING_MS, d.moving));
+        for (const key of ['x', 'y']) d.shown[key] += (d.aim[key] - d.shown[key]) * place;
+        for (const key of ['w', 'h']) d.shown[key] += (d.aim[key] - d.shown[key]) * size;
+      }
       if (!d.present && d.alpha === 0) this.drawn.delete(id);
     }
 
@@ -95,7 +120,7 @@ export class FaceOverlay {
     const labels = []; // drawn so far, so a neighbour's label does not cover them
     for (const d of this.drawn.values()) this.#paint(ctx, d, labels);
     const settled = [...this.drawn.values()].every(
-      (d) => d.present && d.alpha === 1 && Math.abs(d.aim.x - d.shown.x) < 0.5 && Math.abs(d.aim.y - d.shown.y) < 0.5,
+      (d) => d.present && d.alpha === 1 && ['x', 'y', 'w', 'h'].every((key) => Math.abs(d.aim[key] - d.shown[key]) < 0.5),
     );
     // Keep animating while anything moves or fades; the tracks wake it again on news.
     if (this.drawn.size && !settled) {

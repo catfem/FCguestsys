@@ -101,8 +101,9 @@ class Person(Base):
 
     @property
     def photo_sample_id(self) -> int | None:
-        """The sample used as the person's avatar in the admin panel."""
-        return self.samples[0].id if self.samples else None
+        """The sample used as the person's avatar: their first registered photo, if any."""
+        registered = [sample for sample in self.samples if sample.source is None]
+        return (registered or self.samples)[0].id if self.samples else None
 
     @property
     def is_mentor(self) -> bool:
@@ -121,6 +122,13 @@ class FaceSample(Base):
     thumbnail: Mapped[bytes] = mapped_column(LargeBinary)
     detection_score: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # "kiosk": learned from the kiosk camera (see services/learning.py). None: a photo someone
+    # registered (taken at the kiosk or in the admin panel, uploaded, or a saved face assigned).
+    source: Mapped[str | None] = mapped_column(String(20))
+    # `embedding` is SFace's. The other recognition models' (FC_FACE_MODELS) follow here, named
+    # in `extra_models` ("mobilefacenet"); see FaceService.columns.
+    extra_embeddings: Mapped[bytes | None] = mapped_column(LargeBinary)
+    extra_models: Mapped[str | None] = mapped_column(String(80))
 
     person: Mapped[Person] = relationship(back_populates="samples")
 
@@ -182,6 +190,8 @@ class UnknownSample(Base):
     thumbnail: Mapped[bytes] = mapped_column(LargeBinary)
     detection_score: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    extra_embeddings: Mapped[bytes | None] = mapped_column(LargeBinary)  # as in FaceSample
+    extra_models: Mapped[str | None] = mapped_column(String(80))
 
     face: Mapped[UnknownFace] = relationship(back_populates="samples")
 

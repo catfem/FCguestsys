@@ -161,6 +161,7 @@ public final class Format {
             case "closing": return context.getString(R.string.reason_closing);
             case "unregistered": return context.getString(R.string.reason_unregistered);
             case "admin_sign_out": return context.getString(R.string.reason_admin_sign_out);
+            case "spoof": return context.getString(R.string.reason_spoof);
             default: return fallback == null ? code : fallback;
         }
     }

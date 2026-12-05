@@ -13,6 +13,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.liveness import DEFAULT_LIVENESS, DEFAULT_LIVENESS_THRESHOLD, parse_liveness
+from app.core.recognizers import DEFAULT_WEIGHTS, parse_weights
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -54,6 +57,10 @@ class Settings(BaseSettings):
     # (0 turns the automatic export off; the download on the System page always works).
     auto_export_days: int = Field(14, ge=0, le=365)
     export_dir: Path = PROJECT_ROOT / "data" / "exports"
+    # Full backups (faces included; see services/backup.py): one saved every morning in
+    # backup_dir, this many kept (0 turns them off; the download on the System page always works).
+    auto_backup_days: int = Field(7, ge=0, le=365)
+    backup_dir: Path = PROJECT_ROOT / "data" / "backups"
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None
@@ -63,6 +70,14 @@ class Settings(BaseSettings):
     models_dir: Path = PROJECT_ROOT / "models"
     detector_model: str = "face_detection_yunet_2023mar.onnx"
     recognizer_model: str = "face_recognition_sface_2021dec.onnx"
+    # Recognition models and how much each counts (see app/core/recognizers.py). SFace always
+    # runs; a model whose file is missing from models_dir is left out with a warning.
+    face_models: str = DEFAULT_WEIGHTS
+    # Telling real faces from photos and screens held up to the camera (app/core/liveness.py):
+    # the anti-spoofing models and how much each counts ("off" turns it off), and the score
+    # below which a face is taken for a photo. A model whose file is missing is left out.
+    liveness_models: str = DEFAULT_LIVENESS
+    liveness_threshold: float = Field(DEFAULT_LIVENESS_THRESHOLD, ge=0.0, le=1.0)
 
     # Recognition tuning
     match_threshold: float = Field(
@@ -74,6 +89,9 @@ class Settings(BaseSettings):
     kiosk_max_faces: int = Field(
         5, ge=1, le=10, description="Faces the kiosk recognises in one frame, largest first"
     )
+    # Learn up to this many extra samples per person from confident matches at the kiosk, so
+    # recognition improves in the room's own light (see services/learning.py). 0 turns it off.
+    kiosk_learned_samples: int = Field(5, ge=0, le=20)
     max_upload_bytes: int = 8 * 1024 * 1024
 
     # Access policy
@@ -131,6 +149,26 @@ class Settings(BaseSettings):
         """`FC_SEASON_START=` (empty, as in .env.example) means "use 1 September"."""
         return None if isinstance(value, str) and not value.strip() else value
 
+    @field_validator("face_models")
+    @classmethod
+    def _known_face_models(cls, value: str) -> str:
+        try:
+            parse_weights(value)
+        except ValueError as exc:
+            raise ValueError(f"FC_FACE_MODELS: {exc}. Example: {DEFAULT_WEIGHTS}") from exc
+        return value
+
+    @field_validator("liveness_models")
+    @classmethod
+    def _known_liveness_models(cls, value: str) -> str:
+        try:
+            parse_liveness(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"FC_LIVENESS_MODELS: {exc}. Example: {DEFAULT_LIVENESS} (or off)"
+            ) from exc
+        return value
+
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str) -> str:
@@ -159,6 +197,12 @@ class Settings(BaseSettings):
     @property
     def recognizer_path(self) -> Path:
         return self.models_dir / self.recognizer_model
+
+    def face_model_weights(self) -> dict[str, float]:
+        return parse_weights(self.face_models)
+
+    def liveness_weights(self) -> dict[str, float]:
+        return parse_liveness(self.liveness_models)
 
     def resolved_secret_key(self) -> str:
         """Return the configured secret, or a random one (sessions then reset on restart)."""

@@ -32,6 +32,7 @@ from app.models import (
     utcnow,
 )
 from app.services.attendance import Attendance
+from app.services.learning import SOURCE as LEARNED
 from app.services.ledger import Points, TeamLedger, day_points
 
 ARCHIVE_NAME = re.compile(r"^fcguestsys-\d{4}-\d{2}-\d{2}\.zip$")
@@ -142,13 +143,14 @@ class DataExport:
                 self._local(p.last_seen_at),
                 self._local(p.created_at),
                 p.sample_count,
+                sum(1 for sample in p.samples if sample.source == LEARNED),
             ]
             for p in people
         ]
         header = [
             "id", "member_id", "name", "type", "role", "subteam", "status", "position",
             "class_or_organisation", "visiting", "visit_purpose", "pass_valid_until",
-            "inside_now", "last_seen", "registered", "face_photos",
+            "inside_now", "last_seen", "registered", "face_photos", "of_them_learned_at_kiosk",
         ]  # fmt: skip
         return _csv(header, rows)
 

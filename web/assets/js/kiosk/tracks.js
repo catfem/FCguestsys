@@ -7,17 +7,26 @@
 // yet the scanner scans back to back (see `urgent()`), so someone walking past is named from
 // the first frame in which they glance at the camera.
 //
+// Every face the kiosk takes for one it found ends up on record: named (the server signs them
+// in or out), or saved as an unregistered face. The tracker and the scans look for faces at the
+// same sizes (see ALSO_AT_WIDTHS on the server), and a face too small for a scan to name is not
+// taken for a found face at all: the kiosk asks the person to come closer instead.
+//
 // One scan that does not know a face proves little: someone walking past is often caught with
-// their head turned or blurred. A face only counts as a stranger (offered registration, its
-// photo saved) once it has stopped and been seen clearly several times over a second, which a
-// passer-by who does not stop never gives.
+// their head turned or blurred. An unknown face is saved once it has been seen clearly a few
+// times over half a second, walking or not. It only counts as a stranger (offered registration)
+// once it has also stopped, or stayed a while, which a passer-by never does.
+//
+// A face the server takes for a photo or a screen held up to the camera ("spoof") gets a card
+// saying so, until a scan names it or finds it is a real stranger after all. It never takes a
+// name off a face: a real person caught in one dark frame keeps the name they were given.
 //
 // When the tracker stops seeing a face, its track is gone within LOST_MS: that person walked
 // off, and their card leaves the panel with them. If the tracker is not answering (an older
 // server, or a slow connection), tracks live on scans alone and last a little longer.
 //
 // Boxes are kept in "units": pixels of the frame scaled to 1000 wide, so frames of different
-// sizes (320 px for the tracker, 640 px for scans) compare directly.
+// sizes (640 px for the tracker, 960 px for scans) compare directly.
 
 const UNITS = 1000;
 const LOST_MS = 600; // the tracker has not seen a face for this long: it left
@@ -33,7 +42,19 @@ const STRANGER_SCANS = 3;
 const STRANGER_MS = 1000;
 const STRANGER_BLURRED_SCANS = 6;
 const STRANGER_BLURRED_MS = 2500;
-const STOPPED = 1.5; // face widths per second: slower than this, someone is standing, not walking
+// Saved as an unregistered face: not known in this many clear scans over at least RECORD_MS.
+const RECORD_SCANS = 3;
+const RECORD_MS = 500;
+// A stranger even if the tracker cannot tell they stand still: in view this long, not known in
+// STRANGER_SCANS clear scans. Someone working beside the kiosk, never facing it, is not.
+const LINGER_MS = 5000;
+// Standing rather than walking past: the face moved less than this many face widths per second,
+// measured from where it was up to STOPPED_WINDOW_MS ago (so a box's jitter does not add up).
+const STOPPED = 1.5;
+const STOPPED_WINDOW_MS = 1000;
+// A face already followed stays followed down to this share of the smallest face a scan names,
+// so a face at that edge does not flicker between "found" and "come closer".
+const KEEP_SMALLER = 0.85;
 // Scan back to back for at most this long after a face appears: someone who stays without ever
 // facing the camera (working beside the kiosk) does not keep the server busy.
 const URGENT_MS = 4000;
@@ -46,6 +67,7 @@ const NOT_YET_UNKNOWN = {
   firstClearAt: 0,
   stranger: false, // offered registration
   capture: null, // an unrecognised face the server saved
+  spoof: false, // the last scan took it for a photo or a screen
 };
 
 const toUnits = ([x, y, w, h], [width]) => {
@@ -85,12 +107,15 @@ export class FaceTracks {
    * @param {(cards: object[]) => void} opts.onChange  The faces with a card changed, or whether
    *   anyone is in view: re-render the panel.
    * @param {() => void} [opts.onMove]  Any update, for the overlay to redraw.
+   * @param {() => number} [opts.scanWidth]  Width of the frames scans send, px: the server's
+   *   smallest face to name is in those pixels.
    */
-  constructor({ onChange, onMove = () => {} }) {
-    Object.assign(this, { onChange, onMove });
+  constructor({ onChange, onMove = () => {}, scanWidth = () => 960 }) {
+    Object.assign(this, { onChange, onMove, scanWidth });
     this.tracks = [];
     this.nextId = 1;
     this.trackerAt = -Infinity; // last report from the tracker (with or without faces)
+    this.farAt = -Infinity; // last report of a face too small to name
     this.signature = '';
     this.timer = 0;
   }
@@ -122,7 +147,7 @@ export class FaceTracks {
    */
   cards(now = performance.now()) {
     return this.visible(now)
-      .filter((track) => !track.dismissed && (track.result || track.stranger))
+      .filter((track) => !track.dismissed && (track.result || track.stranger || track.spoof))
       .sort((a, b) => a.cardSince - b.cardSince || b.box.x + b.box.w - (a.box.x + a.box.w));
   }
 
@@ -131,12 +156,13 @@ export class FaceTracks {
   }
 
   /**
-   * Whether the next scan should save an unrecognised face: a stranger has a card, or is about
-   * to get one, and no clear photo of them is saved yet (the server saves clear faces only).
+   * Whether the next scan should save an unrecognised face: a face in view was not known in
+   * enough clear scans, and no clear photo of it is saved yet (the server saves clear faces
+   * only). Walking past or not: every face the kiosk finds ends up on record.
    */
   wantsCapture(now = performance.now()) {
-    return this.visible(now).some((track) => !track.result && !track.capture && (track.stranger
-      || (this.#stopped(track) && track.clearUnknowns >= STRANGER_SCANS - 1 && now - track.firstClearAt >= STRANGER_MS * 0.6)));
+    return this.visible(now).some((track) => !track.result && !track.capture
+      && track.clearUnknowns >= RECORD_SCANS && now - track.firstClearAt >= RECORD_MS);
   }
 
   /**
@@ -145,6 +171,11 @@ export class FaceTracks {
    */
   urgent(now = performance.now()) {
     return this.visible(now).some((track) => !track.result && !track.stranger && !track.dismissed && now - track.bornAt < URGENT_MS);
+  }
+
+  /** Whether a face too small to name is in view (and should come closer). */
+  far(now = performance.now()) {
+    return now - this.farAt < LOST_MS;
   }
 
   /** Whether anyone is in view, as far as the tracker can tell (false when it cannot). */
@@ -185,12 +216,18 @@ export class FaceTracks {
     const now = performance.now();
     this.trackerAt = now;
     const boxes = (detection?.faces ?? []).map((face) => toUnits(face.box, detection.image_size));
+    // The smallest face a scan names, in units (0 from servers that do not say).
+    const smallest = ((detection?.min_face_size ?? 0) * UNITS) / Math.max(1, this.scanWidth());
     const live = this.tracks.filter((track) => now - Math.max(track.trackerAt, track.bornAt) < LOST_MS * 2);
-    const matched = pair(live, boxes, (track) => this.#predict(track, capturedAt), (box) => box);
+    const matched = pair(live, boxes, (track) => this.#predict(track, capturedAt), (box) => box)
+      .filter(([, box]) => box.w >= smallest * KEEP_SMALLER);
     for (const [track, box] of matched) this.#move(track, box, capturedAt, now);
     const taken = new Set(matched.map(([, box]) => box));
     for (const box of boxes) {
-      if (!taken.has(box)) this.#move(this.#create(box, capturedAt, now), box, capturedAt, now);
+      if (taken.has(box)) continue;
+      // Too small to name: not a face found (no box, no "face found"), just "come closer".
+      if (box.w < smallest) this.farAt = now;
+      else this.#move(this.#create(box, capturedAt, now), box, capturedAt, now);
     }
     this.#changed();
   }
@@ -215,7 +252,10 @@ export class FaceTracks {
       track.scanAt = Math.max(track.scanAt, frame.at);
       if (track.trackerAt < frame.at) this.#remember(track, box, frame.at);
       if (face.status === 'recognized') this.#name(track, face, frame, now);
-      else if (!track.result) {
+      else if (face.status === 'spoof') {
+        if (!track.result && !track.spoof) Object.assign(track, { spoof: true, cardSince: now, dismissed: false });
+      } else if (!track.result) {
+        track.spoof = false;
         // An unrecognised scan never takes the name off a face (one bad angle is enough to
         // miss someone); it only counts toward offering registration.
         track.unknownScans += 1;
@@ -230,17 +270,28 @@ export class FaceTracks {
     this.#changed();
   }
 
-  /** Stopped, and not known after enough clear looks (or many blurred ones) over a while. */
+  /**
+   * Not known after enough clear looks (or many blurred ones) over a while, and stopped; or
+   * not known in clear looks while in view for LINGER_MS.
+   */
   #isStranger(track, now) {
+    const clearly = track.clearUnknowns >= STRANGER_SCANS;
+    if (clearly && now - track.bornAt >= LINGER_MS) return true;
     if (!this.#stopped(track)) return false;
-    return (track.clearUnknowns >= STRANGER_SCANS && now - track.firstClearAt >= STRANGER_MS)
+    return (clearly && now - track.firstClearAt >= STRANGER_MS)
       || (track.unknownScans >= STRANGER_BLURRED_SCANS && now - track.firstUnknownAt >= STRANGER_BLURRED_MS);
   }
 
-  /** Standing rather than walking past (as far as the tracker can tell). */
+  /**
+   * Standing rather than walking past: how far the face moved over the last second, so the
+   * box's jitter from one report to the next does not count as walking.
+   */
   #stopped(track) {
-    if (!track.velocity) return true;
-    const widthsPerSecond = (Math.hypot(track.velocity.x, track.velocity.y) * 1000) / Math.max(track.box.w, 1);
+    const newest = track.history[track.history.length - 1];
+    const oldest = newest && track.history.find((entry) => newest.at - entry.at <= STOPPED_WINDOW_MS);
+    const elapsed = newest ? newest.at - oldest.at : 0;
+    if (elapsed < 300) return true; // just arrived: too soon to tell (and too soon for a card)
+    const widthsPerSecond = (centreDistance(oldest.box, newest.box) * 1000) / elapsed / Math.max(newest.box.w, 1);
     return widthsPerSecond < STOPPED;
   }
 
@@ -340,11 +391,12 @@ export class FaceTracks {
     const cards = this.cards(now);
     const signature = [
       this.visible(now).length > 0,
+      this.far(now), // for "come closer"
       ...cards.map((track) => {
         const r = track.result;
         return r
           ? `${track.id}:${r.person.id}:${r.access.at}:${r.access.granted}:${r.access.direction}`
-          : `${track.id}:?:${track.capture?.token ?? ''}`;
+          : `${track.id}:?:${track.capture?.token ?? ''}:${track.spoof}`;
       }),
     ].join('|');
     this.onMove();

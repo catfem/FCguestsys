@@ -179,6 +179,8 @@
 .photo-frame { position: relative; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--rule-3); background: var(--surface); }
 .photo-frame img { width: 100%; height: 100%; object-fit: cover; }
 .photo.pending .photo-frame { border-style: dashed; border-color: var(--accent); }
+.photo-tag { position: absolute; left: 4px; top: 4px; font-size: 10px; }
+.photos-note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
 .photo figcaption { display: flex; justify-content: space-between; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 .photo-remove { padding: 0; border: 0; background: none; font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .photo-remove:hover { color: var(--danger-fg); }
@@ -405,6 +407,8 @@
 
 /* ------------------------------------------------------------------ export */
 .export-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.export-list a { min-width: 0; overflow-wrap: anywhere; }
+.backup-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 
 /* ---------------------------------------------------------- accounts, roles */
 /* Controls an account's role cannot use are hidden; the server refuses them anyway. */
