@@ -350,3 +350,35 @@ class KioskDevice(Base):
     created_by: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class CameraMode(enum.StrEnum):
+    """What a kiosk camera records."""
+
+    KIOSK = "kiosk"  # what the top of the kiosk page says (entry and exit, entry only, exit only)
+    IN = "in"  # always entries
+    OUT = "out"  # always exits
+
+
+class KioskCamera(Base):
+    """A webcam of a paired kiosk screen: as the screen reported it, and as it is set up (used or
+    not, its name for the access log, what it records). Set at the kiosk or in the admin panel.
+    Deleted with its screen."""
+
+    __tablename__ = "kiosk_cameras"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(
+        ForeignKey("kiosk_devices.id", ondelete="CASCADE"), index=True
+    )
+    # The browser's id for the webcam (MediaDeviceInfo.deviceId: kept per site and browser).
+    device_key: Mapped[str] = mapped_column(String(255))
+    label: Mapped[str] = mapped_column(String(255), default="")  # "USB camera (046d:0825)"
+    name: Mapped[str | None] = mapped_column(String(40))  # "Front door"
+    mode: Mapped[CameraMode] = mapped_column(
+        Enum(CameraMode, native_enum=False), default=CameraMode.KIOSK
+    )
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime)  # last reported by the screen
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

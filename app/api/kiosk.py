@@ -11,17 +11,22 @@ from app.api.deps import (
     CapturesDep,
     DbDep,
     FacesDep,
+    KioskScreenDep,
     PeopleDep,
     SettingsDep,
     kiosk_guard,
     read_uploads,
 )
-from app.models import PersonStatus, PersonType
+from app.models import KioskCamera, KioskDevice, PersonStatus, PersonType
 from app.schemas import (
     FaceDetection,
     FaceSpot,
     KioskAccess,
+    KioskCameraChoice,
+    KioskCameraOut,
+    KioskCameraReport,
     KioskConfig,
+    KioskScreen,
     PersonPublic,
     RegistrationForm,
     RegistrationResult,
@@ -29,8 +34,8 @@ from app.schemas import (
     SiteStatus,
 )
 from app.services.access import CAMERA_NAME_MAX, DirectionMode
-from app.services.errors import InvalidInputError
-from app.services.kiosk_devices import KioskDevices, kiosk_mode
+from app.services.errors import ForbiddenError, InvalidInputError
+from app.services.kiosk_devices import CameraSetup, KioskDevices, kiosk_mode
 from app.services.team import site_status
 
 router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
@@ -66,6 +71,54 @@ def kiosk_access(request: Request, db: DbDep, settings: SettingsDep) -> KioskAcc
     )
 
 
+def _screen(device: KioskDevice | None, cameras: list[KioskCamera]) -> KioskScreen:
+    return KioskScreen(
+        managed=device is not None,
+        device=device.name if device else None,
+        cameras=[KioskCameraOut.model_validate(camera) for camera in cameras],
+    )
+
+
+def _paired(device: KioskDevice | None) -> KioskDevice:
+    if device is None:
+        raise ForbiddenError(
+            "Only a paired kiosk screen keeps its cameras on the server.", "kiosk_not_paired"
+        )
+    return device
+
+
+@router.get("/cameras")
+def screen_cameras(db: DbDep, settings: SettingsDep, screen: KioskScreenDep) -> KioskScreen:
+    """This screen's cameras. A screen that isn't paired keeps its own in its browser."""
+    return _screen(screen, KioskDevices(db, settings).cameras(screen) if screen else [])
+
+
+@router.post("/cameras/report")
+def report_cameras(
+    body: KioskCameraReport, db: DbDep, settings: SettingsDep, screen: KioskScreenDep
+) -> KioskScreen:
+    """The webcams this screen can see and the ones it is using, so they can be set up in the
+    admin panel. Nothing is kept for a screen that isn't paired."""
+    if screen is None:
+        return _screen(None, [])
+    cameras = KioskDevices(db, settings).report(
+        screen,
+        [(webcam.key, webcam.label) for webcam in body.webcams],
+        [CameraSetup(s.key, s.label, s.name, s.mode) for s in body.using],
+    )
+    return _screen(screen, cameras)
+
+
+@router.put("/cameras")
+def choose_cameras(
+    body: KioskCameraChoice, db: DbDep, settings: SettingsDep, screen: KioskScreenDep
+) -> KioskScreen:
+    """The cameras chosen at this kiosk ("Cameras"), kept for this paired screen."""
+    screen = _paired(screen)
+    setups = [CameraSetup(c.key, c.label, c.name, c.mode, c.used) for c in body.cameras]
+    return _screen(screen, KioskDevices(db, settings).choose(screen, setups))
+
+
 @router.get("/status")
 def status(db: DbDep, settings: SettingsDep) -> SiteStatus:
     """Counts of who is in the workshop. No names: the kiosk is public."""
@@ -91,10 +144,11 @@ def detect(
     )
 
 
-@router.post("/scan", dependencies=[Depends(kiosk_guard)])
+@router.post("/scan")
 def scan(
     access: AccessDep,
     settings: SettingsDep,
+    screen: KioskScreenDep,
     image: Annotated[UploadFile, File(description="Camera frame (JPEG/PNG)")],
     mode: Annotated[DirectionMode, Form()] = "auto",
     capture: Annotated[bool, Form(description="Save every face that is not recognised")] = False,
@@ -102,9 +156,14 @@ def scan(
         str | None, Form(max_length=CAMERA_NAME_MAX, description="Which of the kiosk's cameras")
     ] = None,
 ) -> ScanResult:
-    """Recognise everyone in the frame and sign each of them in or out."""
+    """Recognise everyone in the frame and sign each of them in or out.
+
+    A camera without a name on a paired screen is logged with the screen's name ("Back door"),
+    so the access log shows which kiosk saw each person.
+    """
     [data] = read_uploads([image], settings.max_upload_bytes)
-    return access.scan(data, mode, capture=capture, camera=(camera or "").strip() or None)
+    camera = (camera or "").strip() or (screen.name[:CAMERA_NAME_MAX] if screen else None)
+    return access.scan(data, mode, capture=capture, camera=camera)
 
 
 @router.get("/captures/{token}/photo", dependencies=[Depends(kiosk_guard)])

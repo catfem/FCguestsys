@@ -1,7 +1,8 @@
 # Plan: rooms, a map of the workshop, and class attendance by team
 
-Status: an idea, not built. Written down so it can be picked up later. Two things it builds on already
-work: several webcams per kiosk (see "Several cameras" in the README), and a kiosk at each door (below).
+Status: an idea, mostly not built. Written down so it can be picked up later. What it builds on already
+works: several webcams per kiosk (see "Several cameras" in the README), a kiosk at each door (below), and
+paired kiosk screens keeping their cameras on the server (steps 1 and 2).
 
 ## The idea
 
@@ -30,15 +31,16 @@ and exit", people can come in by either door and leave by either (`test_kiosks_a
 To add a kiosk at another door:
 
 - Open the server's address in a browser on the second computer or tablet. A device other than the
-  server needs the server on HTTPS to use its camera (the installers' `--https`). Through a tunnel it
-  must also be paired (System → Kiosk screens).
-- Under **Cameras**, give its camera a name ("Back door"), so the access log, the export and the app
-  show which door each entry and exit went through.
+  server needs the server on HTTPS to use its camera (the installers' `--https`).
+- Pair it (System → Kiosk screens, from that browser) and name it after its door ("Back door"). A
+  camera without a name of its own is recorded with the screen's name, so the access log, the export
+  and the app show which door each entry and exit went through.
+- Its cameras are kept on the server: chosen at the kiosk (**Cameras**) or under System → Kiosk screens
+  → **Set up**, from any computer. Each kiosk shows only its own cameras.
 - Each kiosk needs the workshop network to reach the server. A kiosk that can't reach it records
   nothing until it is back.
 
-Planned (step 2): a paired kiosk screen's name is recorded on its own when its camera has no name, and
-the access log and hours page can show who uses which door.
+Still planned: the access log and hours page showing who uses which door.
 
 ## Each team sets it up
 
@@ -51,7 +53,8 @@ All of this is set up in the admin panel:
   grid. A building with several floors has several plans.
 - **Rooms.** Drawn on the plan as rectangles or outlines. Each has a name, a kind (common area, or a
   group's room) and the groups it belongs to. A team can have any number of rooms.
-- **Cameras.** Kiosks report the webcams they use by name. Each one is placed on the map with an arrow
+- **Cameras.** Paired kiosks already report their webcams, and the admin panel lists them under each
+  screen with a name and what each records (step 2). Next, each one is placed on the map with an arrow
   for the way it looks, and given a job: workshop entry, workshop exit, both (a door kiosk), or a room.
 - **Classes.** A class is a room, a time (once, or every week) and the groups it is for: "Programming
   class, Tuesdays 19:00 to 21:00, programming room, for programming".
@@ -140,8 +143,8 @@ Additive, as the schema rules require:
   `Person.subteam` keeps the key, so existing people and backups stay valid.
 - `FloorPlan`: name, picture (optional), size.
 - `Room`: floor plan, name, kind, groups, outline on the plan, how long until someone unseen has left.
-- `Camera`: kiosk screen, name, job, room, position and direction on the plan, door area on its
-  picture.
+- `Camera`: today's `KioskCamera` (kiosk screen, webcam, name, entry/exit) gains a job, a room, a
+  position and direction on the plan, and a door area on its picture.
 - `RoomVisit`: person, room, came in, went out (empty while they are in), the cameras that saw them. It
   is kept apart from `AccessEvent`, so workshop hours, late nights and the 06:00 auto sign-out work
   exactly as they do now.
@@ -165,9 +168,9 @@ Backups include all of these. Restoring an older backup without them still works
 
 1. Done: several webcams per kiosk, each with a name and its own direction; any number of door kiosks
    on one server.
-2. Cameras on the server: kiosks report their cameras, and the admin panel lists them under each kiosk
-   screen and sets each one's job there instead of in each browser. A paired screen's name is used when
-   a camera has none.
+2. Done: cameras on the server. Paired kiosks report their webcams; the admin panel lists them under
+   each kiosk screen and sets which are used, their names and what each records. A paired screen's name
+   is used when a camera has none.
 3. Groups as an editable list.
 4. Map, rooms and room cameras: floor plans, rooms and cameras placed on them; `RoomVisit` with in and
    out; full-size, slower scans for room cameras; signing in and alerts; the live map.

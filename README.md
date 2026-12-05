@@ -72,7 +72,8 @@ only* at separate doors. `FC_MIN_FACE_SIZE` ignores faces far in the background.
 **Several cameras.** One kiosk computer can use up to four webcams at once. Choose **Cameras** above the
 preview, tick the webcams, give each one a name ("Front door") and say what it records: what the top of
 the page says, *Entry only* or *Exit only*. So one camera can face people as they come in and another
-face them as they leave, side by side on one screen. The choice is kept in that browser. Each camera
+face them as they leave, side by side on one screen. A paired kiosk screen keeps its cameras on the
+server (below); any other kiosk keeps them in its own browser. Each camera
 follows and names faces on its own. The panel shows one card per person, whichever camera saw them, and
 registration photos are taken by the camera that saw the person. The access log, its CSV export and the
 app show which camera recorded each entry and exit. Someone two cameras see at once is recorded once:
@@ -82,10 +83,15 @@ adds about ten small detection requests a second for the server (with three or f
 each), so use a PC as the server. Several webcams on one USB controller may need separate ports or a
 powered hub, and phones and tablets usually allow only one camera at a time.
 
-**Several doors.** Every kiosk is a screen of the same server, so a workshop with two doors can have a
-kiosk at each, on its own computer or tablet. There is nothing to sync: someone who signs in at the front
-door can sign out at the back door, and the other way round. Name each kiosk's camera under **Cameras**
-("Front door", "Back door") so the access log shows which door was used. A kiosk on a device other than
+**Several doors.** Every kiosk is a screen of the same server, so a workshop can have a kiosk at each
+door, on its own computer or tablet, and any number of them. There is nothing to sync: someone who signs
+in at the front door can sign out at the back door, and the other way round. Pair each one (**System →
+Kiosk screens**, from the browser that will run it) and name it after its door: a camera without a name
+of its own is recorded with the screen's name, so the access log shows which door was used. A paired
+screen reports its webcams to the server and keeps its cameras there. Each kiosk shows only its own
+cameras: one screen with three webcams shows all three, two screens show one each. Under **System →
+Kiosk screens**, **Set up** chooses a screen's webcams, their names and what each records, from any
+computer; the kiosk switches within half a minute, once nobody is at it. A kiosk on a device other than
 the server needs the server on HTTPS to use its camera (see
 [Using the camera from another device](#using-the-camera-from-another-device-https)). Cameras pointed at
 rooms, which record who comes in and goes out, with hours by room and class attendance by team, are
@@ -858,6 +864,9 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/captures/{token}/photo` | – | The face just saved (only for 30 minutes) |
 | `POST` | `/api/kiosk/register` | – | Profile fields (incl. `role`, `subteam`) + `images[]`, or `capture_token` to use the saved face → new guest or team member |
 | `GET` | `/api/kiosk/access` | – | Whether this browser may run the kiosk (`FC_KIOSK_ACCESS`) |
+| `GET` | `/api/kiosk/cameras` | – | This screen's cameras: `managed` (a paired screen), `device` (its name), `cameras` (`key`, `label`, `name`, `mode` `kiosk`/`in`/`out`, `used`) |
+| `POST` | `/api/kiosk/cameras/report` | – | `{"webcams": [{key, label}], "using": [...]}`: the webcams a paired screen sees and uses. A screen with no cameras set up yet keeps the ones it uses; after that a report only adds webcams. Unpaired kiosks store nothing |
+| `PUT` | `/api/kiosk/cameras` | paired screen | `{"cameras": [{key, label, name, mode, used}]}`: the kiosk's own **Cameras** choice (1 to 4 used) |
 | `POST` | `/api/auth/login` · `/logout` | – | Admin session |
 | `GET` | `/api/auth/session` | – | Who is signed in: username, name, role, whether the password must change |
 | `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions) |
@@ -876,7 +885,8 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `PATCH/DELETE` | `/api/admin/accounts/{id}` | admin role | Change role, turn off or on, delete |
 | `POST` | `/api/admin/accounts/{id}/reset-password` | admin role | New temporary password |
 | `GET` | `/api/admin/kiosk-devices` | admin | Paired kiosk screens |
-| `POST/DELETE` | `/api/admin/kiosk-devices[/{id}]` | admin role | Pair the calling browser as a kiosk / remove one |
+| `POST/DELETE` | `/api/admin/kiosk-devices[/{id}]` | admin role | Pair the calling browser as a kiosk / remove one (and its cameras) |
+| `PATCH` | `/api/admin/kiosk-devices/{id}` | mentor | `{"name", "cameras": [{id, used, name, mode}]}`: rename a screen, set up its cameras |
 | `GET` | `/api/admin/stats` · `/system` | admin | Overview numbers (incl. workshop status, team hours this week), engine and policy info |
 | `GET` | `/api/admin/hours` | admin | Today, this week and this season per team member, with days attended |
 | `GET` | `/api/admin/presence` | admin | Who is in now, members not in, unregistered faces today, late nights |
@@ -937,7 +947,7 @@ app/
     export.py          Everything as CSV files in a ZIP; the daily automatic export
     backup.py          Backups that can be restored (faces included); the daily backup
     accounts.py        Admin-panel accounts and roles, scrypt password hashes, temporary passwords
-    kiosk_devices.py   Paired kiosk screens (FC_KIOSK_ACCESS=paired)
+    kiosk_devices.py   Paired kiosk screens (FC_KIOSK_ACCESS=paired) and each one's cameras
   api/                 ── HTTP routers
     kiosk.py  auth.py  admin.py  deps.py
 web/

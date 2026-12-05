@@ -37,6 +37,9 @@ public final class Errors {
             case "weak_password": return context.getString(R.string.error_weak_password, e.params.optInt("min", 10));
             case "account_not_found": return context.getString(R.string.error_account_not_found);
             case "device_not_found": return context.getString(R.string.error_device_not_found);
+            case "camera_not_found": return context.getString(R.string.error_camera_not_found);
+            case "camera_needed": return context.getString(R.string.error_camera_needed);
+            case "too_many_cameras": return context.getString(R.string.error_too_many_cameras, e.params.optInt("max", 4));
             case "export_not_found": return context.getString(R.string.error_export_not_found);
             case "capture_not_found": return context.getString(R.string.error_capture_not_found);
             case "adjustment_not_found": return context.getString(R.string.error_adjustment_not_found);

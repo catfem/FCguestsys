@@ -111,6 +111,9 @@
     <string name="error_weak_password">Use at least %1$d characters.</string>
     <string name="error_account_not_found">This account no longer exists.</string>
     <string name="error_device_not_found">This kiosk screen was already removed.</string>
+    <string name="error_camera_not_found">That camera is no longer on this screen.</string>
+    <string name="error_camera_needed">Choose at least one camera.</string>
+    <string name="error_too_many_cameras">A kiosk uses at most %1$d cameras.</string>
     <string name="error_export_not_found">That export no longer exists.</string>
     <string name="error_capture_not_found">That saved photo is no longer available. Take new photos instead.</string>
     <string name="error_adjustment_not_found">Those points were already removed.</string>

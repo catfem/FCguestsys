@@ -22,6 +22,7 @@
 // Status texts (caption, camera state, connection) are kept as message keys, so a language
 // switch can re-render them instead of leaving stale text behind.
 import { api, buildForm } from '../lib/api.js';
+import { listCameras } from '../lib/camera.js';
 import { $, $$ } from '../lib/dom.js';
 import { formatLongDay, formatTime, percent } from '../lib/format.js';
 import {
@@ -29,7 +30,7 @@ import {
 } from '../lib/i18n.js';
 import { startClock } from '../lib/ui.js';
 import { keepScreenAwake } from '../lib/wakelock.js';
-import { chooseCameras, loadCameras } from './cameras.js';
+import { chooseCameras, fromServer, loadCameras } from './cameras.js';
 import { Feed } from './feeds.js';
 import { drawSnapshot } from './overlay.js';
 import {
@@ -42,6 +43,7 @@ const TIMING = {
   successIdle: 15000,
   groupIdle: 30000,
   statusPoll: 20000,
+  screenPoll: 20000, // a paired screen checks for camera changes made in the admin panel
 };
 const MODES = ['auto', 'in', 'out'];
 
@@ -95,6 +97,9 @@ const state = {
   // Last status messages as [key, vars], re-rendered on language change.
   caption: ['kiosk.caption.starting', {}],
   connection: null,
+  // A paired screen keeps its cameras on the server (see cameras.js): {managed, device}.
+  screen: { managed: false, device: null },
+  reported: false, // this screen's webcams were reported since its cameras last changed
 };
 
 /** One per webcam in use (see feeds.js); the first is the one people face to register. */
@@ -103,6 +108,7 @@ let feeds = [];
 /** Replace the feeds with one per camera in `setups` (see cameras.js), and start them. */
 function useCameras(setups, { start = true } = {}) {
   feeds.forEach((feed) => feed.stop());
+  state.reported = false;
   feeds = setups.map((setup, index) => new Feed({
     index,
     count: setups.length,
@@ -502,6 +508,8 @@ async function captureWithProgress(feed, count) {
 /** A camera started, failed or stopped: the state above the preview, and the caption. */
 function feedState(feed) {
   renderCameraState();
+  // Webcam names are only known once the browser may use the camera.
+  if (feed.state === 'live' && !state.reported) reportCameras();
   if (feeds.every((f) => f.state === 'error')) setCaption('kiosk.caption.cameraDown');
   else if (feed.state === 'live' && state.phase === 'live') setCaption('kiosk.caption.looking');
 }
@@ -511,7 +519,8 @@ function renderCameraState() {
   const live = feeds.filter((feed) => feed.state === 'live').length;
   const failed = feeds.filter((feed) => feed.state === 'error').length;
   const several = feeds.length > 1;
-  els.cameraName.textContent = several ? t('kiosk.cameras.count', { count: feeds.length }) : t('kiosk.cameraName');
+  els.cameraName.textContent = several ? t('kiosk.cameras.count', { count: feeds.length })
+    : feeds[0]?.setup.name || state.screen.device || t('kiosk.cameraName');
   let key = 'kiosk.cameraStarting';
   if (several && live) key = 'kiosk.cameras.live';
   else if (live) key = 'kiosk.cameraLive';
@@ -523,14 +532,73 @@ function renderCameraState() {
   else delete els.cameraDot.dataset.tone;
 }
 
+/** The cameras in use, by the device each one actually opened (the default one has no id yet). */
+const camerasInUse = () => feeds.map((feed) => ({
+  ...feed.setup,
+  deviceId: feed.camera.device?.deviceId || feed.setup.deviceId,
+  label: feed.camera.device?.label || feed.setup.label,
+}));
+
+/** What tells two choices of cameras apart: which webcams, their names and directions. */
+const camerasKey = (setups) => JSON.stringify(setups.map((s) => [s.deviceId, s.name || '', s.mode]));
+
 /** "Cameras": choose the webcams; the kiosk starts over with them. */
 async function openCameras() {
-  // The cameras in use, by the device each one actually opened (the default one has no id yet).
-  const inUse = feeds.map((feed) => ({ ...feed.setup, deviceId: feed.camera.device?.deviceId ?? feed.setup.deviceId }));
-  const chosen = await chooseCameras(inUse);
+  const save = state.screen.managed
+    ? async (choice) => {
+      const cameras = choice.map((c) => ({ key: c.deviceId, label: c.label.slice(0, 255), name: c.name || null, mode: c.mode, used: true }));
+      const screen = await api.put('/api/kiosk/cameras', { cameras });
+      state.screen.device = screen.device;
+      return fromServer(screen.cameras);
+    }
+    : null;
+  const chosen = await chooseCameras(camerasInUse(), { screen: state.screen.managed ? state.screen.device : null, save });
   if (!chosen || state.phase === 'locked') return;
   useCameras(chosen);
   goLive();
+}
+
+/**
+ * A paired screen tells the server which webcams it can see and which it uses, so they can be
+ * set up in the admin panel. The server answers with the screen's cameras as they are set up.
+ */
+async function reportCameras() {
+  if (!state.screen.managed || state.phase === 'locked') return;
+  state.reported = true;
+  try {
+    const webcams = (await listCameras()).slice(0, 16).map((d) => ({ key: d.deviceId, label: d.label.slice(0, 255) }));
+    const using = camerasInUse().filter((c) => c.deviceId)
+      .map((c) => ({ key: c.deviceId, label: (c.label || '').slice(0, 255), name: c.name || null, mode: c.mode }));
+    applyScreen(await api.post('/api/kiosk/cameras/report', { webcams, using }, { timeout: 8000 }));
+  } catch {
+    state.reported = false; // try again when a camera next starts, or at the next check
+  }
+}
+
+/**
+ * The screen's cameras as the server has them. Changes made in the admin panel are picked up
+ * while nobody is at the kiosk, never in the middle of someone signing in or registering.
+ */
+function applyScreen(screen) {
+  const was = state.screen.device;
+  state.screen = { managed: screen.managed, device: screen.device };
+  if (!screen.managed) return; // unpaired: keep the cameras chosen in this browser
+  const setups = fromServer(screen.cameras);
+  const idle = state.phase === 'live' && !allCards().length;
+  if (setups.length && idle && camerasKey(setups) !== camerasKey(camerasInUse())) {
+    useCameras(setups);
+    goLive();
+  } else if (was !== screen.device) {
+    renderCameraState();
+  }
+}
+
+async function checkScreen() {
+  if (!state.screen.managed || state.phase === 'locked') return;
+  try {
+    applyScreen(await api.get('/api/kiosk/cameras', null, { timeout: 8000 }));
+    if (!state.reported) reportCameras();
+  } catch { /* the scan loop reports connection problems */ }
 }
 
 function setCaption(key, vars = {}) {
@@ -740,9 +808,11 @@ async function init() {
   bindPanelActions();
   useCameras(loadCameras(), { start: false });
   els.camerasButton.addEventListener('click', openCameras);
-  // A webcam plugged back in: start the cameras that are waiting for theirs.
+  // A webcam plugged in or back in: start the cameras that are waiting for theirs, and tell
+  // the server (a paired screen) which webcams there are now.
   navigator.mediaDevices?.addEventListener?.('devicechange', () => {
     feeds.forEach((feed) => { if (!feed.stopped && !feed.camera.active) feed.startCamera(); });
+    reportCameras();
   });
   keepScreenAwake();
 
@@ -751,10 +821,19 @@ async function init() {
     lock();
     return;
   }
+  // A paired screen uses the cameras the server has for it, once it has any.
+  const screen = await api.get('/api/kiosk/cameras', null, { timeout: 8000 }).catch(() => null);
+  if (screen?.managed) {
+    state.screen = { managed: true, device: screen.device };
+    const setups = fromServer(screen.cameras);
+    if (setups.length) useCameras(setups, { start: false });
+    else renderCameraState();
+  }
   goLive();
   feeds.forEach((feed) => feed.start());
   pollStatus();
   setInterval(() => { if (!document.hidden) pollStatus(); }, TIMING.statusPoll);
+  setInterval(() => { if (!document.hidden) checkScreen(); }, TIMING.screenPoll);
 }
 
 init();

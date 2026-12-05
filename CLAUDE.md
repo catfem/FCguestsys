@@ -52,11 +52,16 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
   tracks; walk-by recognition; a person must leave the camera's view (`MIN_AWAY` 5 s) and
   `FC_SCAN_COOLDOWN_SECONDS` (15) must pass before being recorded again. Modes: auto, entry only,
   exit only. Anyone can register at the kiosk, one or several people at a time, as a member or a guest.
-- **Several cameras**: one kiosk can run up to 4 webcams ("Cameras" above the preview, kept in that
-  browser's `localStorage`): each has a name and records the kiosk's mode, entry only or exit only.
-  Scans send the name (`camera` form field), stored as `AccessEvent.camera` and shown in the access
-  log, CSV export and app. While someone stays in view of any camera, a different camera only repeats
-  their last passage, so overlapping entry and exit cameras don't flip them in and out.
+- **Several cameras**: one kiosk can run up to 4 webcams ("Cameras" above the preview): each has a
+  name and records the kiosk's mode, entry only or exit only. Scans send the name (`camera` form
+  field), stored as `AccessEvent.camera` and shown in the access log, CSV export and app. While someone
+  stays in view of any camera, a different camera only repeats their last passage, so overlapping
+  entry and exit cameras don't flip them in and out.
+- **Several kiosks** (one per door, any number, one server): a paired screen reports its webcams
+  (`/api/kiosk/cameras/report`) and keeps its cameras on the server (`KioskCamera`), set at the kiosk
+  or in the admin panel (System → Kiosk screens → Set up, `PATCH /api/admin/kiosk-devices/{id}`). The
+  kiosk polls every 20 s and switches only when nobody is at it. An unpaired kiosk keeps its cameras
+  in its browser's `localStorage`. A camera without a name is logged with the paired screen's name.
 - **Unknown faces**: every face found ends up recognised or saved as an unregistered capture (128-bit
   token, visible to the kiosk for 30 min, deleted after `FC_UNKNOWN_RETENTION_DAYS`=30 unless
   registered). Admins can register one or assign it to an existing person.
@@ -92,7 +97,8 @@ export and the daily backup. A failure is logged and retried.
 
 - `app/api/*` routers stay thin. Rules live in `app/services/*` and face code in `app/core/*`.
   Permissions come from dependencies in `app/api/deps.py` (`AccountDep`, `require_account` (viewers
-  read only, temporary password first), `MentorDep`, `AdminDep`, `kiosk_guard`).
+  read only, temporary password first), `MentorDep`, `AdminDep`, `kiosk_guard` (returns the paired
+  `KioskDevice` or None; `KioskScreenDep`)).
 - Errors are `ServiceError`s (`app/services/errors.py`) with a stable `code` and `params`. The pages
   translate the code (`errors.<code>` in both i18n catalogs); so does the app (`ui/Errors.java` plus
   strings in both languages, else it shows the English `detail`). A new code needs all of these.
@@ -132,7 +138,7 @@ only (where cloudflared connects from). `app/security.py` decides where a reques
 `on_local_network` (an explicit list of private ranges; Python's `is_private` also counts the
 documentation ranges, so it is not used).
 
-- Kiosk endpoints (detect, scan, register, capture photo) need a paired screen (an `fc_kiosk` cookie,
+- Kiosk endpoints (detect, scan, register, capture photo, cameras) need a paired screen (an `fc_kiosk` cookie,
   stored hashed, kept 5 years; the student cookie `fc_student` lasts 2) or the server's own screen.
   With `FC_KIOSK_ACCESS=open` that applies only on the local network, reached directly: through any
   tunnel or proxy, from a public address, or with `FC_PUBLIC_URL` set, pairing is always required
@@ -223,8 +229,9 @@ out (not seen for a while, at the last sighting) as `RoomVisit`s, apart from `Ac
 hours by room and team, and attendance at classes (a room, a time, the teams it is for) by team. Room
 cameras send full-size frames every few seconds, sign in registered people who missed the kiosk, alert
 mentors about unknown faces, and never sign anyone out of the workshop. Rooms and classes are for
-mentors and admins only. Already done: several named cameras per kiosk, and a kiosk at each door (all
-kiosks share one server). Next: camera settings on the server.
+mentors and admins only. Already done: several named cameras per kiosk, a kiosk at each door (all
+kiosks share one server), and paired screens' cameras kept on the server. Next: groups as an editable
+list.
 
 ## History (for context)
 

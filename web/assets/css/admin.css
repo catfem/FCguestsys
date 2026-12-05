@@ -429,6 +429,9 @@ body:not([data-role="admin"]) [data-requires="admin"] { display: none !important
 .section-note code { white-space: nowrap; }
 .facts-list dd a { word-break: break-all; }
 .device-list .who strong { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.screen-cameras { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.screen-cameras .tag { overflow-wrap: anywhere; }
+.device-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
 .kiosk-pair { margin-bottom: var(--s3); }
 .kiosk-pair .field-label { flex-basis: 100%; }
 
