@@ -1,8 +1,15 @@
 """Browsers set up as kiosks.
 
-When the server is reachable from the internet (FC_KIOSK_ACCESS=paired), the kiosk's endpoints
-answer only browsers a mentor set up as a kiosk, and the server's own screen. Without this,
-anyone who found the address could upload a photo and get a student's name and hours.
+A paired kiosk's endpoints answer only browsers a mentor set up as a kiosk, and the server's own
+screen. Without this, anyone who found the address could upload a photo and get a student's name
+and hours. Pairing is required with FC_KIOSK_ACCESS=paired, and always, whatever that says, for:
+
+- every request that came through a Cloudflare Tunnel or another proxy (it adds headers such as
+  CF-Connecting-IP that a visitor cannot remove), so opening a tunnel can never publish an open
+  kiosk, even before .env is changed and the server restarted;
+- every browser outside the local network (a forwarded port), and when FC_PUBLIC_URL is set.
+
+FC_KIOSK_ACCESS=open therefore only ever means "open to the workshop network".
 
 Setting up stores a random token in a long-lived, HTTP-only cookie on that browser; the
 database keeps only its SHA-256, so a copy of the database cannot be used as a kiosk key.
@@ -13,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import Request
 from sqlalchemy import select
@@ -20,12 +28,12 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import KioskDevice, utcnow
+from app.security import LOOPBACK, came_through_proxy, on_local_network
 from app.services.errors import ForbiddenError, NotFoundError
 
 COOKIE = "fc_kiosk"
 COOKIE_MAX_AGE = 5 * 365 * 24 * 3600
 TOUCH_EVERY = timedelta(minutes=5)
-LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
 def _hash(token: str) -> str:
@@ -35,10 +43,15 @@ def _hash(token: str) -> str:
 def is_local_screen(request: Request) -> bool:
     """A browser on the server itself (not a tunnel or proxy, which add forwarding headers)."""
     host = request.client.host if request.client else ""
-    forwarded = any(
-        h in request.headers for h in ("cf-connecting-ip", "x-forwarded-for", "forwarded")
-    )
-    return host in LOOPBACK and not forwarded
+    return host in LOOPBACK and not came_through_proxy(request)
+
+
+def kiosk_mode(settings: Settings, request: Request) -> Literal["open", "paired"]:
+    """ "paired" unless FC_KIOSK_ACCESS=open, the server is not published (FC_PUBLIC_URL) and
+    this browser is on the local network, reached directly (not through a tunnel or proxy)."""
+    if settings.kiosk_access == "open" and not settings.public_url and on_local_network(request):
+        return "open"
+    return "paired"
 
 
 class KioskDevices:
@@ -79,7 +92,7 @@ class KioskDevices:
     # ------------------------------------------------------------ access check
     def allows(self, request: Request) -> tuple[bool, KioskDevice | None]:
         device = self.find(request.cookies.get(COOKIE))
-        if self.settings.kiosk_access == "open":
+        if kiosk_mode(self.settings, request) == "open":
             return True, device
         return (device is not None or is_local_screen(request)), device
 

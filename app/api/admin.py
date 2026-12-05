@@ -67,7 +67,7 @@ from app.services.backup import Backups
 from app.services.captures import CaptureService
 from app.services.errors import NotFoundError
 from app.services.export import DataExport
-from app.services.kiosk_devices import COOKIE, COOKIE_MAX_AGE, KioskDevices
+from app.services.kiosk_devices import COOKIE, COOKIE_MAX_AGE, KioskDevices, kiosk_mode
 from app.services.learning import LearningMemory
 from app.services.ledger import Points, TeamCalendar
 from app.services.people import PeopleService
@@ -83,7 +83,7 @@ def stats(people: PeopleDep) -> Stats:
 
 
 @router.get("/system")
-def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo:
+def system_info(request: Request, settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo:
     return SystemInfo(
         app_name=settings.app_name,
         version=__version__,
@@ -108,7 +108,7 @@ def system_info(settings: SettingsDep, faces: FacesDep, db: DbDep) -> SystemInfo
         unknown_retention_days=settings.unknown_retention_days,
         season_start=settings.season_start_date().isoformat(),
         public_url=settings.public_url,
-        kiosk_access=settings.kiosk_access,
+        kiosk_access=kiosk_mode(settings, request),  # as it applies to this browser
     )
 
 

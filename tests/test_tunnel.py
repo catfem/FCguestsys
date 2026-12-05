@@ -13,12 +13,11 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.config import Settings
 from app.main import create_app
-from tests.conftest import FakeEngine
+from tests.conftest import FakeEngine, LanClient
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
@@ -201,7 +200,9 @@ def test_quick_tunnel_prints_its_address_and_checks_it(tmp_path, monkeypatch, ca
     out = capsys.readouterr()
     assert "https://brave-little-robot.trycloudflare.com/admin" in out.out
     assert checked == ["https://brave-little-robot.trycloudflare.com"]
-    assert "FC_KIOSK_ACCESS is not 'paired'" in out.err  # a public address: say so
+    # A public address: kiosks need pairing, written to .env before the address is shown.
+    assert helper.env_get("FC_KIOSK_ACCESS", tmp_path / ".env") == "paired"
+    assert "FC_KIOSK_ACCESS=paired" in out.out
     assert "trycloudflare" in (tmp_path / "tunnel.log").read_text(encoding="utf-8")
 
 
@@ -230,7 +231,7 @@ def test_allow_origin_and_paired_write_env(tmp_path, monkeypatch):
 # ------------------------------------------------------------------- CORS
 def test_cors_lets_listed_sites_read_the_public_api(settings):
     settings = settings.model_copy(update={"cors_origins": "https://8806web.example.org"})
-    with TestClient(create_app(settings, FakeEngine())) as client:
+    with LanClient(create_app(settings, FakeEngine())) as client:
         allowed = {"Origin": "https://8806web.example.org"}
         status = client.get("/api/kiosk/status", headers=allowed)
         assert status.headers["access-control-allow-origin"] == "https://8806web.example.org"

@@ -24,18 +24,17 @@ Only the latest `main` branch and the latest release get security fixes.
 
 In scope, for example:
 
-- Getting around sign-in, account roles (viewer, mentor, admin) or kiosk pairing
-  (`FC_KIOSK_ACCESS=paired`)
+- Getting around sign-in, account roles (viewer, mentor, admin) or kiosk pairing (required through
+  a tunnel and from the internet, and everywhere with `FC_KIOSK_ACCESS=paired`)
 - Reading names, faces, embeddings, hours or exports without the right account
 - Session, cookie or password-handling flaws; injection; path traversal (exports, photos)
 - The installers writing unsafe files or settings; the Android app trusting the wrong certificate
 
 Known limitations, not vulnerabilities:
 
-- **No liveness detection.** A printed photo or a phone screen may be recognised. The system is a
-  sign-in book and hours counter, not a door lock; see the README.
-- Running a server reachable from the internet with `FC_KIOSK_ACCESS=open` exposes the kiosk to
-  anyone. The README and the server's start-up warning say to use `paired`.
+- **Anti-spoofing is not perfect.** The kiosk refuses most photos and phone screens held up to the
+  camera, but a good print or screen can still get through. The system is a sign-in book and hours
+  counter, not a door lock; see the README.
 - Self-signed certificates on the workshop network (`--https`) show a browser warning by design.
 - Flooding the server with requests.
 
@@ -43,8 +42,9 @@ Known limitations, not vulnerabilities:
 
 - Give every person their own account. Use the *viewer* role for people who only need to look.
 - Set `FC_SECRET_KEY` (the installers do), and use passwords of 10 characters or more.
-- To reach the server from outside the workshop, prefer a Cloudflare Tunnel over port forwarding, and
-  set `FC_KIOSK_ACCESS=paired` (`install.sh --public-url …` does both). See README, "Deploying".
+- To reach the server from outside the workshop, prefer a Cloudflare Tunnel over port forwarding.
+  Kiosks reached through a tunnel or from the internet always need pairing; `install.sh
+  --public-url …` and the tunnel script also set `FC_KIOSK_ACCESS=paired`. See README, "Deploying".
 - `data/` holds the database, the face data and the daily exports. Back it up somewhere encrypted,
   and do not commit it.
 - Delete people who leave the team, and keep `FC_UNKNOWN_RETENTION_DAYS` as short as the team needs.

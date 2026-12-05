@@ -337,12 +337,12 @@ def allow_origins(origins: list[str]) -> None:
     ok("Web pages on " + ", ".join(merged) + " may call the API (FC_CORS_ORIGINS)")
 
 
-def kiosk_warning() -> None:
+def require_pairing() -> None:
+    """Every tunnel publishes the kiosk, so kiosks must be paired: .env says so. The server does
+    not wait for that (or a restart): it asks for pairing on every request through a tunnel."""
     if env_get("FC_KIOSK_ACCESS") != "paired":
-        warn(
-            "FC_KIOSK_ACCESS is not 'paired': anyone with the address can use the kiosk camera and "
-            "see names. Run with --paired (then restart the server) before sharing the address."
-        )
+        env_set("FC_KIOSK_ACCESS", "paired")
+    ok("Kiosks need pairing: only screens an admin pairs use the camera (FC_KIOSK_ACCESS=paired)")
 
 
 def restart_hint() -> None:
@@ -358,6 +358,7 @@ def restart_hint() -> None:
 def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
     step(3, "Quick tunnel")
     info("A temporary address, no account needed. It stops with this window (Ctrl+C).")
+    require_pairing()
     command = [str(cloudflared), "tunnel", "--no-autoupdate", "--url", local]
     if local.startswith("https:"):
         command.append("--no-tls-verify")  # our own self-signed certificate
@@ -391,7 +392,7 @@ def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
         info(_style("1", f"Kiosk:  {url}/"))
         info(_style("1", f"Admin:  {url}/admin"))
         info(f"API:    {url}/api/…   (log: {LOG})")
-        kiosk_warning()
+        info("A kiosk screen opened at this address needs pairing first: Admin -> System.")
         step(4, "Checking GET and POST through the tunnel")
         if not check(url, attempts=12):
             warn("The tunnel is running, but the checks failed (see above).")
@@ -440,9 +441,8 @@ def named(args: argparse.Namespace, cloudflared: Path, local: str | None) -> int
         env_set("FC_PUBLIC_URL", args.url)
         ok(f"FC_PUBLIC_URL={args.url}")
     url = args.url or env_get("FC_PUBLIC_URL")
-    if args.url or args.paired:
-        env_set("FC_KIOSK_ACCESS", "paired")
-        ok("Only kiosk screens an admin pairs can use the camera (FC_KIOSK_ACCESS=paired)")
+    require_pairing()
+    if args.url:
         restart_hint()
     info("In the Cloudflare dashboard, the tunnel's public hostname must point at")
     info(
@@ -555,7 +555,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--paired",
         action="store_true",
-        help="set FC_KIOSK_ACCESS=paired (only paired kiosk screens)",
+        help=argparse.SUPPRESS,  # every tunnel sets FC_KIOSK_ACCESS=paired; kept for old scripts
     )
     parser.add_argument(
         "--allow-origin", type=check_origin, action="append", default=[], metavar="ORIGIN",
@@ -580,10 +580,6 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if check(args.check) else 1
         if args.allow_origin:
             allow_origins(args.allow_origin)
-            restart_hint()
-        if args.paired and not args.token:
-            env_set("FC_KIOSK_ACCESS", "paired")
-            ok("Only kiosk screens an admin pairs can use the camera (FC_KIOSK_ACCESS=paired)")
             restart_hint()
 
         step(1, "cloudflared")

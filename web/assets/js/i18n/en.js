@@ -877,7 +877,7 @@ export default {
       modePaired: 'Paired screens only',
       modeOpen: 'Any browser',
       pairedText: 'Only screens paired here can use the camera and see names, so the server is safe on a public address.',
-      openText: 'Any browser that can reach the server can run the kiosk. Fine on the workshop network; use paired mode before publishing it on the internet.',
+      openText: 'Any browser on the workshop network can run the kiosk. Through the tunnel or from the internet, a screen always needs pairing first.',
       publicUrl: 'Public address',
       useThis: 'Use this browser as a kiosk',
       name: 'Screen name',
@@ -895,7 +895,7 @@ export default {
       removeText: 'That screen stops working as a kiosk until it is paired again.',
       removeThisText: 'This browser stops working as a kiosk until it is paired again.',
       removed: 'Removed {name}.',
-      none: 'No paired screens. They are only needed with FC_KIOSK_ACCESS=paired.',
+      none: 'No paired screens. Screens on the workshop network do not need one; through the tunnel or from the internet they do.',
       noneLocked: 'No paired screens yet, so no kiosk can sign anyone in. Pair a screen from the browser that will run it.',
     },
 

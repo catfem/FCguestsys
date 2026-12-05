@@ -159,8 +159,8 @@ def create_app(
 
         if settings.kiosk_access == "open" and settings.public_url:
             logger.warning(
-                "FC_PUBLIC_URL is set but FC_KIOSK_ACCESS=open: anyone who finds the address can "
-                "use the kiosk. Set FC_KIOSK_ACCESS=paired."
+                "FC_PUBLIC_URL is set, so kiosks need pairing although FC_KIOSK_ACCESS=open. "
+                "Set FC_KIOSK_ACCESS=paired to say so."
             )
         logger.info("Loaded %d face samples using %s", len(faces.index), faces.description)
         if faces.liveness_description:

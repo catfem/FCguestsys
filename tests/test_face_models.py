@@ -9,7 +9,6 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.config import Settings
@@ -25,7 +24,17 @@ from app.core.recognizers import (
 )
 from app.main import create_app
 from app.models import FaceSample, UnknownSample
-from tests.conftest import ADMIN, BLUE, GREEN, RED, FakeEngine, make_image, register, scan
+from tests.conftest import (
+    ADMIN,
+    BLUE,
+    GREEN,
+    RED,
+    FakeEngine,
+    LanClient,
+    make_image,
+    register,
+    scan,
+)
 
 EXTRA = replace(MOBILEFACENET, dim=4)
 
@@ -118,7 +127,7 @@ def test_scores_are_put_on_sface_scale_then_weighed():
 # -------------------------------------------------------------- the server
 @pytest.fixture
 def two_models(settings):
-    with TestClient(create_app(settings, TwoModelEngine())) as client:
+    with LanClient(create_app(settings, TwoModelEngine())) as client:
         assert client.post("/api/auth/login", json=ADMIN).status_code == 200
         yield client
 
@@ -151,7 +160,7 @@ def test_both_models_are_saved_with_each_face_and_weighed(two_models):
 
 
 def test_faces_saved_before_a_model_was_on_get_it_from_their_photo(settings):
-    with TestClient(create_app(settings, FakeEngine())) as one_model:
+    with LanClient(create_app(settings, FakeEngine())) as one_model:
         amy = register(one_model, RED, full_name="Amy").json()["person"]
         stranger = _capture(one_model, BLUE)["capture"]
         assert {m for m, _ in _rows(one_model, FaceSample) + _rows(one_model, UnknownSample)} == {
@@ -159,7 +168,7 @@ def test_faces_saved_before_a_model_was_on_get_it_from_their_photo(settings):
         }
 
     engine = TwoModelEngine()
-    with TestClient(create_app(settings, engine)) as two_models:
+    with LanClient(create_app(settings, engine)) as two_models:
         assert engine.computed == 3 + 1  # Amy's three photos and the stranger's one, at start
         rows = _rows(two_models, FaceSample) + _rows(two_models, UnknownSample)
         assert {models for models, _ in rows} == {"mobilefacenet"}
@@ -168,18 +177,18 @@ def test_faces_saved_before_a_model_was_on_get_it_from_their_photo(settings):
         assert again["token"] == stranger["token"] and again["new"] is False  # still known
 
     engine = TwoModelEngine()
-    with TestClient(create_app(settings, engine)):
+    with LanClient(create_app(settings, engine)):
         assert engine.computed == 0  # kept from last time
 
     # Back to one model (say the file went missing): everything still works.
-    with TestClient(create_app(settings, FakeEngine())) as one_model:
+    with LanClient(create_app(settings, FakeEngine())) as one_model:
         assert scan(one_model, RED).json()["person"]["id"] == amy["id"]
         assert {m for m, _ in _rows(one_model, FaceSample)} == {"mobilefacenet"}  # kept
 
 
 def test_a_model_without_weight_is_not_used(settings):
     settings = settings.model_copy(update={"face_models": "sface:1"})
-    with TestClient(create_app(settings, TwoModelEngine())) as client:
+    with LanClient(create_app(settings, TwoModelEngine())) as client:
         faces: FaceService = client.app.state.faces
         assert faces.fusion.describe() == "SFace"
         assert faces.fusion.weights == {"sface": 1.0, "mobilefacenet": 0.0}
