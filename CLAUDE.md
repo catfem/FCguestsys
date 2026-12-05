@@ -2,9 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-FCguestsys is Team 8806's workshop sign-in: a kiosk recognises faces and signs people in and out,
-mentors run it from an admin panel and an Android app. Python 3.12+ (FastAPI, SQLAlchemy, OpenCV),
-plain browser JavaScript, and Java for the app.
+FCguestsys is FRC Team 8806 (OLPDL, Our Lady of Providence High School, Taipei) workshop sign-in. A
+browser kiosk recognises faces and signs people in and out. Mentors run it from a web admin panel and
+a native Android app. Most people in it are minors: treat names, faces and embeddings as sensitive.
+Mentors have agreed to the system's use, so there are deliberately **no consent records**. It is a
+sign-in book and hours counter, not a door lock.
+
+Stack: Python 3.12+ (FastAPI, SQLAlchemy, OpenCV DNN with ONNX models), plain browser JavaScript, Java
+for Android. Everything user-facing is in English and Traditional Chinese (zh-Hant).
 
 ## Commands
 
@@ -15,7 +20,7 @@ python scripts/seed_demo.py --lang en  # fictional demo team into an empty datab
 uvicorn app.main:create_app --factory --reload
 ```
 
-What CI runs (run all of it before pushing):
+What CI runs (`.github/workflows/ci.yml`); run all of it before pushing:
 
 ```bash
 ruff check . && ruff format --check .
@@ -30,72 +35,182 @@ android/test/qr_test.sh                            # the app's QR reader reads t
 Android (JDK 17+, SDK platform 35 and build-tools 35, no Gradle):
 
 ```bash
-ANDROID_HOME=~/Android/Sdk ./android/build.sh      # or set ANDROID_PLATFORM / ANDROID_BUILD_TOOLS directly
+ANDROID_HOME=~/Android/Sdk ./android/build.sh      # or set ANDROID_PLATFORM and ANDROID_BUILD_TOOLS directly
 ```
 
-Backups from a shell: `python -m app.backup save | restore FILE | list`.
+Other tools: `python -m app.backup save|restore FILE|list` (backups), `scripts/accounts.py` (accounts
+from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` / `install.cmd`
+(installers). The `pip-audit` dependency audit last found nothing; it is not in CI.
+
+## What the system does
+
+- **People**: team members (student or mentor, subteam marketing/engineering/programming, class or
+  job) and guests (visiting team, sponsor, parent, alumni, other; pass of `FC_GUEST_PASS_HOURS`).
+  Status active, pending (`FC_REQUIRE_USER_APPROVAL`) or disabled.
+- **Kiosk** (`/`): webcam frames go to `/api/kiosk/detect` (~10/s, face boxes only) and
+  `/api/kiosk/scan` (recognise up to `FC_KIOSK_MAX_FACES`=5 faces, sign each in or out). Multi-face
+  tracks; walk-by recognition; a person must leave the camera's view (`MIN_AWAY` 5 s) and
+  `FC_SCAN_COOLDOWN_SECONDS` (15) must pass before being recorded again. Modes: auto, entry only,
+  exit only. Anyone can register at the kiosk, one or several people at a time, as a member or a guest.
+- **Unknown faces**: every face found ends up recognised or saved as an unregistered capture (128-bit
+  token, visible to the kiosk for 30 min, deleted after `FC_UNKNOWN_RETENTION_DAYS`=30 unless
+  registered). Admins can register one or assign it to an existing person.
+- **Learning**: confident kiosk matches (0.15 above the threshold and 0.15 ahead of the runner-up)
+  become extra samples, at most one per person per hour, up to `FC_KIOSK_LEARNED_SAMPLES`=5. They are
+  marked "Kiosk" in the admin panel and the app.
+- **Hours and nights**: visits are paired from in/out events in `Asia/Taipei`. The workshop never
+  closes on anyone: past `FC_CLOSING_TIME` (00:00) it stays open while anyone is in. Mentors still in
+  get a phone notification; anyone in after midnight shows red ("late night"). People who never signed
+  out are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00) with the exit recorded at closing time. A
+  closing time before 06:00 belongs to the previous evening.
+- **Admin panel** (`/admin`): overview, in & out (presence, late nights), people, hours, calendar,
+  points ledger, access log, accounts, messages, system (kiosk screens, data export, backup and
+  restore). Account roles: viewer (read only), mentor (changes), admin (accounts, backups,
+  maintenance). The first admin comes from `FC_ADMIN_USERNAME`/`FC_ADMIN_PASSWORD`.
+- **Phones**: a QR code (`fcguestsys://link?s=<server>&t=<code>[&p=<cert pin>]`, one-time, 10 min,
+  stored hashed) signs the app in as an account, or links a student's phone (student mode, a
+  long-lived HTTP-only cookie). Students message mentors from the app. A mentor's app checks
+  `GET /api/auth/alerts` every 15 minutes (`LateNightJob`) for closing-time notifications.
+- **Data out**: daily ZIP of CSVs (`FC_AUTO_EXPORT_DAYS`=14 kept) and daily full backups
+  (`FC_AUTO_BACKUP_DAYS`=7 kept) in `data/`. A backup holds everything (faces, embeddings, accounts)
+  and can be restored on the same or a new server; installers back up before changing an install
+  and take `--restore FILE` / `-Restore FILE`.
 
 ## Architecture
 
-**Backend (`app/`).** `app/main.py:create_app` is a factory; its lifespan builds the face engine,
-loads every face embedding into an in-memory index (`app/core/index.py`), and keeps per-process
-state on `app.state` (sightings, liveness and learning memory, login throttle). So the server is one
-process: no multiple workers, and data changed behind its back (a CLI restore) needs a restart. A
-background task (`_closing_watch`) runs every minute: late-night alerts, auto sign-out, purging old
-unregistered faces, the daily export and the daily backup.
+**Backend (`app/`).** `app/main.py:create_app` is a factory. Its lifespan builds the face engine, loads
+every embedding into an in-memory index (`app/core/index.py`), and keeps per-process state on
+`app.state` (sightings, liveness and learning memory, login throttle). So the server is a single
+process: never multiple workers, and data changed behind its back (a CLI restore) needs a restart.
+`_closing_watch` runs every minute: late-night notes, auto sign-out, purging old captures, the daily
+export and the daily backup. A failure is logged and retried.
 
-- `app/api/*` routers stay thin; rules live in `app/services/*`; face code in `app/core/*`.
-  Permissions come from dependencies in `app/api/deps.py` (any account, viewers read-only, mentor,
-  admin, `kiosk_guard`).
-- Errors are `ServiceError`s (`app/services/errors.py`) with a stable `code` and `params`. The web
-  pages translate the code (`errors.<code>` in both i18n catalogs) and so does the app
-  (`android/.../ui/Errors.java` plus strings in both languages). A new code needs all of these.
-- `app/core/service.py:FaceService` wraps detection (YuNet), recognition (SFace weighed with
-  MobileFaceNet, `FC_FACE_MODELS`, see `recognizers.py`) and anti-spoofing (MiniFASNet,
-  `liveness.py`). `app/services/access.py` turns one kiosk frame into sign-ins and sign-outs
-  (cooldowns, still-in-view rule, unknown-face captures, learning extra samples).
-- Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is
-  cached; scripts and CLIs construct `Settings()` themselves.
-- Database: models in `app/models.py`, no migrations. `upgrade_schema` creates new tables and adds
-  new nullable columns at start-up, so schema changes must be additive only (never rename or drop).
-  Backups (`app/services/backup.py`) dump every table to JSONL in a ZIP and must keep restoring
-  older backups.
+- `app/api/*` routers stay thin. Rules live in `app/services/*` and face code in `app/core/*`.
+  Permissions come from dependencies in `app/api/deps.py` (`AccountDep`, `require_account` (viewers
+  read only, temporary password first), `MentorDep`, `AdminDep`, `kiosk_guard`).
+- Errors are `ServiceError`s (`app/services/errors.py`) with a stable `code` and `params`. The pages
+  translate the code (`errors.<code>` in both i18n catalogs); so does the app (`ui/Errors.java` plus
+  strings in both languages, else it shows the English `detail`). A new code needs all of these.
+- Faces: `app/core/service.py:FaceService` wraps YuNet detection, recognition by SFace weighed with
+  MobileFaceNet (`FC_FACE_MODELS`, default `sface:0.3,mobilefacenet:0.7`, see `recognizers.py`;
+  cosine `FC_MATCH_THRESHOLD`=0.40) and anti-spoofing with MiniFASNet (`FC_LIVENESS_MODELS`, default
+  `minifasnetv2:0.25,minifasnetv1se:0.75`, threshold 0.5 averaged over a person's last 3 scans within
+  10 s, `liveness.py`). A refused face is logged as `spoof` and never learned, saved or registered.
+  Missing model files are left out with a warning. MobileFaceNet (InsightFace buffalo_sc) is licensed
+  for non-commercial research only. MiniFASNet weights are converted to ONNX by
+  `scripts/minifasnet.py` (no PyTorch, output pinned by SHA-256).
+- `app/services/access.py` turns one kiosk frame into sign-ins and sign-outs. Related services:
+  `captures.py` (unknown faces), `learning.py`, `attendance.py` (hours, auto sign-out),
+  `presence.py` (late nights), `ledger.py` (points), `phone_links.py`, `messages.py`, `alerts.py`
+  (what the app notifies about), `export.py`, `backup.py`.
+- Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is cached
+  with `lru_cache`, so scripts and CLIs construct `Settings()` themselves. Defaults worth knowing:
+  `FC_ADMIN_PASSWORD` is `admin`, `FC_KIOSK_ACCESS` is `open`, the season starts 1 September unless
+  `FC_SEASON_START` is set, and an empty `FC_SECRET_KEY` means a random key per start (every session
+  ends on restart; installers write a fixed one).
+- Database: models in `app/models.py`, SQLite by default, no migrations. `upgrade_schema` creates new
+  tables and adds new nullable columns at start-up, so schema changes must be additive only (never
+  rename or drop). Enums are `StrEnum`s.
+- Backups (`app/services/backup.py`): a ZIP with `manifest.json` (`format: "fcguestsys-backup"`,
+  `format_version` 1, app version, table counts) and `tables/<name>.jsonl`. Enums are encoded by value,
+  bytes as base64, datetimes in ISO format. A restore runs in one transaction after saving a
+  `before-restore` backup, resets Postgres sequences, and must keep reading older backups.
+- Accounts: scrypt hashes, a dummy hash for unknown usernames, temporary passwords
+  (`xxxx-xxxx-xxxx`) that must be changed. Changing a password, role or status bumps
+  `session_version`, which ends other sessions. Sessions are a signed `fc_admin` cookie (8 h).
 
-**Internet exposure.** The server is often published through a Cloudflare Tunnel
-(`scripts/tunnel.py`). `app/security.py` decides where a request comes from (`came_through_proxy`,
-`on_local_network`). Kiosk endpoints require a paired screen through any tunnel or proxy, from
-outside the local network, or with `FC_PUBLIC_URL` set, whatever `FC_KIOSK_ACCESS` says
-(`app/services/kiosk_devices.py:kiosk_mode`). `app/main.py` also refuses cross-site changes
-(`Sec-Fetch-Site`/`Origin`), serves the API docs only on the local network, and the placeholder
-admin password only signs in locally (`app/api/auth.py`). Keep these rules intact.
+**Internet exposure (keep these rules intact).** The server is often published through a Cloudflare
+Tunnel (`scripts/tunnel.py`; quick tunnels on `*.trycloudflare.com`, or a named tunnel with
+`FC_PUBLIC_URL`). uvicorn runs with `--proxy-headers`, which trusts `X-Forwarded-*` from 127.0.0.1
+only (where cloudflared connects from). `app/security.py` decides where a request comes from:
+`came_through_proxy` (CF-Connecting-IP, CF-Ray, X-Forwarded-For, X-Real-IP, Forwarded) and
+`on_local_network` (an explicit list of private ranges; Python's `is_private` also counts the
+documentation ranges, so it is not used).
 
-**Web pages (`web/`).** Plain HTML, CSS and ES modules: no build step, no framework, no CDN (the
-kiosk must work without internet). `web/assets/js/lib` is shared (API client, DOM builder `h()`,
-i18n), `kiosk/` is the kiosk (camera, scanner, face tracks), `admin/` is one module per admin page.
-Every visible string goes through `t('…')` with the same key in `i18n/en.js` and `i18n/zh-Hant.js`.
-Controls that change data carry `dataset: { requires: 'mentor' }` (or `'admin'`); the page only
-hides them, the server enforces it. Check page changes in both languages and at ~390 px width.
+- Kiosk endpoints (detect, scan, register, capture photo) need a paired screen (an `fc_kiosk` cookie,
+  stored hashed, 5 years; the student cookie `fc_student` lasts 2) or the server's own screen. With `FC_KIOSK_ACCESS=open` that applies only on the
+  local network, reached directly: through any tunnel or proxy, from a public address, or with
+  `FC_PUBLIC_URL` set, pairing is always required (`kiosk_devices.py:kiosk_mode`). Every tunnel also
+  writes `FC_KIOSK_ACCESS=paired`. `config`, `status` (counts only) and `access` stay public.
+- The first admin's placeholder password (`change-me`, `admin`, or anything under 10 characters) only
+  signs in from the local network (`app/api/auth.py`, code `placeholder_password_remote`).
+- `app/main.py` refuses POST/PUT/PATCH/DELETE that another site made a browser send (`Sec-Fetch-Site`,
+  else `Origin` against Host, X-Forwarded-Host and `FC_PUBLIC_URL`, code `cross_site`). A sibling
+  subdomain is the "same site" for SameSite cookies, and FastAPI only parses JSON bodies sent as
+  `application/json`, so multipart uploads (backup restore) were the gap. The app and scripts send
+  neither header.
+- `/docs`, `/redoc` and `/openapi.json` are served only on the local network. HSTS is sent only on the
+  `FC_PUBLIC_URL` host, never on the LAN, where `--https` uses a self-signed certificate.
+- Sign-in is throttled per client address (5 failures per 5 min, shared by `/api/auth/link`).
+  Security headers and CSP (`script-src 'self'`, no inline scripts) are in `SECURITY_HEADERS`.
+- Known limits: the per-address throttle doesn't stop guessing from many addresses (Cloudflare Access
+  on `/admin` and `/api/admin` is the suggested second lock). In Docker with cloudflared in another
+  container, all tunnel visitors share one address for the throttle.
 
-**Android app (`android/`).** Java with no libraries, built with `aapt2`/`javac`/`d8` by
-`android/build.sh`; Java warnings fail the build (`-Werror`). Screens are native views built in code
-(`ui/Ui.java`), talk to the same JSON API as the admin panel through `net/Api.java`, and run server
-calls through `Async`. Strings live in `res/values/` and `res/values-b+zh+Hant/` with the same names.
-A push to `main` that changes `android/**` publishes a GitHub release (`android/ci_release.sh`); the
-app updates itself from the latest one.
+**Web pages (`web/`).** Plain HTML, CSS and ES modules: no build step, no framework, no CDN (fonts are
+vendored; the kiosk must work without internet). `web/assets/js/lib` is shared (`api.js`, the DOM
+builder `h()` in `dom.js` (never `innerHTML`), `i18n.js`, `qr.js` encoder), `kiosk/` is the kiosk
+(camera, scanner, tracker, face tracks, views), and `admin/` has one module per admin page. Every
+visible string goes through `t('…')` with the same key in `i18n/en.js` and `i18n/zh-Hant.js`.
+Controls that change data carry `dataset: { requires: 'mentor' }` (or `'admin'`): the page only hides
+them, the server enforces the rule. Check page changes in both languages, on desktop and at ~390 px
+(nothing may scroll sideways).
 
-**Installers.** `install.sh` (Linux/macOS) and `install.ps1` (Windows) share
-`scripts/install_helper.py`. `install.ps1` is Authenticode-signed: any edit breaks the signature and
-the Windows CI job until a maintainer signs it again (see CONTRIBUTING.md). Keep it ASCII with CRLF.
+**Android app (`android/`).** Java with no libraries, compiled with `javac --release 11 -Werror`,
+`aapt2` and `d8` by `android/build.sh`. Java warnings fail the build. Screens are native views built in
+code (`ui/Ui.java`, `screens/*`, `MainActivity` with four tabs). They talk to the same JSON API as the
+admin panel through `net/Api.java` (`Http`, `Cookies`, `Server` holds the address and certificate
+pin), run server calls through `Async`, and show errors with `ui/Errors.java`. `qr/` holds a QR
+decoder for linking. `Updater`/`UpdateJob` install updates from the latest GitHub release.
+Strings live in `res/values/` and `res/values-b+zh+Hant/` with the same names and arguments. The app
+targets SDK 35 (edge to edge): `Ui.padForSystemBars` adds the system-bar insets to a view's own
+padding. The kiosk itself stays in a browser. `android/VERSION` holds major.minor; CI adds the run
+number. A push to `main` that changes `android/**` publishes a release `v<major.minor.run>` with
+`8806-workshop.apk` (`android/ci_release.sh`). `android/keystore.jks*` is the local signing key and is
+gitignored. The only in-repo Android test is the QR reader test. Screens have been checked with a
+Robolectric screenshot harness kept outside the repo.
+
+**Installers and deployment.** `install.sh` (Linux/macOS, systemd service) and `install.ps1` (Windows,
+scheduled task, launched by `install.cmd`) share `scripts/install_helper.py`. They create the venv,
+download models, write `.env` (mode 600, a generated `FC_SECRET_KEY`), optionally set up HTTPS with a
+self-signed certificate (`--https`), `--public-url` (sets `FC_PUBLIC_URL` and paired kiosks), and
+`--restore`. `install.ps1` is Authenticode-signed with `install-signing.cer`, and CI checks the
+signature on Windows. Any edit breaks it until a maintainer signs it again (osslsigncode or
+`Set-AuthenticodeSignature`, see CONTRIBUTING.md). Keep it ASCII with CRLF (`.gitattributes`). Docker:
+`Dockerfile` and `compose.yaml`.
 
 ## Tests
 
-`tests/conftest.py` provides a `FakeEngine` (each vertical stripe of one colour is a "face"), so API
-tests need no models; `make_image`/`make_stripes` build frames. Use `LanClient`, not a bare
-`TestClient`: it gives the client a workshop-network address, which open kiosks require.
-`tests/test_engine_integration.py` and some liveness/model tests use the real models when present.
+`tests/conftest.py` has a `FakeEngine` (each vertical stripe of one colour is a "face"; black is
+background), `make_image`/`make_stripes` to build frames, and the helpers `register()` and `scan()`.
+Use `LanClient` rather than a bare `TestClient`: it gives the client a workshop-network address, which
+open kiosks require (`client=("127.0.0.1", …)` plus tunnel headers simulates cloudflared).
+`tests/test_internet.py` covers the internet-exposure rules. `test_engine_integration.py` and some
+model tests use the real models when they are downloaded. With osslsigncode installed, `pytest` also
+checks the `install.ps1` signature.
 
-## Rules from CONTRIBUTING.md
+## Conventions
 
-- Never commit real people's photos, names, databases (`data/`), exports, `.env`, `*.pfx` or the
-  Android keystore (`android/keystore.jks*`). Demo people are fictional; test images are generated.
-- Commit messages: a short summary line, then what changed and why.
+- Never commit real people's photos, names, databases (`data/`), exports, `.env`, `*.pfx`/`*.pass`
+  or the Android keystore. Demo people are fictional; test images are generated in code.
+- Writing style (docs, messages, UI text): plain, concrete and short; say what happens and why.
+  Translate every new UI string, error code and app string into zh-Hant as well.
+- Commits: a short summary line (under ~70 characters), then what changed and why; one topic per
+  pull request. Pull request bodies have been written as "What changes" (per commit) and "How it was
+  checked" (tests, browser, live server, CI).
+- Work lands on `main` through pull requests merged with a merge commit after CI passes. The
+  maintainer usually asks for the whole sequence: open the PR, merge it, watch CI on `main` and the
+  app release. Don't open or merge a PR unless asked. GitHub access here is `gh api` (REST) only.
+  CI can be started on a branch with
+  `gh api -X POST repos/catfem/FCguestsys/actions/workflows/ci.yml/dispatches -f ref=<branch>`
+  (likewise `android.yml`); a PR is merged with
+  `gh api -X PUT repos/catfem/FCguestsys/pulls/<n>/merge -f merge_method=merge`.
+
+## History (for context)
+
+Recent pull requests to `main` (catfem/FCguestsys): #21 and earlier, the kiosk, admin panel, Android
+app, phone linking, messages and updater. #22, kiosk recognition fixes (every face named or saved,
+smooth face box), learning from the kiosk, the two-model recognition, anti-spoofing, backup and
+restore. #23, the Android "Can't reach the server" page lost its margins (insets replaced padding).
+#24, kiosks forced to pairing through tunnels, plus the placeholder-password, cross-site and API-docs
+fixes from a security review. The latest app release was v2.3.41.
