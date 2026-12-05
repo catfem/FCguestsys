@@ -97,6 +97,7 @@
     <string name="error_view_only">這個帳號只能檢視，無法修改。</string>
     <string name="error_admin_only">只有管理員可以這麼做。</string>
     <string name="error_password_change_required">請先設定你自己的密碼。</string>
+    <string name="error_placeholder_password_remote">這個帳號還在用伺服器設定裡的初始密碼。請在工作室內網登入，先設定新密碼。</string>
     <string name="error_kiosk_not_paired">這個螢幕尚未設定為簽到機。</string>
     <string name="error_username_taken">帳號 %1$s 已有人使用。</string>
     <string name="error_invalid_username">帳號須為 2–40 個小寫英文字母、數字、點、連字號或底線。</string>

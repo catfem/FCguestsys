@@ -41,7 +41,8 @@ Known limitations, not vulnerabilities:
 ## Running it safely
 
 - Give every person their own account. Use the *viewer* role for people who only need to look.
-- Set `FC_SECRET_KEY` (the installers do), and use passwords of 10 characters or more.
+- Set `FC_SECRET_KEY` (the installers do), and use passwords of 10 characters or more. The first
+  admin's password from `.env` only works on the workshop network until it is changed.
 - To reach the server from outside the workshop, prefer a Cloudflare Tunnel over port forwarding.
   Kiosks reached through a tunnel or from the internet always need pairing; `install.sh
   --public-url …` and the tunnel script also set `FC_KIOSK_ACCESS=paired`. See README, "Deploying".

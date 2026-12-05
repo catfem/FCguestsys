@@ -51,6 +51,8 @@ export default {
     message_too_long: '訊息最多 {max} 個字。',
     too_many_messages: '短時間內訊息太多了，請等幾分鐘再傳。',
     password_change_required: '請先設定你自己的密碼。',
+    placeholder_password_remote: '這個帳號還在用伺服器設定裡的初始密碼。請在工作室內網登入，先設定新密碼。',
+    cross_site: '有其他網站想做這個變更。請直接打開管理後台的網址再試一次。',
     kiosk_not_paired: '這個螢幕尚未設定為簽到機。管理員可以在「系統」頁面設定。',
     link_code_invalid: '這個 QR 碼已經用過或已過期，請重新產生一個。',
     link_code_not_found: '這個 QR 碼已不存在。',

@@ -620,7 +620,8 @@ uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
 ```
 
 Open <http://localhost:8000> for the kiosk and <http://localhost:8000/admin> for the admin panel.
-Interactive API docs are at <http://localhost:8000/docs>.
+Interactive API docs are at <http://localhost:8000/docs>, from the workshop network only (through a
+tunnel or from the internet, `/docs`, `/redoc` and `/openapi.json` answer `404`).
 
 ### Docker
 
@@ -725,7 +726,8 @@ To check the address again at any time: `./tunnel.sh --check https://8806.exampl
 people are in the workshop, can call the public API from the browser once their origin is listed:
 `./tunnel.sh --allow-origin https://8806web.example.org` adds it to `FC_CORS_ORIGINS` (restart the
 server). Only what needs no sign-in works from there (`/api/kiosk/status`, `/api/kiosk/config`,
-`/api/health`): the admin cookie is never sent to another site. A server-side caller, such as a
+`/api/health`): no page on another site, not even a sibling subdomain that the browser sends the
+admin cookie to, can make changes. A server-side caller, such as a
 Cloudflare Worker or a script, needs no CORS.
 
 A second lock, optional: in **Zero Trust → Access → Applications**, add a self-hosted application for
@@ -752,6 +754,16 @@ point the public hostname at `http://app:8000`, and run `docker compose up -d`.
   stay public: settings and head counts, never names.
 - Sign-in is throttled per address, but anyone can reach the page: use real passwords (10+ characters)
   and give viewers the *viewer* role.
+- The first admin's password from `.env` (`FC_ADMIN_PASSWORD=change-me`, or the `admin` default) only
+  works on the workshop network: whoever signs in with it chooses the new password, and through the
+  tunnel that could be anyone. Sign in once at the workshop and choose a real password.
+- Changes (`POST`, `PUT`, `PATCH`, `DELETE`) are refused when a page on another website made the
+  browser send them, including a sibling subdomain such as `8806web.example.org`, which gets the
+  admin cookie (it is the same "site"). Browsers say where a request comes from; the Android app
+  and scripts are not affected.
+- On the `FC_PUBLIC_URL` address, browsers are told to keep to HTTPS (`Strict-Transport-Security`).
+  Not on the workshop network, where `--https` uses a self-signed certificate.
+- The API docs (`/docs`, `/redoc`, `/openapi.json`) are only served on the workshop network.
 
 ## Configuration
 
