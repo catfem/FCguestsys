@@ -81,6 +81,16 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
   stored hashed) signs the app in as an account, or links a student's phone (student mode, a
   long-lived HTTP-only cookie). Students message mentors from the app. A mentor's app checks
   `GET /api/auth/alerts` every 15 minutes (`LateNightJob`) for closing-time notifications.
+- **Classes** (`TeamClass`, once or weekly until a date, for some subteams or every team;
+  `ClassSkip` cancels one day): set on the admin calendar. Attendance is worked out, never stored:
+  a student of the class's teams came if signed in during it (late or left early past
+  `FC_CLASS_GRACE_MINUTES`=10), else missed, or excused when they filed an `Absence` ("I can't come",
+  today up to 90 days ahead, from the app). Expected = active students created before the class
+  ended; other teams' students who came are counted apart. `Announcement`s go to every team or some.
+- **Student app** (`/api/student/*`, the `fc_student` cookie): four tabs (home, calendar, hours,
+  messages) with only the student's own hours, visits, points, classes and absences, how many are in
+  (counts), and announcements. `LateNightJob` on their phone notifies sign-ins and sign-outs (under
+  2 h old), announcements and mentors' answers; the first check after linking only takes note.
 - **Data out**: daily ZIP of CSVs (`FC_AUTO_EXPORT_DAYS`=14 kept) and daily full backups
   (`FC_AUTO_BACKUP_DAYS`=7 kept) in `data/`. A backup holds everything (faces, embeddings, accounts)
   and can be restored on the same or a new server; installers back up before changing an install
@@ -112,8 +122,10 @@ export and the daily backup. A failure is logged and retried.
   `scripts/minifasnet.py` (no PyTorch, output pinned by SHA-256).
 - `app/services/access.py` turns one kiosk frame into sign-ins and sign-outs. Related services:
   `captures.py` (unknown faces), `learning.py`, `attendance.py` (hours, auto sign-out),
-  `presence.py` (late nights), `ledger.py` (points), `phone_links.py`, `messages.py`, `alerts.py`
-  (what the app notifies about), `export.py`, `backup.py`.
+  `presence.py` (late nights), `ledger.py` (points, the calendar), `classes.py` (classes, their
+  attendance, absences), `announcements.py`, `student.py` (everything a student's phone reads),
+  `phone_links.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
+  `backup.py`. `ledger.py` imports `classes.py` inside functions (it imports ledger's `LocalTime`).
 - Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is cached
   with `lru_cache`, so scripts and CLIs construct `Settings()` themselves. Defaults worth knowing:
   `FC_ADMIN_PASSWORD` is `admin`, `FC_KIOSK_ACCESS` is `open`, the season starts 1 September unless
@@ -172,7 +184,8 @@ them, the server enforces the rule. Check page changes in both languages, on des
 
 **Android app (`android/`).** Java with no libraries, compiled with `javac --release 11 -Werror`,
 `aapt2` and `d8` by `android/build.sh`. Java warnings fail the build. Screens are native views built in
-code (`ui/Ui.java`, `screens/*`, `MainActivity` with four tabs). They talk to the same JSON API as the
+code (`ui/Ui.java`, `screens/*`, `MainActivity` with four tabs; student mode is `StudentActivity`
+with its own four tabs in `student/`). They talk to the same JSON API as the
 admin panel through `net/Api.java` (`Http`, `Cookies`, `Server` holds the address and certificate
 pin), run server calls through `Async`, and show errors with `ui/Errors.java`. `qr/` holds a QR
 decoder for linking. `Updater`/`UpdateJob` install updates from the latest GitHub release.

@@ -2,8 +2,8 @@
 
 A phone app for mentors and admins: it runs the workshop from a phone, talking to the FCguestsys
 server's API, answers students' messages, and notifies the mentors still in the workshop past
-closing time. Students can link their own phone too (student mode: whether they are in, and
-writing to the mentors). It keeps itself up to date from the GitHub releases. Every screen is
+closing time. Students can link their own phone too (student mode: their hours, visits, points,
+classes and attendance, "I can't come", announcements, and writing to the mentors). It keeps itself up to date from the GitHub releases. Every screen is
 native Android (no web view). The kiosk is not in the app: it runs in a browser on the workshop's
 tablet or computer.
 
@@ -49,10 +49,8 @@ on request.
   whatever your role. Show this code only to your own phone: whoever scans it is signed in as you.
 - **A student's phone.** A mentor opens the student's page (admin panel or app) → **Phones** →
   **Link a phone**, and the student scans that code with the app on their phone. The app opens in
-  **student mode**: their name, member ID and subteam, whether they are in the workshop, and
-  **Ask the mentors**: they write to the mentors and read the answers, and the phone notifies them
-  when a mentor answers. Student mode has no account and never opens the admin screens. The student must be *Active*; a student can have more
-  than one phone.
+  **student mode** (below). Student mode has no account and never opens the admin screens. The
+  student must be *Active*; a student can have more than one phone.
 - **Unlinking.** The student's page lists their phones (when linked, by whom, last used), each with
   **Unlink**. The student can also unlink in the app. An unlinked phone, or one whose student was
   turned off, says so the next time the app opens.
@@ -64,6 +62,29 @@ The camera picture is read on the phone and never stored or sent.
 The QR code carries the address the panel was opened at (the workshop PC's network address instead
 of `localhost`), or `FC_PUBLIC_URL` when the server is published. Open the panel at an address the
 phone can reach.
+
+### Student mode
+
+A student's phone shows only their own records, in four tabs:
+
+- **Home**: in or out, and their last sign-in or sign-out (which door; red when the workshop signed
+  them out at closing time); how many students, mentors and guests are in now; their hours today,
+  this week and this season, and their points; their next classes; the days they can't come; the
+  newest announcements. The app updates and **Unlink this phone** are at the bottom.
+- **Calendar**: the month with their team's classes as small squares (blue: came, red: missed,
+  white: coming up, grey: can't come or cancelled), a bar on the days they were in, and team days in
+  a lighter shade. Tap a day for its classes (late, left early, the mentors' note) and **I can't
+  come** (today up to 90 days ahead, with a reason if they like; **I can come after all** takes it
+  back). Below: their classes this season, came, missed, can't come and late, and the latest ones.
+- **Hours**: today, this week, the season and days in; the last 10 weeks as bars; their points (by
+  day, from the mentors, the rules); and their visits, newest first (**Show older visits**).
+- **Messages**: announcements for their team, and **Ask the mentors**: they write to the mentors
+  and read the answers.
+
+Every 15 minutes the phone checks the server and notifies them: signed in or out at the kiosk (only
+when it happened in the last 2 hours), signed out at closing time because they forgot, a new
+announcement for their team, and a mentor's answer. The first check after linking only takes note of
+what is already there.
 
 ## What it does
 
@@ -79,7 +100,8 @@ The server checks every request, so the app cannot do more than the account may.
 - **People**: search and filter; a person's page with hours, details, face
   photos and recent scans; approve, sign in or out, edit, delete. **Add** a member or guest, with
   face photos from the camera or the gallery.
-- **More**: hours, the attendance calendar (mark team days), points (give or take points, the
+- **More**: hours, the attendance calendar (mark team days; a day shows its classes, how many of
+  their teams came, and who can't come), points (give or take points, the
   leaderboard), the scan log, unregistered faces (**Who is it?**: someone already registered
   whom the kiosk missed, with the closest match first, so their photos teach the kiosk that angle; or
   register them from the saved photo), accounts
@@ -223,10 +245,11 @@ The launcher icons come from the team crest: `.venv/bin/python android/make_icon
 | `src/.../net/` | `Api` (every server call), `Http` (certificate pinning), `Cookies`, `Multipart`, `Json`, `Server` (saved settings) |
 | `src/.../ui/` | Views built in code (`Ui`, `Rows`, `TopBar`, `Chat` for message bubbles and the reply box), dates and durations (`Format`), API errors in the phone's language (`Errors`), photos |
 | `src/.../SetupActivity.java`, `LoginActivity.java`, `PasswordForm.java` | Server address and certificate trust, sign-in, changing a temporary password |
-| `src/.../ScanActivity.java`, `LinkActivity.java`, `StudentActivity.java` | The QR scanner (Camera2), linking with a scanned or opened QR code, student mode |
+| `src/.../ScanActivity.java`, `LinkActivity.java` | The QR scanner (Camera2), linking with a scanned or opened QR code |
+| `src/.../StudentActivity.java`, `student/` | Student mode: its four tabs (`HomeTab`, `CalendarTab`, `HoursTab`, `MessagesTab`) and what they share (`Views`) |
 | `src/.../qr/` | QR codes without libraries: `QrReader` (finds a code in a camera frame), `QrDecoder` (modules to text, Reed–Solomon), `QrEncoder` (the code a mentor shows, `screens/PhoneQr`) |
 | `test/` | `qr_test.sh`: the QR code tests, on a desktop JVM |
 | `src/.../Updater.java`, `UpdateJob.java`, `UpdateReceiver.java`, `UpdatePanel.java` | App updates: checking GitHub, downloading and checking the APK, Android's installer and its answers, the 6-hour job, the Settings panel |
-| `src/.../LateNightJob.java` | The 15-minute check and the notifications: past closing time, new messages (a student's phone: a mentor's answer) |
+| `src/.../LateNightJob.java` | The 15-minute check and the notifications: past closing time, new messages (a student's phone: a sign-in or sign-out, an announcement, a mentor's answer) |
 | `res/` | Strings (`values/` English, `values-b+zh+Hant/` 繁體中文), colours, icons |
 | `VERSION`, `ci_release.sh`, `ci_signing_key.sh` | Version (major.minor); CI: when to publish a release, and checking the signing secrets |
