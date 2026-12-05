@@ -136,6 +136,14 @@
     <string name="error_not_a_student">Only a student\'s phone can be linked here. Mentors link their own account.</string>
     <string name="error_student_not_active">Approve or turn on this student before linking a phone.</string>
     <string name="error_phone_not_linked">This phone is not linked to a student.</string>
+    <string name="error_class_not_found">That class doesn\'t exist any more.</string>
+    <string name="error_class_times">A class must end after it starts, on the same day.</string>
+    <string name="error_class_until_before_start">The last week can\'t be before the first.</string>
+    <string name="error_class_not_that_day">The class doesn\'t take place that day.</string>
+    <string name="error_absence_day">Choose today or a day in the next %1$d days.</string>
+    <string name="error_absence_not_found">That day isn\'t on your list any more.</string>
+    <string name="error_absence_past">That day has passed.</string>
+    <string name="error_announcement_not_found">That announcement is gone.</string>
     <string name="error_mentors_only">Only mentors and admins can do this.</string>
     <string name="error_message_empty">Write a message first.</string>
     <string name="error_message_too_long">Messages are at most %1$d characters.</string>

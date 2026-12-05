@@ -133,6 +133,14 @@
     <string name="error_not_a_student">這裡只能連結學生的手機；指導老師請連結自己的帳號。</string>
     <string name="error_student_not_active">請先核准或啟用這位學生，再連結手機。</string>
     <string name="error_phone_not_linked">這支手機沒有連結到任何學生。</string>
+    <string name="error_class_not_found">這堂課已經不存在。</string>
+    <string name="error_class_times">課程的結束時間必須晚於開始時間，且在同一天。</string>
+    <string name="error_class_until_before_start">最後一週不能早於第一週。</string>
+    <string name="error_class_not_that_day">這堂課那天沒有上課。</string>
+    <string name="error_absence_day">請選擇今天或接下來 %1$d 天內的日期。</string>
+    <string name="error_absence_not_found">這一天已經不在你的清單上。</string>
+    <string name="error_absence_past">那一天已經過了。</string>
+    <string name="error_announcement_not_found">這則公告已經刪除。</string>
     <string name="error_mentors_only">只有指導老師和管理員可以這麼做。</string>
     <string name="error_message_empty">請先輸入訊息。</string>
     <string name="error_message_too_long">訊息最多 %1$d 個字。</string>

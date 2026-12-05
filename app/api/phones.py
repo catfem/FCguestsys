@@ -27,6 +27,7 @@ from app.services.phone_links import (
     link_payload,
     server_address,
 )
+from app.services.student import StudentRecords
 
 router = APIRouter(tags=["phones"])
 admin_router = APIRouter(
@@ -35,13 +36,7 @@ admin_router = APIRouter(
 
 
 def _student_me(db, settings, person: Person) -> StudentMe:
-    unread, latest = MessageService(db, settings).student_state(person)
-    return StudentMe.model_validate(person).model_copy(
-        update={
-            "unread_messages": unread,
-            "latest_reply": MessageOut.model_validate(latest) if latest else None,
-        }
-    )
+    return StudentRecords(db, settings, person).me()
 
 
 def _code_out(

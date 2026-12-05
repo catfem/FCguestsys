@@ -12,7 +12,7 @@ midnight, so a visit past 00:00 counts toward both days. Points are a prototype:
 from __future__ import annotations
 
 import calendar
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -193,6 +193,9 @@ class TeamCalendar:
         late_counts: dict[date, int] = defaultdict(int)
         for _person_id, night in ledger.late:
             late_counts[night] += 1
+        classes, absences = _classes_and_absences(self.db, self.settings, first, last)
+        class_counts = Counter(o.day for o in classes if not o.skipped)
+        absence_counts = Counter(a.day for a in absences)
         days = []
         for offset in range((last - first).days + 1):
             day = first + timedelta(days=offset)
@@ -204,6 +207,8 @@ class TeamCalendar:
                     seconds=sum(r.seconds for r in present),
                     team_day=ledger.team_days.get(day),
                     late_nights=late_counts.get(day, 0),
+                    classes=class_counts.get(day, 0),
+                    absences=absence_counts.get(day, 0),
                 )
             )
         active = [m for m in members if m.status == PersonStatus.ACTIVE]
@@ -248,6 +253,9 @@ class TeamCalendar:
             if p.person_type == PersonType.GUEST and ledger.records[p.id].get(day)
         )
         present.sort(key=lambda row: row.first_in or now)
+        from app.services.classes import Classes  # classes.py imports this module
+
+        occurrences, absences = _classes_and_absences(self.db, self.settings, day, day)
         return CalendarDayDetail(
             date=day.isoformat(),
             team_day=team_day,
@@ -255,6 +263,8 @@ class TeamCalendar:
             present=present,
             absent=absent,
             guests=guests,
+            classes=Classes(self.db, self.settings).summaries(occurrences, now),
+            absences=absences,
         )
 
     def set_team_day(self, day: date, title: str) -> None:
@@ -270,6 +280,15 @@ class TeamCalendar:
         if row is not None:
             self.db.delete(row)
             self.db.commit()
+
+
+def _classes_and_absences(db: Session, settings: Settings, first: date, last: date):
+    from app.services.classes import Absences, Classes  # classes.py imports this module
+
+    return (
+        Classes(db, settings).occurrences(first, last),
+        Absences(db, settings).between(first, last),
+    )
 
 
 def _parse_month(value: str) -> tuple[int, int]:

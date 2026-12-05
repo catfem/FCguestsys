@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -409,6 +409,42 @@ class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
 
 
+def _subteam_list(value: str | list | None) -> list:
+    """Subteams stored as "engineering,programming" (or given as a list): a list, no repeats."""
+    items = value.split(",") if isinstance(value, str) else list(value or [])
+    seen: list = []
+    for item in items:
+        item = item.strip() if isinstance(item, str) else item
+        if item and item not in seen:
+            seen.append(item)
+    return seen
+
+
+class AnnouncementOut(BaseModel):
+    """A note from the mentors to every student, or to some subteams' students."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    body: str
+    subteams: list[Subteam]  # empty: every team
+    author_name: str
+    created_at: UTCDateTime
+
+    _split = field_validator("subteams", mode="before")(_subteam_list)
+
+
+class Passage(BaseModel):
+    """A student's latest sign-in or sign-out, for the phone's notification."""
+
+    id: int
+    direction: Direction
+    at: UTCDateTime
+    camera: str | None
+    auto: bool  # signed out by the system at closing time (they never signed out)
+    by_mentor: bool  # a mentor signed everyone out
+
+
 class StudentMe(BaseModel):
     """What a linked student's phone may know: who it belongs to, and their messages' state."""
 
@@ -421,6 +457,9 @@ class StudentMe(BaseModel):
     is_inside: bool
     unread_messages: int = 0  # mentors' answers the student has not opened yet
     latest_reply: MessageOut | None = None  # the newest answer, for the phone's notification
+    # For the phone's notifications: the newest announcement for them, and their last passage.
+    latest_announcement: AnnouncementOut | None = None
+    last_passage: Passage | None = None
 
 
 class StudentMessages(BaseModel):
@@ -763,6 +802,8 @@ class CalendarDay(BaseModel):
     seconds: int
     team_day: str | None
     late_nights: int
+    classes: int = 0  # classes that day, cancelled ones left out
+    absences: int = 0  # students who said they can't come
 
 
 class CalendarMonth(BaseModel):
@@ -788,6 +829,8 @@ class CalendarDayDetail(BaseModel):
     present: list[DayMember]
     absent: list[MemberBrief]
     guests: int
+    classes: list[ClassSummary] = []
+    absences: list[AbsenceOut] = []
 
 
 class TeamDayIn(BaseModel):
@@ -870,3 +913,249 @@ class RestoreResult(BaseModel):
     tables: dict[str, int]  # rows restored per table
     before: str | None  # the backup of the data as it was, saved first
     signed_in: bool  # False: this account is not in the backup (or changed); sign in again
+
+
+# ----------------------------------------------------------------- classes
+class ClassIn(BaseModel):
+    """A class: once on `day`, or every week on that weekday from `day` (until `until`)."""
+
+    title: str = Field(min_length=1, max_length=80)
+    subteams: list[Subteam] = Field(default_factory=list, max_length=3)  # empty: every team
+    day: date
+    weekly: bool = False
+    until: date | None = None
+    start_time: time
+    end_time: time
+    place: str | None = Field(None, max_length=80)
+    note: str | None = Field(None, max_length=500)
+
+    _blank = field_validator("place", "note", mode="before")(_blank_to_none)
+    _split = field_validator("subteams", mode="before")(_subteam_list)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A class needs a name.")
+        return value
+
+
+def _hhmm(value: time) -> str:
+    return value.strftime("%H:%M")
+
+
+HourMinute = Annotated[time, PlainSerializer(_hhmm, return_type=str)]
+
+
+class ClassOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    subteams: list[Subteam]
+    day: date
+    weekly: bool
+    until: date | None
+    start_time: HourMinute
+    end_time: HourMinute
+    place: str | None
+    note: str | None
+    created_by: str | None
+    skipped: list[date] = []  # days a weekly class does not take place
+
+    _split = field_validator("subteams", mode="before")(_subteam_list)
+
+
+class ClassSkipIn(BaseModel):
+    day: date
+
+
+class ClassOccurrence(BaseModel):
+    """One time a class takes place."""
+
+    class_id: int
+    title: str
+    subteams: list[Subteam]
+    day: date
+    start: UTCDateTime
+    end: UTCDateTime
+    start_time: HourMinute  # local
+    end_time: HourMinute
+    place: str | None
+    weekly: bool
+    skipped: bool  # cancelled that day
+
+
+ClassStatus = Literal["came", "missed", "excused", "pending"]
+
+
+class Attendee(MemberBrief):
+    """One member at one class. `pending`: the class has not ended and they are not in yet."""
+
+    status: ClassStatus
+    arrived: UTCDateTime | None
+    left: UTCDateTime | None  # None while still in, or if they never came
+    seconds: int  # time in the workshop during the class
+    late: bool
+    left_early: bool
+    reason: str | None = None  # why they can't come, when they said so
+
+
+class TeamCount(BaseModel):
+    subteam: Subteam | None
+    came: int
+    expected: int
+
+
+class ClassSummary(ClassOccurrence):
+    came: int  # of the class's teams
+    expected: int
+    excused: int
+    late: int
+    others: int  # students of other teams who were in during the class
+    by_team: list[TeamCount]
+
+
+class ClassAttendance(BaseModel):
+    occurrence: ClassSummary
+    expected: list[Attendee]  # students of the class's teams
+    others: list[Attendee]  # students of other teams who were in during the class
+
+
+# ------------------------------------------------------------ absences, notes
+class AbsenceIn(BaseModel):
+    day: date
+    reason: str = Field("", max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return value.strip()
+
+
+class AbsenceOut(BaseModel):
+    id: int
+    person_id: int
+    full_name: str
+    subteam: Subteam | None
+    day: date
+    reason: str
+    created_at: UTCDateTime
+
+
+class AnnouncementIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+    subteams: list[Subteam] = Field(default_factory=list, max_length=3)
+
+    _split = field_validator("subteams", mode="before")(_subteam_list)
+
+    @field_validator("body")
+    @classmethod
+    def _body(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Write something first.")
+        return value
+
+
+# ------------------------------------------------------- a student's records
+class StudentClass(ClassOccurrence):
+    status: ClassStatus
+    arrived: UTCDateTime | None
+    left: UTCDateTime | None
+    late: bool
+    left_early: bool
+
+
+class WeekHours(BaseModel):
+    week: date  # its Monday
+    seconds: int
+
+
+class StudentHours(BaseModel):
+    today: int  # seconds
+    week: int
+    season: int
+    days: int  # days in the workshop this season
+    season_start: date
+    weeks: list[WeekHours]  # this season, oldest first
+
+
+class StudentVisit(BaseModel):
+    day: date  # the local day it started
+    start: UTCDateTime
+    end: UTCDateTime | None  # None while still in
+    seconds: int
+    camera_in: str | None
+    camera_out: str | None
+    auto_signed_out: bool  # never signed out: the system signed them out at closing time
+    signed_out_by_mentor: bool
+
+
+class StudentVisits(BaseModel):
+    items: list[StudentVisit]  # newest first
+    more: bool  # older visits this season: ask again with before=<start of the last one>
+
+
+class StudentPointsDay(BaseModel):
+    day: date
+    seconds: int
+    attendance: int
+    team_day: int
+    penalty: int
+    total: int
+
+
+class StudentPoints(BaseModel):
+    since: date
+    total: int
+    attendance: int
+    team_days: int
+    penalties: int
+    adjustments: int
+    rules: PointRules
+    days: list[StudentPointsDay]  # newest first
+    awards: list[PointAdjustmentOut]  # by mentors, newest first
+
+
+class StudentCalendarDay(BaseModel):
+    date: date
+    team_day: str | None
+    seconds: int  # their time in the workshop
+    classes: list[StudentClass]
+    absence: AbsenceOut | None
+
+
+class StudentCalendar(BaseModel):
+    month: str
+    today: date
+    days: list[StudentCalendarDay]
+
+
+class StudentClasses(BaseModel):
+    upcoming: list[StudentClass]  # the next four weeks
+    past: list[StudentClass]  # this season, newest first
+    came: int  # this season
+    missed: int
+    excused: int
+    late: int
+
+
+class StudentHoursBrief(BaseModel):
+    today: int
+    week: int
+    season: int
+
+
+class StudentHome(BaseModel):
+    me: StudentMe
+    workshop: SiteStatus  # how many are in now
+    hours: StudentHoursBrief
+    points: int  # this season
+    next_classes: list[StudentClass]
+    announcements: list[AnnouncementOut]  # the newest few
+    absences: list[AbsenceOut]  # days ahead they said they can't come
+
+
+CalendarDayDetail.model_rebuild()  # ClassSummary and AbsenceOut come after it

@@ -10,12 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core import FaceService
-from app.models import Account, AccountRole, KioskDevice
+from app.models import Account, AccountRole, KioskDevice, Person
 from app.services.access import AccessService
 from app.services.captures import CaptureService
 from app.services.errors import AuthenticationError, ForbiddenError, PayloadTooLargeError
 from app.services.kiosk_devices import KioskDevices
 from app.services.people import PeopleService
+from app.services.phone_links import STUDENT_COOKIE, PhoneLinks
 
 
 def get_settings(request: Request) -> Settings:
@@ -114,6 +115,15 @@ def kiosk_guard(request: Request, db: DbDep, settings: SettingsDep) -> KioskDevi
 
 # The paired kiosk screen making the request (None for an open or the server's own screen).
 KioskScreenDep = Annotated[KioskDevice | None, Depends(kiosk_guard)]
+
+
+def current_student(request: Request, db: DbDep, settings: SettingsDep) -> Person:
+    """The student a phone is linked to (student mode), from its cookie."""
+    _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    return person
+
+
+StudentDep = Annotated[Person, Depends(current_student)]
 
 
 def read_uploads(files: list[UploadFile], max_bytes: int) -> list[bytes]:

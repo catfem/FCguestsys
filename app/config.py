@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # after midnight shows up as a late night first. An earlier time such as 21:15 signs people
     # out soon after closing instead, and late nights are then rarely seen.
     auto_sign_out_time: time = time(6, 0)
+    # Classes: arriving more than this many minutes after a class starts is late, and leaving more
+    # than this many minutes before it ends is leaving early.
+    class_grace_minutes: int = Field(10, ge=0, le=120)
     # Unrecognised faces saved at the kiosk are deleted after this many days unless registered.
     unknown_retention_days: int = Field(30, ge=1, le=365)
 
