@@ -335,6 +335,39 @@
 .day-list .who .mono { color: var(--muted); }
 .points-chip { font-family: var(--font-mono); font-size: 12px; font-weight: 700; padding: 2px 8px; border: 1px solid var(--accent); color: var(--accent-fg); white-space: nowrap; }
 .points-chip.is-negative { border-color: var(--danger); color: var(--danger-fg); }
+/* Classes: a marker on the month's days, rows in the day panel, the editor and the attendance. */
+.cal-classes { display: inline-flex; align-items: center; gap: 4px; justify-self: start; font-family: var(--font-mono); font-size: 11px; color: var(--fg-2); }
+.cal-classes .sq { width: 7px; height: 7px; background: var(--accent); }
+.class-rows { display: grid; gap: var(--s2); padding-top: var(--s3); }
+.class-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: center; width: 100%;
+  padding: var(--s3); border: 1px solid var(--rule-2); border-left: 3px solid var(--accent); background: var(--bg);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.class-row:hover { background: var(--surface-2); }
+.class-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.class-row.is-skipped { border-left-color: var(--rule-3); color: var(--muted); }
+.class-row.is-skipped strong { text-decoration: line-through; }
+.class-row-text { display: grid; gap: 2px; min-width: 0; }
+.class-row-text strong { font-weight: 600; overflow-wrap: anywhere; }
+.class-row-text .mono { color: var(--muted); overflow-wrap: anywhere; }
+.class-count { font-size: 12px; font-weight: 700; padding: 2px 8px; border: 1px solid var(--rule-3); white-space: nowrap; }
+.class-count.is-full { border-color: var(--accent); color: var(--accent-fg); }
+.cant-come { display: grid; gap: var(--s2); padding-top: var(--s3); }
+.cant-come li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s2); padding-bottom: var(--s2); border-bottom: 1px solid var(--rule); }
+.cant-come li > span:last-child:not(.muted) { flex-basis: 100%; color: var(--fg-2); overflow-wrap: anywhere; }
+.dialog-wide { width: min(640px, calc(100vw - 32px)); }
+.class-teams { margin: 0; padding: 0; border: 0; min-width: 0; }
+.class-team-boxes { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
+.check { display: inline-flex; align-items: center; gap: var(--s2); font-size: 14px; cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.class-when { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); }
+.class-note { padding: var(--s3); border-left: 3px solid var(--rule-3); background: var(--bg); white-space: pre-line; overflow-wrap: anywhere; }
+.class-teams-count { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.class-list .flags { align-items: baseline; }
+.class-actions { flex-wrap: wrap; }
+.class-actions .spacer { flex: 1; }
+
 .absent-list { display: flex; flex-wrap: wrap; gap: var(--s2); padding-top: var(--s3); }
 .absent-list li { display: inline-flex; align-items: center; gap: var(--s2); padding: 4px 10px 4px 4px; border: 1px solid var(--rule-2); font-size: 13px; color: var(--fg-2); }
 
@@ -388,7 +421,9 @@
   .cal-cell { min-height: 64px; padding: 6px; }
   .cal-num { font-size: 16px; }
   .cal-cell.is-today .cal-num { min-width: 24px; height: 24px; }
-  .cal-team, .cal-count, .cal-late { display: none; }
+  .cal-team, .cal-count, .cal-late, .cal-classes-text { display: none; }
+  .class-when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .class-when > :first-child { grid-column: 1 / -1; }
   .cal-weekday { padding: 6px; }
   .cal-title { font-size: 22px; min-width: 0; }
   .day-panel { padding: var(--s4); }
@@ -459,6 +494,13 @@ body:not([data-role="admin"]) [data-requires="admin"] { display: none !important
 .convo-list a.is-unread .convo-last { color: var(--fg); font-weight: 600; }
 
 .thread-pane { display: grid; gap: var(--s4); min-width: 0; }
+.convo-side { display: grid; gap: var(--s6); min-width: 0; }
+.announce-list { display: grid; gap: var(--s3); padding-top: var(--s3); }
+.announce-list li { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--rule-2); border-left: 3px solid var(--accent); }
+.announce-body { white-space: pre-line; overflow-wrap: anywhere; }
+.announce-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.announce-delete { margin-left: auto; }
+.announce-pane > .btn { margin-top: var(--s2); }
 .thread-head { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); border-bottom: 1px solid var(--rule-2); }
 .thread-who { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .thread-who strong { font-family: var(--font-display); font-stretch: 110%; font-weight: 800; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -480,7 +522,7 @@ body:not([data-role="admin"]) [data-requires="admin"] { display: none !important
 
 @media (max-width: 860px) {
   .messages-layout { grid-template-columns: minmax(0, 1fr); }
-  .messages-layout.has-thread .convo-pane { display: none; }
+  .messages-layout.has-thread .convo-side { display: none; }
   .messages-layout:not(.has-thread) .thread-pane { display: none; }
   .thread-back { display: inline-flex; }
   .thread-break { display: block; flex-basis: 100%; height: 0; } /* back on its own line, the name keeps its room */

@@ -4,6 +4,7 @@ import { h } from '../lib/dom.js';
 import { formatDuration, formatHours, formatTime } from '../lib/format.js';
 import { errorText, intlLocale, t } from '../lib/i18n.js';
 import { icon, toast, withBusy } from '../lib/ui.js';
+import { classChip, classMeta, openClassAttendance, openClassEditor } from './classes.js';
 import { emptyLine, personPortrait, sectionHead, subteamLabel } from './shared.js';
 
 /** 'YYYY-MM-DD' as a local date (never shifted by the browser's time zone). */
@@ -47,11 +48,18 @@ function monthGrid(data, selected, onPick) {
       class: `cal-cell ${states}`,
       type: 'button',
       'aria-pressed': String(day.date === selected),
-      'aria-label': `${fmt({ dateStyle: 'full' }).format(date)} · ${t('admin.calendar.attendanceLabel', { present: day.present, members: data.members })}`,
+      'aria-label': [
+        fmt({ dateStyle: 'full' }).format(date),
+        t('admin.calendar.attendanceLabel', { present: day.present, members: data.members }),
+        day.classes > 0 && t('admin.calendar.classesLabel', { count: day.classes }),
+        day.absences > 0 && t('admin.calendar.absencesLabel', { count: day.absences }),
+      ].filter(Boolean).join(' · '),
       onclick: () => onPick(day.date),
     },
     h('span', { class: 'cal-num' }, String(date.getDate())),
     day.team_day && h('span', { class: 'cal-team' }, day.team_day),
+    day.classes > 0 && h('span', { class: 'cal-classes', 'aria-hidden': 'true' },
+      h('span', { class: 'sq' }), h('span', { class: 'cal-classes-text' }, t('admin.calendar.classCount', { count: day.classes }))),
     !future && h('span', { class: 'cal-foot' },
       h('span', { class: 'cal-count mono' }, t('admin.calendar.attendance', { present: day.present, members: data.members })),
       day.late_nights > 0 && h('span', { class: 'cal-late', title: t('admin.calendar.lateNight') }, h('span', { class: 'sq' }), String(day.late_nights))),
@@ -69,7 +77,31 @@ function timeRange(m) {
     : t('admin.calendar.stillIn', { from: formatTime(m.first_in) });
 }
 
-function dayPanel(detail, members, { onTeamDay, onClearTeamDay }) {
+function classesSection(detail, { onAddClass, onOpenClass }) {
+  return h('section', {},
+    sectionHead(t('admin.calendar.classes'),
+      h('button', { class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'mentor' }, onclick: onAddClass }, t('admin.calendar.addClass'))),
+    detail.classes.length
+      ? h('ul', { class: 'class-rows' }, detail.classes.map((c) => h('li', {},
+        h('button', { type: 'button', class: `class-row${c.skipped ? ' is-skipped' : ''}`, onclick: (e) => onOpenClass(c, e.currentTarget) },
+          h('span', { class: 'class-row-text' },
+            h('strong', {}, c.title),
+            h('span', { class: 'mono small' }, classMeta(c))),
+          classChip(c, detail.is_future)))))
+      : emptyLine(t('admin.calendar.noClasses')));
+}
+
+function absencesSection(detail) {
+  if (!detail.absences.length) return null;
+  return h('section', {},
+    sectionHead(t('admin.calendar.cantCome'), h('span', { class: 'eyebrow' }, String(detail.absences.length))),
+    h('ul', { class: 'cant-come' }, detail.absences.map((a) => h('li', {},
+      h('strong', {}, a.full_name),
+      a.subteam && h('span', { class: 'muted small' }, subteamLabel(a.subteam)),
+      a.reason && h('span', { class: 'small' }, a.reason)))));
+}
+
+function dayPanel(detail, members, { onTeamDay, onClearTeamDay, onAddClass, onOpenClass }) {
   const date = dayDate(detail.date);
   const hours = detail.present.reduce((sum, m) => sum + m.seconds, 0);
   const input = h('input', { class: 'input', name: 'title', maxlength: 80, placeholder: t('admin.calendar.teamDayPlaceholder'), required: true });
@@ -97,6 +129,8 @@ function dayPanel(detail, members, { onTeamDay, onClearTeamDay }) {
       ? t('admin.calendar.futureText')
       : t('admin.calendar.summary', { hours: formatHours(hours), guests: detail.guests })),
     teamDay,
+    classesSection(detail, { onAddClass, onOpenClass }),
+    absencesSection(detail),
     !detail.is_future && h('section', {},
       sectionHead(t('admin.calendar.present'), h('span', { class: 'eyebrow' }, String(detail.present.length))),
       detail.present.length
@@ -174,7 +208,26 @@ export default {
             await refreshMonth();
           } catch (err) { toast(errorText(err), 'error'); }
         }),
+        onAddClass: async () => {
+          if (await openClassEditor({ day: detail.date })) {
+            toast(t('admin.classes.added'), 'success');
+            await refresh();
+          }
+        },
+        onOpenClass: (c, button) => withBusy(button, async () => {
+          try {
+            await openClassAttendance({ classId: c.class_id, day: c.day, onChange: refresh });
+          } catch (err) { toast(errorText(err), 'error'); }
+        }),
       }));
+    }
+
+    /** After a class changed: the month's counts and the day's panel. */
+    async function refresh() {
+      try {
+        await refreshMonth();
+        await loadDay(state.day);
+      } catch (err) { toast(errorText(err), 'error'); }
     }
 
     async function refreshMonth() {

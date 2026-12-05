@@ -983,6 +983,7 @@ class ClassOccurrence(BaseModel):
     start_time: HourMinute  # local
     end_time: HourMinute
     place: str | None
+    note: str | None = None
     weekly: bool
     skipped: bool  # cancelled that day
 

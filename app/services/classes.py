@@ -79,6 +79,7 @@ class Occurrence:
             start_time=self.row.start_time,
             end_time=self.row.end_time,
             place=self.row.place,
+            note=self.row.note,
             weekly=self.row.weekly,
             skipped=self.skipped,
         )
@@ -112,6 +113,9 @@ class Classes:
         if row is None:
             raise NotFoundError("That class doesn't exist any more.", "class_not_found")
         return row
+
+    def one(self, class_id: int) -> ClassOut:
+        return self.out(self.get(class_id))
 
     def list(self) -> list[ClassOut]:
         rows = self.db.scalars(select(TeamClass).order_by(TeamClass.day, TeamClass.start_time))

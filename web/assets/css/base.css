@@ -308,11 +308,13 @@ button { cursor: pointer; }
 .dialog-body h3 { font-family: var(--font-display); font-stretch: 110%; font-size: 26px; font-weight: 800; line-height: 1.1; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s4) var(--s6); border-top: 1px solid var(--rule); }
 
-/* Webcams to choose from: the kiosk's "Cameras" and a kiosk screen's set-up in the admin panel. */
-/* The body scrolls and Save stays in view, also on a phone. */
-.dialog-cameras { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; }
-.dialog-cameras[open], .dialog-cameras > form { display: flex; flex-direction: column; min-height: 0; }
-.dialog-cameras .dialog-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+/* Long dialogs (webcams to choose from, classes): the body scrolls and Save stays in view, also on
+   a phone. */
+.dialog-cameras { width: min(640px, calc(100vw - 32px)); }
+.dialog-cameras, .dialog-scroll { max-height: calc(100dvh - 32px); overflow: hidden; }
+.dialog-cameras[open], .dialog-cameras > form,
+.dialog-scroll[open], .dialog-scroll > form { display: flex; flex-direction: column; min-height: 0; }
+.dialog-cameras .dialog-body, .dialog-scroll .dialog-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .camera-choices { display: grid; gap: var(--s3); }
 .camera-choice {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3);

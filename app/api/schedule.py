@@ -37,6 +37,11 @@ def create_class(body: ClassIn, account: AccountDep, db: DbDep, settings: Settin
     return Classes(db, settings).create(body, account.display_name or account.username)
 
 
+@router.get("/classes/{class_id}")
+def get_class(class_id: int, db: DbDep, settings: SettingsDep) -> ClassOut:
+    return Classes(db, settings).one(class_id)
+
+
 @router.put("/classes/{class_id}")
 def update_class(class_id: int, body: ClassIn, db: DbDep, settings: SettingsDep) -> ClassOut:
     return Classes(db, settings).update(class_id, body)
