@@ -229,6 +229,53 @@ public final class Api {
         return object("POST", "/api/student/messages", json("body", body));
     }
 
+    /**
+     * Student mode: the home page. {"me", "timezone", "workshop" (how many are in), "hours"
+     * (today, week, season in seconds), "points", "next_classes", "announcements", "absences"}.
+     */
+    public JSONObject studentHome() throws IOException {
+        return object("GET", "/api/student/home", null);
+    }
+
+    /** Student mode: this season's hours, with every week. */
+    public JSONObject studentHours() throws IOException {
+        return object("GET", "/api/student/hours", null);
+    }
+
+    /** Student mode: visits, newest first, a page at a time ({@code before}: the oldest start shown). */
+    public JSONObject studentVisits(String before) throws IOException {
+        return object("GET", query("/api/student/visits", "before", before), null);
+    }
+
+    /** Student mode: points by day and the mentors' awards. */
+    public JSONObject studentPoints() throws IOException {
+        return object("GET", "/api/student/points", null);
+    }
+
+    /** Student mode: a month (YYYY-MM) with hours, classes and the days they can't come. */
+    public JSONObject studentCalendar(String month) throws IOException {
+        return object("GET", query("/api/student/calendar", "month", month), null);
+    }
+
+    /** Student mode: their classes this season and the next four weeks, with attendance. */
+    public JSONObject studentClasses() throws IOException {
+        return object("GET", "/api/student/classes", null);
+    }
+
+    /** Student mode: announcements for them, newest first. */
+    public JSONArray studentAnnouncements() throws IOException {
+        return array("/api/student/announcements");
+    }
+
+    /** Student mode: "I can't come" on a day (YYYY-MM-DD), with an optional reason. */
+    public JSONObject studentAddAbsence(String day, String reason) throws IOException {
+        return object("POST", "/api/student/absences", json("day", day, "reason", reason));
+    }
+
+    public void studentRemoveAbsence(int id) throws IOException {
+        delete("/api/student/absences/" + id);
+    }
+
     /** Students' conversations with the mentors, the newest first (mentors and admins). */
     public JSONArray conversations() throws IOException {
         return array("/api/admin/messages");

@@ -15,11 +15,14 @@ import android.content.Intent;
 import org.frc8806.workshop.net.Api;
 import org.frc8806.workshop.net.ApiException;
 import org.frc8806.workshop.net.Cookies;
+import org.frc8806.workshop.net.Json;
 import org.frc8806.workshop.net.Server;
+import org.frc8806.workshop.ui.Format;
 import org.frc8806.workshop.ui.Ui;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -32,7 +35,8 @@ import java.util.List;
  * stays open, and the mentors still in (or every mentor, when none of the linked ones is) are
  * told; and a student wrote to the mentors. An older server without alerts: notifies when
  * anyone is still signed in after midnight, as before.
- * <li>A student's phone ({@code GET /api/student/me}): a mentor answered.
+ * <li>A student's phone ({@code GET /api/student/me}): a mentor answered, a new announcement,
+ * and each time the kiosk signed them in or out (or the workshop did, at closing time).
  * </ul>
  * Uses the app's sign-in or the phone's link, so it works while that is valid.
  */
@@ -40,8 +44,14 @@ public class LateNightJob extends JobService {
     private static final int JOB_ID = 8806;
     private static final String CHANNEL = "late_night";
     private static final String CHANNEL_MESSAGES = "messages";
+    private static final String CHANNEL_PASSAGES = "passages";
+    private static final String CHANNEL_ANNOUNCEMENTS = "announcements";
     private static final int NOTIFICATION_ID = 1;
     private static final int MESSAGE_ID = 2;
+    private static final int PASSAGE_ID = 3;
+    private static final int ANNOUNCEMENT_ID = 4;
+    /** A sign-in older than this when the phone hears of it is not news any more. */
+    private static final long PASSAGE_FRESH_MS = 2 * 60 * 60 * 1000L;
     /** Stands for this account's own person in the list of who was already notified about. */
     private static final String YOU = "\u0001you";
 
@@ -114,10 +124,12 @@ public class LateNightJob extends JobService {
         showMessage(context, notifications, context.getString(R.string.notify_message_title, message.optString("full_name", "?")), text, open);
     }
 
-    /** A student's phone: a mentor answered and the student has not opened the app since. */
+    /** A student's phone: a sign-in or sign-out, an announcement, a mentor's answer. */
     private static void checkStudent(Context context, NotificationManager notifications) throws Exception {
         if (!Cookies.get(context).has(Cookies.STUDENT)) return;
         JSONObject me = Api.get(context).studentMe();
+        passage(context, notifications, me.optJSONObject("last_passage"));
+        announcement(context, notifications, me.optJSONObject("latest_announcement"));
         JSONObject reply = me.optJSONObject("latest_reply");
         if (me.optInt("unread_messages") == 0 || reply == null) return;
         String key = "reply:" + reply.optInt("id");
@@ -128,8 +140,76 @@ public class LateNightJob extends JobService {
                 reply.optString("body", ""), open);
     }
 
+    /**
+     * "Signed in at 6:02 PM · Front door", once per sign-in or sign-out, while it is fresh. The
+     * first look after linking (-1: never looked) only takes note of what is there.
+     */
+    private static void passage(Context context, NotificationManager notifications, JSONObject passage) {
+        int told = Server.lastPassage(context);
+        int id = passage == null ? 0 : passage.optInt("id");
+        if (id <= told) return;
+        Server.setLastPassage(context, id);
+        Instant at = Json.instant(passage, "at");
+        if (told < 0 || at == null || System.currentTimeMillis() - at.toEpochMilli() > PASSAGE_FRESH_MS) return;
+        String time = Format.time(context, at);
+        String camera = Json.str(passage, "camera");
+        String title;
+        String text;
+        if ("in".equals(Json.str(passage, "direction"))) {
+            title = context.getString(R.string.notify_signed_in, time);
+            text = camera != null ? camera : context.getString(R.string.notify_signed_in_text);
+        } else if (passage.optBoolean("auto")) {
+            title = context.getString(R.string.notify_auto_out_title);
+            text = context.getString(R.string.notify_auto_out_text, time);
+        } else {
+            title = context.getString(R.string.notify_signed_out, time);
+            text = passage.optBoolean("by_mentor") ? context.getString(R.string.notify_signed_out_mentor)
+                    : camera != null ? camera : context.getString(R.string.notify_signed_out_text);
+        }
+        Intent open = new Intent(context, StudentActivity.class)
+                .putExtra(StudentActivity.EXTRA_TAB, StudentActivity.TAB_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        notify(context, notifications, CHANNEL_PASSAGES, R.string.channel_passages_name, R.string.channel_passages_text,
+                NotificationManager.IMPORTANCE_DEFAULT, PASSAGE_ID, title, text, open, Notification.CATEGORY_STATUS);
+    }
+
+    /** A new announcement for this student, once. The first check after linking only takes note. */
+    private static void announcement(Context context, NotificationManager notifications, JSONObject announcement) {
+        int told = Server.lastAnnouncement(context);
+        int id = announcement == null ? 0 : announcement.optInt("id");
+        if (id <= told) return;
+        Server.setLastAnnouncement(context, id);
+        if (told < 0) return;
+        Intent open = new Intent(context, StudentActivity.class)
+                .putExtra(StudentActivity.EXTRA_TAB, StudentActivity.TAB_MESSAGES)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        notify(context, notifications, CHANNEL_ANNOUNCEMENTS, R.string.channel_announcements_name, R.string.channel_announcements_text,
+                NotificationManager.IMPORTANCE_HIGH, ANNOUNCEMENT_ID,
+                context.getString(R.string.notify_announcement_title, announcement.optString("author_name", "?")),
+                announcement.optString("body", ""), open, Notification.CATEGORY_MESSAGE);
+    }
+
+    private static void notify(Context context, NotificationManager notifications, String channelId, int name, int description,
+            int importance, int id, String title, String text, Intent open, String category) {
+        NotificationChannel channel = new NotificationChannel(channelId, context.getString(name), importance);
+        channel.setDescription(context.getString(description));
+        notifications.createNotificationChannel(channel);
+        PendingIntent tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification notification = new Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(Ui.ACCENT)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setCategory(category)
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .build();
+        notifications.notify(id, notification);
+    }
+
     /** The student has the conversation open: what is on screen needs no notification. */
-    static void sawReply(Context context, JSONObject me) {
+    public static void sawReply(Context context, JSONObject me) {
         JSONObject reply = me.optJSONObject("latest_reply");
         if (reply != null) Server.setLastMessage(context, "reply:" + reply.optInt("id"));
         NotificationManager notifications = context.getSystemService(NotificationManager.class);

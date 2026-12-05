@@ -241,6 +241,7 @@ class StudentRecords:
         )
         return StudentHome(
             me=self.me(),
+            timezone=self.settings.timezone,
             workshop=site_status(self.db, self.settings, now),
             hours=StudentHoursBrief(today=hours.today, week=hours.week, season=hours.season),
             points=Points(self.db, self.settings).season_total(self.person, now),

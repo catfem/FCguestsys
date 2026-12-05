@@ -1151,6 +1151,7 @@ class StudentHoursBrief(BaseModel):
 
 class StudentHome(BaseModel):
     me: StudentMe
+    timezone: str  # the workshop's: the phone shows times in it
     workshop: SiteStatus  # how many are in now
     hours: StudentHoursBrief
     points: int  # this season

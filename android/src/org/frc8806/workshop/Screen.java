@@ -43,6 +43,8 @@ public abstract class Screen<T> {
     private boolean toEnd;
     private String drawn;
     private long loadedAt;
+    /** The last answer drawn, for {@link #redraw}. */
+    private T last;
 
     protected Screen(BaseActivity activity) {
         this.activity = activity;
@@ -177,6 +179,7 @@ public abstract class Screen<T> {
             int y = scroll.getScrollY();
             View focused = activity.getCurrentFocus();
             toEnd = false;
+            last = data;
             body.removeAllViews();
             render(data);
             // A box kept across redraws (the reply box) keeps the focus, and the keyboard stays.
@@ -209,6 +212,15 @@ public abstract class Screen<T> {
 
     protected String plural(int id, int count) {
         return activity.getResources().getQuantityString(id, count, count);
+    }
+
+    /** Draw the last answer again without asking the server (a choice on the page changed). */
+    protected final void redraw() {
+        if (last == null) return;
+        int y = scroll.getScrollY();
+        body.removeAllViews();
+        render(last);
+        scroll.post(() -> scroll.scrollTo(0, y));
     }
 
     /** From {@link #render}: after this redraw, show the end of the page (a conversation's newest). */
