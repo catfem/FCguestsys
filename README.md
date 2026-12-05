@@ -80,9 +80,16 @@ while a person stays in view of any camera, another camera only repeats the last
 camera and an exit camera whose views overlap cannot sign someone in and out on every scan. Each camera
 adds about ten small detection requests a second for the server (with three or four cameras, about seven
 each), so use a PC as the server. Several webcams on one USB controller may need separate ports or a
-powered hub, and phones and tablets usually allow only one camera at a time. Rooms on a map of the
-workshop, with cameras inside and hours by room, are planned in
-[docs/plans/rooms-and-map.md](docs/plans/rooms-and-map.md).
+powered hub, and phones and tablets usually allow only one camera at a time.
+
+**Several doors.** Every kiosk is a screen of the same server, so a workshop with two doors can have a
+kiosk at each, on its own computer or tablet. There is nothing to sync: someone who signs in at the front
+door can sign out at the back door, and the other way round. Name each kiosk's camera under **Cameras**
+("Front door", "Back door") so the access log shows which door was used. A kiosk on a device other than
+the server needs the server on HTTPS to use its camera (see
+[Using the camera from another device](#using-the-camera-from-another-device-https)). Cameras pointed at
+rooms, which record who comes in and goes out, with hours by room and class attendance by team, are
+planned in [docs/plans/rooms-and-map.md](docs/plans/rooms-and-map.md).
 
 **Walking past.** Nobody has to stop and pose. The kiosk names people as they walk past, from a glance
 toward the camera: as soon as a new face appears it scans, and it keeps scanning back to back (15–20
