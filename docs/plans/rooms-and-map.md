@@ -1,8 +1,10 @@
 # Plan: rooms, a map of the workshop, and class attendance by team
 
-Status: an idea, mostly not built. Written down so it can be picked up later. What it builds on already
-works: several webcams per kiosk (see "Several cameras" in the README), a kiosk at each door (below), and
-paired kiosk screens keeping their cameras on the server (steps 1 and 2).
+Status: on hold (December 2026), to be looked at again later. Rooms are for checking who goes into a
+specific room, not for classes: classes and attendance by team are built on the calendar instead, from
+the workshop's own sign-ins (see "Classes" in the README). What this plan builds on already works:
+several webcams per kiosk (see "Several cameras" in the README), a kiosk at each door (below), and paired
+kiosk screens keeping their cameras on the server (steps 1 and 2).
 
 ## The idea
 
@@ -104,7 +106,11 @@ So the camera must see each person's face every few minutes:
 
 ## Classes and attendance by team
 
-A class's attendance comes from its room's camera: everyone seen in the room during the class came.
+Moved out of this plan and built apart from rooms: classes are on the calendar, each for one or more
+teams, and attendance comes from the workshop's sign-ins and sign-outs. What follows is what a room
+camera could add later: attendance in the class's own room rather than in the workshop.
+
+A class's attendance would come from its room's camera: everyone seen in the room during the class came.
 
 - **Each class:** who came, grouped by team ("Programming class, 3 Dec: programming 9 of 12, and 2
   from engineering"); when each person came and went; who was late (after the start plus a grace
@@ -174,8 +180,8 @@ Backups include all of these. Restoring an older backup without them still works
 3. Groups as an editable list.
 4. Map, rooms and room cameras: floor plans, rooms and cameras placed on them; `RoomVisit` with in and
    out; full-size, slower scans for room cameras; signing in and alerts; the live map.
-5. Classes and attendance by team: the class schedule, each class's attendance, the season's rates,
-   the calendar and the export.
+5. Classes and attendance by team: built apart from rooms, from workshop sign-ins. A room camera could
+   later add attendance in the class's own room.
 6. Hours by room and group: the hours page, the export and the app.
 7. Later, if needed: network cameras read by the server, and the door's area on a room camera's
    picture for instant exits.

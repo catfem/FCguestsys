@@ -222,16 +222,18 @@ checks the `install.ps1` signature.
 
 ## Plans
 
-`docs/plans/` holds ideas written down but not built. `rooms-and-map.md`: each team sets up its own
-groups (subteams become an editable list), a floor plan, rooms, cameras and classes in the admin panel;
-nothing is specific to Team 8806. One camera pointed at a room records who came in (first seen) and went
-out (not seen for a while, at the last sighting) as `RoomVisit`s, apart from `AccessEvent`. Those give
-hours by room and team, and attendance at classes (a room, a time, the teams it is for) by team. Room
-cameras send full-size frames every few seconds, sign in registered people who missed the kiosk, alert
-mentors about unknown faces, and never sign anyone out of the workshop. Rooms and classes are for
-mentors and admins only. Already done: several named cameras per kiosk, a kiosk at each door (all
-kiosks share one server), and paired screens' cameras kept on the server. Next: groups as an editable
-list.
+`docs/plans/` holds ideas written down but not built.
+
+- `shared-hub.md` (next big piece): a hub on the team's own Cloudflare account (Worker, D1, a Durable
+  Object) owns accounts, people and member cards for both this system and the website
+  (`catfem/8806web`, whose `docs/ROADMAP.md` plans the same). The workshop PC opens one WebSocket to it
+  (outbound, numbered outboxes on both sides). Each kind of data has one owner; faces never leave the
+  workshop server. Students sign up with a join code instead of a mentor's QR code. No Supabase or other
+  hosted services.
+- `rooms-and-map.md` (on hold): floor plans, rooms and room cameras that record who goes into a
+  specific room (`RoomVisit`, apart from `AccessEvent`). Classes are not part of it any more. Already
+  done from it: several named cameras per kiosk, a kiosk at each door, paired screens' cameras on the
+  server.
 
 ## History (for context)
 
