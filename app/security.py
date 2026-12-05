@@ -1,10 +1,51 @@
-"""Login throttling (passwords themselves are in app/services/accounts.py)."""
+"""Where a request comes from, and login throttling (passwords: app/services/accounts.py)."""
 
 from __future__ import annotations
 
+import ipaddress
 import threading
 import time
 from collections import defaultdict, deque
+
+from starlette.requests import HTTPConnection
+
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+# The local network: private IPv4 ranges, this computer, link-local, and IPv6 unique local.
+LOCAL_NETWORKS = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
+# Headers a Cloudflare Tunnel (CF-Connecting-IP, CF-Ray) or another proxy adds to what it passes on.
+# A visitor cannot remove them: Cloudflare sets them on every request.
+FORWARDED = ("cf-connecting-ip", "cf-ray", "x-forwarded-for", "x-real-ip", "forwarded")
+
+
+def came_through_proxy(request: HTTPConnection) -> bool:
+    """Whether a tunnel or proxy passed this request on (cloudflared connects from 127.0.0.1)."""
+    return any(header in request.headers for header in FORWARDED)
+
+
+def on_local_network(request: HTTPConnection) -> bool:
+    """A browser at a private address (the workshop network, or this computer), reached directly,
+    not through a tunnel or proxy. (Behind a proxy, uvicorn's --proxy-headers has already put the
+    visitor's own address in request.client.)"""
+    try:
+        address = ipaddress.ip_address(request.client.host if request.client else "")
+    except ValueError:
+        return False
+    if address.version == 6 and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    local = any(address in network for network in LOCAL_NETWORKS)
+    return local and not came_through_proxy(request)
 
 
 class LoginThrottle:

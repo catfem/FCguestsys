@@ -38,19 +38,18 @@ from app.models import (
     Role,
     utcnow,
 )
+from app.security import LOOPBACK, came_through_proxy
 from app.services.errors import (
     AuthenticationError,
     ForbiddenError,
     InvalidInputError,
     NotFoundError,
 )
-from app.services.kiosk_devices import LOOPBACK
 
 CODE_LIFETIME = timedelta(minutes=10)
 STUDENT_COOKIE = "fc_student"
 STUDENT_COOKIE_MAX_AGE = 2 * 365 * 24 * 3600
 TOUCH_EVERY = timedelta(minutes=5)
-FORWARDED = ("cf-connecting-ip", "x-forwarded-for", "forwarded")
 
 
 def _hash(token: str) -> str:
@@ -96,8 +95,11 @@ def server_address(request: Request, settings: Settings) -> tuple[str, str | Non
         host = f"[{host}]"
     port = f":{url.port}" if url.port else ""
     base = f"{url.scheme}://{host}{port}"
-    proxied = any(header in request.headers for header in FORWARDED)
-    pin = certificate_pin(settings) if url.scheme == "https" and not proxied else None
+    pin = (
+        certificate_pin(settings)
+        if url.scheme == "https" and not came_through_proxy(request)
+        else None
+    )
     return base, pin
 
 

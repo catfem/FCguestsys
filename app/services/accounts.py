@@ -28,6 +28,11 @@ PLACEHOLDER_PASSWORDS = {"", "admin", "change-me"}
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
 
+def is_placeholder(password: str) -> bool:
+    """A password the first admin account can get from .env that nobody chose (or a short one)."""
+    return password in PLACEHOLDER_PASSWORDS or len(password) < MIN_PASSWORD
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, dklen=32, **_SCRYPT)
@@ -99,7 +104,7 @@ class AccountService:
             display_name=self.settings.admin_username.strip() or "admin",
             role=AccountRole.ADMIN,
             password_hash=hash_password(password),
-            must_change_password=password in PLACEHOLDER_PASSWORDS or len(password) < MIN_PASSWORD,
+            must_change_password=is_placeholder(password),
         )
         self.db.add(account)
         self.db.commit()

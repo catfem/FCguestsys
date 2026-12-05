@@ -16,7 +16,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.config import Settings
@@ -31,7 +30,17 @@ from app.core.liveness import (
 )
 from app.main import build_liveness, create_app
 from app.models import AccessEvent, FaceSample, Person, UnknownSample
-from tests.conftest import ADMIN, BLUE, GREEN, RED, FakeEngine, make_image, register, scan
+from tests.conftest import (
+    ADMIN,
+    BLUE,
+    GREEN,
+    RED,
+    FakeEngine,
+    LanClient,
+    make_image,
+    register,
+    scan,
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import minifasnet
@@ -61,7 +70,7 @@ def liveness() -> FakeLiveness:
 
 @pytest.fixture
 def kiosk(settings, liveness):
-    with TestClient(create_app(settings, FakeEngine(), liveness)) as client:
+    with LanClient(create_app(settings, FakeEngine(), liveness)) as client:
         assert client.post("/api/auth/login", json=ADMIN).status_code == 200
         yield client
 

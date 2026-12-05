@@ -7,6 +7,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import cv2
 from fastapi import FastAPI, Request
@@ -26,7 +27,7 @@ from app.core.liveness import load_checker
 from app.core.recognizers import MODELS, SFACE
 from app.core.service import LivenessScorer
 from app.database import create_db_engine, create_session_factory, upgrade_schema
-from app.security import LoginThrottle
+from app.security import LoginThrottle, on_local_network
 from app.services.access import LivenessMemory, Sightings
 from app.services.accounts import AccountService
 from app.services.attendance import Attendance
@@ -52,6 +53,33 @@ SECURITY_HEADERS = {
         "style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
     ),
 }
+# The public address always has a real certificate (Cloudflare's): browsers keep to HTTPS there.
+# Not on the workshop network, where --https uses a self-signed one a browser must be able to skip.
+HSTS = "max-age=31536000"
+API_DOCS = ("/docs", "/redoc", "/openapi.json")
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def cross_site(request: Request, settings: Settings) -> bool:
+    """A change (POST, PUT, PATCH, DELETE) that a page on another website made the browser send.
+
+    The admin cookie is SameSite=strict, but a sibling subdomain (8806web.example.org next to
+    8806.example.org) is the "same site", so its pages could still post forms here with it, such
+    as a backup to restore. Browsers say where a request comes from (Sec-Fetch-Site, else
+    Origin); the Android app and scripts send neither, and carry no one else's cookies.
+    """
+    if request.method not in UNSAFE_METHODS:
+        return False
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None:
+        return fetch_site not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if origin is None:
+        return False
+    ours = {request.headers.get("host", ""), request.headers.get("x-forwarded-host", "")}
+    if settings.public_url:
+        ours.add(urlsplit(settings.public_url).netloc)
+    return urlsplit(origin).netloc.lower() not in {host.lower() for host in ours if host}
 
 
 def build_engine(settings: Settings) -> OpenCVFaceEngine:
@@ -159,8 +187,8 @@ def create_app(
 
         if settings.kiosk_access == "open" and settings.public_url:
             logger.warning(
-                "FC_PUBLIC_URL is set but FC_KIOSK_ACCESS=open: anyone who finds the address can "
-                "use the kiosk. Set FC_KIOSK_ACCESS=paired."
+                "FC_PUBLIC_URL is set, so kiosks need pairing although FC_KIOSK_ACCESS=open. "
+                "Set FC_KIOSK_ACCESS=paired to say so."
             )
         logger.info("Loaded %d face samples using %s", len(faces.index), faces.description)
         if faces.liveness_description:
@@ -188,14 +216,29 @@ def create_app(
         same_site="strict",
     )
 
+    public_host = urlsplit(settings.public_url).hostname if settings.public_url else None
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
+        api_docs = request.url.path.startswith(API_DOCS)
+        if api_docs and not on_local_network(request):
+            # The full list of endpoints is for whoever runs the server, not for the internet.
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        if cross_site(request, settings):
+            body = {
+                "detail": "Another website tried to make this change. Open the admin panel at "
+                "its own address and try again.",
+                "code": "cross_site",
+                "params": {},
+            }
+            return JSONResponse(body, status_code=403)
         response = await call_next(request)
         # The interactive API docs load Swagger/ReDoc from a CDN, so they skip the CSP.
-        api_docs = request.url.path.startswith(("/docs", "/redoc"))
         for header, value in SECURITY_HEADERS.items():
             if not (api_docs and header == "Content-Security-Policy"):
                 response.headers.setdefault(header, value)
+        if request.url.scheme == "https" and public_host and request.url.hostname == public_host:
+            response.headers.setdefault("Strict-Transport-Security", HSTS)
         return response
 
     if settings.cors_origin_list:

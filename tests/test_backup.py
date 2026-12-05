@@ -15,7 +15,7 @@ from app.database import create_db_engine, upgrade_schema
 from app.main import create_app
 from app.models import AccessEvent, Account, FaceSample, Person
 from app.services.backup import Backups
-from tests.conftest import ADMIN, BLUE, RED, FakeEngine, register, scan
+from tests.conftest import ADMIN, BLUE, RED, FakeEngine, LanClient, register, scan
 
 TPE = timedelta(hours=8)
 
@@ -41,7 +41,7 @@ def fresh_install(tmp_path, name="fresh", **overrides) -> TestClient:
         backup_dir=tmp_path / name / "backups",
         **overrides,
     )
-    return TestClient(create_app(settings, FakeEngine()))
+    return LanClient(create_app(settings, FakeEngine()))
 
 
 def download(client) -> bytes:
@@ -225,7 +225,7 @@ def test_only_admins_back_up_and_restore(admin_client):
         "/api/admin/accounts",
         json={"username": "mei", "display_name": "Mei", "role": "mentor"},
     ).json()
-    mentor = TestClient(admin_client.app)
+    mentor = LanClient(admin_client.app)
     login(mentor, "mei", created["temporary_password"])
     mentor.post(
         "/api/auth/password",
@@ -235,7 +235,7 @@ def test_only_admins_back_up_and_restore(admin_client):
     assert mentor.get("/api/admin/backup").json()["code"] == "admin_only"
     assert mentor.get("/api/admin/backups").json()["code"] == "admin_only"
     assert upload(mentor, data).json()["code"] == "admin_only"
-    assert TestClient(admin_client.app).get("/api/admin/backup").status_code == 401
+    assert LanClient(admin_client.app).get("/api/admin/backup").status_code == 401
 
 
 # ------------------------------------------------------------ daily backups

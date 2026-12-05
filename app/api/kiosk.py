@@ -30,7 +30,7 @@ from app.schemas import (
 )
 from app.services.access import DirectionMode
 from app.services.errors import InvalidInputError
-from app.services.kiosk_devices import KioskDevices
+from app.services.kiosk_devices import KioskDevices, kiosk_mode
 from app.services.team import site_status
 
 router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
@@ -56,10 +56,13 @@ def kiosk_config(settings: SettingsDep) -> KioskConfig:
 
 @router.get("/access")
 def kiosk_access(request: Request, db: DbDep, settings: SettingsDep) -> KioskAccess:
-    """Whether this browser may be a kiosk (see FC_KIOSK_ACCESS)."""
+    """Whether this browser may be a kiosk: paired through a tunnel or from the internet, and
+    with FC_KIOSK_ACCESS=paired (see services/kiosk_devices.py)."""
     allowed, device = KioskDevices(db, settings).allows(request)
     return KioskAccess(
-        mode=settings.kiosk_access, allowed=allowed, device=device.name if device else None
+        mode=kiosk_mode(settings, request),
+        allowed=allowed,
+        device=device.name if device else None,
     )
 
 

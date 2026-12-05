@@ -7,9 +7,10 @@ from fastapi import APIRouter, Request
 from app.api.deps import AccountDep, DbDep, SettingsDep
 from app.models import Account
 from app.schemas import Alerts, LoginRequest, PasswordChange, SessionInfo
-from app.services.accounts import AccountService
+from app.security import on_local_network
+from app.services.accounts import AccountService, is_placeholder
 from app.services.alerts import AlertService
-from app.services.errors import AuthenticationError, RateLimitedError
+from app.services.errors import AuthenticationError, ForbiddenError, RateLimitedError
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -46,6 +47,17 @@ def login(body: LoginRequest, request: Request, db: DbDep, settings: SettingsDep
     if account is None:
         throttle.record_failure(client)
         raise AuthenticationError("Invalid username or password", "invalid_credentials")
+
+    # The first admin with the password from .env (FC_ADMIN_PASSWORD=change-me, or the "admin"
+    # default): whoever signs in first chooses the new password. Through a tunnel that could be a
+    # stranger, so it only works from the workshop network.
+    placeholder = account.must_change_password and is_placeholder(body.password)
+    if placeholder and not on_local_network(request):
+        raise ForbiddenError(
+            "This account still has its first password from the server's settings. Sign in on "
+            "the workshop network and choose a new password there first.",
+            "placeholder_password_remote",
+        )
 
     throttle.reset(client)
     _start_session(request, account)

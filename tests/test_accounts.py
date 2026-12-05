@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.accounts import AccountService, hash_password, verify_password
-from tests.conftest import ADMIN, RED, FakeEngine, make_image, register
+from tests.conftest import ADMIN, RED, FakeEngine, LanClient, make_image, register
 
 
 def login(client, username, password):
@@ -22,7 +22,7 @@ def make_account(admin_client, username, role):
 
 def second_client(app_client) -> TestClient:
     """Another browser on the same server (its own cookies)."""
-    return TestClient(app_client.app)
+    return LanClient(app_client.app)
 
 
 def test_passwords_are_hashed_with_scrypt():
@@ -52,7 +52,7 @@ def test_placeholder_password_must_be_changed(tmp_path):
         export_dir=tmp_path / "exports",
         backup_dir=tmp_path / "backups",
     )
-    with TestClient(create_app(settings, FakeEngine())) as client:
+    with LanClient(create_app(settings, FakeEngine())) as client:
         info = login(client, "admin", "admin").json()
         assert info["must_change_password"] is True
         blocked = client.get("/api/admin/people")
@@ -151,7 +151,7 @@ def test_points_record_who_awarded_them(admin_client):
 @pytest.fixture
 def paired_client(settings):
     settings.kiosk_access = "paired"
-    with TestClient(create_app(settings, FakeEngine())) as client:
+    with LanClient(create_app(settings, FakeEngine())) as client:
         yield client
 
 
@@ -192,12 +192,12 @@ def test_cookies_are_secure_over_https_only(settings):
     """Through a tunnel (HTTPS) cookies get the Secure flag; on the LAN (HTTP) they still work."""
     settings.kiosk_access = "paired"
     app = create_app(settings, FakeEngine())
-    with TestClient(app, base_url="https://workshop.example.org") as https:
+    with LanClient(app, base_url="https://workshop.example.org") as https:
         answer = https.post("/api/auth/login", json=ADMIN)
         assert "secure" in answer.headers["set-cookie"].lower()
         paired = https.post("/api/admin/kiosk-devices", json={"name": "Door"})
         assert "secure" in paired.headers["set-cookie"].lower()
-    with TestClient(app) as http:
+    with LanClient(app) as http:
         answer = http.post("/api/auth/login", json=ADMIN)
         assert "secure" not in answer.headers["set-cookie"].lower()
         assert http.get("/api/admin/people").status_code == 200
@@ -207,10 +207,103 @@ def test_a_tunnelled_request_is_not_the_local_screen(settings):
     """cloudflared connects from 127.0.0.1 but adds forwarding headers: that is not the server's
     own screen, so it needs pairing."""
     settings.kiosk_access = "paired"
-    with TestClient(create_app(settings, FakeEngine()), client=("127.0.0.1", 50000)) as local:
+    with LanClient(create_app(settings, FakeEngine()), client=("127.0.0.1", 50000)) as local:
         assert local.get("/api/kiosk/access").json()["allowed"] is True
         tunnelled = local.get("/api/kiosk/access", headers={"cf-connecting-ip": "203.0.113.5"})
         assert tunnelled.json()["allowed"] is False
+
+
+# What Cloudflare's tunnel adds to every request it passes on; a visitor cannot remove them.
+TUNNEL = {"cf-connecting-ip": "203.0.113.5", "cf-ray": "8f1e2d3c4b5a6978-TPE"}
+
+
+def _kiosk_calls(client, headers=None):
+    """Status codes of the kiosk's endpoints that recognise faces or register people."""
+    frame = {"image": ("frame.png", make_image(RED), "image/png")}
+    photos = [("images", (f"f{i}.png", make_image(RED), "image/png")) for i in range(3)]
+    form = {"person_type": "guest", "full_name": "Visitor"}
+    return [
+        client.post("/api/kiosk/detect", files=frame, headers=headers),
+        client.post("/api/kiosk/scan", files=frame, headers=headers),
+        client.post("/api/kiosk/register", data=form, files=photos, headers=headers),
+        client.get("/api/kiosk/captures/anything/photo", headers=headers),
+    ]
+
+
+def test_open_kiosks_still_need_pairing_through_a_tunnel(settings):
+    """FC_KIOSK_ACCESS=open (the default) is never open through a Cloudflare Tunnel: opening a
+    quick tunnel before .env says "paired", or without restarting, publishes no open kiosk."""
+    assert settings.kiosk_access == "open"
+    app = create_app(settings, FakeEngine())
+    with LanClient(app, client=("127.0.0.1", 50000)) as cloudflared:
+        access = cloudflared.get("/api/kiosk/access", headers=TUNNEL).json()
+        assert access == {"mode": "paired", "allowed": False, "device": None}
+        for answer in _kiosk_calls(cloudflared, TUNNEL):
+            assert answer.status_code == 403 and answer.json()["code"] == "kiosk_not_paired"
+        for header, value in TUNNEL.items():  # either header alone is enough
+            alone = cloudflared.get("/api/kiosk/access", headers={header: value}).json()
+            assert alone["allowed"] is False
+        assert cloudflared.get("/api/kiosk/status", headers=TUNNEL).status_code == 200
+
+        # A screen an admin paired works through the tunnel.
+        login(cloudflared, **ADMIN)
+        cloudflared.post("/api/admin/kiosk-devices", json={"name": "Door"}, headers=TUNNEL)
+        cloudflared.post("/api/auth/logout")
+        assert cloudflared.get("/api/kiosk/access", headers=TUNNEL).json()["allowed"] is True
+        assert all(a.status_code != 403 for a in _kiosk_calls(cloudflared, TUNNEL)[:2])
+
+    with LanClient(app) as workshop:  # the workshop network, reached directly: still open
+        assert workshop.get("/api/kiosk/access").json() == {
+            "mode": "open",
+            "allowed": True,
+            "device": None,
+        }
+        assert all(a.status_code != 403 for a in _kiosk_calls(workshop)[:2])
+
+
+@pytest.mark.parametrize("proxy", ["x-forwarded-for", "x-real-ip", "forwarded"])
+def test_open_kiosks_need_pairing_through_any_proxy(settings, proxy):
+    with LanClient(create_app(settings, FakeEngine())) as client:
+        access = client.get("/api/kiosk/access", headers={proxy: "203.0.113.5"}).json()
+        assert access["mode"] == "paired" and access["allowed"] is False
+
+
+@pytest.mark.parametrize(
+    "address", ["8.8.8.8", "100.64.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "testclient"]
+)
+def test_open_kiosks_need_pairing_from_the_internet(settings, address):
+    """A forwarded port, no proxy: an address outside the local network needs pairing."""
+    with LanClient(create_app(settings, FakeEngine()), client=(address, 50000)) as client:
+        assert client.get("/api/kiosk/access").json()["allowed"] is False
+        assert all(a.status_code == 403 for a in _kiosk_calls(client))
+
+
+@pytest.mark.parametrize(
+    "address", ["10.0.0.7", "172.16.4.2", "192.168.0.9", "::ffff:192.168.0.9", "fd00::7", "fe80::1"]
+)
+def test_open_kiosks_work_on_the_local_network(settings, address):
+    with LanClient(create_app(settings, FakeEngine()), client=(address, 50000)) as client:
+        assert client.get("/api/kiosk/access").json()["allowed"] is True
+
+
+def test_a_public_url_means_paired_kiosks(settings):
+    settings.public_url = "https://workshop.example.org"
+    with LanClient(create_app(settings, FakeEngine())) as client:
+        assert client.get("/api/kiosk/access").json() == {
+            "mode": "paired",
+            "allowed": False,
+            "device": None,
+        }
+        login(client, **ADMIN)
+        assert client.get("/api/admin/system").json()["kiosk_access"] == "paired"
+
+
+def test_the_system_page_shows_the_mode_that_applies(settings):
+    with LanClient(create_app(settings, FakeEngine()), client=("127.0.0.1", 50000)) as client:
+        login(client, **ADMIN)
+        assert client.get("/api/admin/system").json()["kiosk_access"] == "open"
+        tunnelled = client.get("/api/admin/system", headers=TUNNEL).json()
+        assert tunnelled["kiosk_access"] == "paired"
 
 
 # ------------------------------------------------- kiosk profile and closing alerts

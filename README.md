@@ -620,7 +620,8 @@ uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
 ```
 
 Open <http://localhost:8000> for the kiosk and <http://localhost:8000/admin> for the admin panel.
-Interactive API docs are at <http://localhost:8000/docs>.
+Interactive API docs are at <http://localhost:8000/docs>, from the workshop network only (through a
+tunnel or from the internet, `/docs`, `/redoc` and `/openapi.json` answer `404`).
 
 ### Docker
 
@@ -703,7 +704,7 @@ anyone with the address can use the kiosk.
    `tunnel.cmd --token eyJ... --url https://8806.example.org`. This installs `cloudflared` as a service
    that starts at boot (with `sudo` on Linux and macOS), sets `FC_PUBLIC_URL` and
    `FC_KIOSK_ACCESS=paired` in `.env`, and checks `GET` and `POST` through the address. Restart the
-   server so it reads `.env`. `--foreground` runs the tunnel in the window instead of as a service,
+   server so it reads `.env` (kiosks reached through the tunnel need pairing even before that). `--foreground` runs the tunnel in the window instead of as a service,
    `--reinstall` replaces a tunnel installed before, and `--uninstall` removes it. (The installer's
    `--public-url` sets the same two settings.)
 4. Open `https://8806.example.org/admin`, sign in, and add an account for every mentor under
@@ -725,7 +726,8 @@ To check the address again at any time: `./tunnel.sh --check https://8806.exampl
 people are in the workshop, can call the public API from the browser once their origin is listed:
 `./tunnel.sh --allow-origin https://8806web.example.org` adds it to `FC_CORS_ORIGINS` (restart the
 server). Only what needs no sign-in works from there (`/api/kiosk/status`, `/api/kiosk/config`,
-`/api/health`): the admin cookie is never sent to another site. A server-side caller, such as a
+`/api/health`): no page on another site, not even a sibling subdomain that the browser sends the
+admin cookie to, can make changes. A server-side caller, such as a
 Cloudflare Worker or a script, needs no CORS.
 
 A second lock, optional: in **Zero Trust → Access → Applications**, add a self-hosted application for
@@ -743,12 +745,25 @@ point the public hostname at `http://app:8000`, and run `docker compose up -d`.
   the workshop network keeps working.
 - A request that arrives through the tunnel never counts as the server's own screen, even though
   `cloudflared` connects from the same PC.
-- With `FC_KIOSK_ACCESS=paired`, scanning, registering and the live face box answer only paired screens
-  and the server's own monitor; everyone else gets `403`. A paired screen holds an HTTP-only cookie whose
+- Kiosks need pairing for every request that comes through the tunnel (or any proxy), for every
+  browser outside the local network, and whenever `FC_PUBLIC_URL` is set, whatever `FC_KIOSK_ACCESS`
+  says: `open` only ever means open to the workshop network. Every tunnel, quick ones included, also
+  writes `FC_KIOSK_ACCESS=paired` to `.env`. Scanning, registering and the live face box then answer
+  only paired screens and the server's own monitor; everyone else gets `403`. A paired screen holds an HTTP-only cookie whose
   SHA-256 hash is stored; removing the screen revokes it. `/api/kiosk/config` and `/api/kiosk/status`
   stay public: settings and head counts, never names.
 - Sign-in is throttled per address, but anyone can reach the page: use real passwords (10+ characters)
   and give viewers the *viewer* role.
+- The first admin's password from `.env` (`FC_ADMIN_PASSWORD=change-me`, or the `admin` default) only
+  works on the workshop network: whoever signs in with it chooses the new password, and through the
+  tunnel that could be anyone. Sign in once at the workshop and choose a real password.
+- Changes (`POST`, `PUT`, `PATCH`, `DELETE`) are refused when a page on another website made the
+  browser send them, including a sibling subdomain such as `8806web.example.org`, which gets the
+  admin cookie (it is the same "site"). Browsers say where a request comes from; the Android app
+  and scripts are not affected.
+- On the `FC_PUBLIC_URL` address, browsers are told to keep to HTTPS (`Strict-Transport-Security`).
+  Not on the workshop network, where `--https` uses a self-signed certificate.
+- The API docs (`/docs`, `/redoc`, `/openapi.json`) are only served on the workshop network.
 
 ## Configuration
 
@@ -785,7 +800,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_ADMIN_PASSWORD` | `admin` | Its password. A placeholder or anything under 10 characters must be changed at first sign-in. Ignored once accounts exist |
 | `FC_PUBLIC_URL` | empty | The `https://` address when published (e.g. through a Cloudflare Tunnel). Shown in the admin panel and the installer, and put in the phones' QR codes |
 | `FC_TLS_CERT` | `./data/tls/cert.pem` | The HTTPS certificate the installer made (`--https`). Phone QR codes carry its SHA-256 so the app trusts the server without asking |
-| `FC_KIOSK_ACCESS` | `open` | `paired`: only screens an admin paired (System → Kiosk screens) and the server's own screen can run the kiosk. Use it whenever the server is reachable from the internet |
+| `FC_KIOSK_ACCESS` | `open` | `paired`: only screens an admin paired (System → Kiosk screens) and the server's own screen can run the kiosk. `open` lets any browser on the local network run it; through a tunnel or proxy, from outside the local network, or with `FC_PUBLIC_URL` set, pairing is always needed |
 | `FC_CORS_ORIGINS` | empty | Other websites whose pages may call the API from the browser, comma-separated (`https://…`, or `*`). Only what needs no sign-in works from there |
 | `FC_SECRET_KEY` | random | Signs the admin session cookie. If unset, sessions reset on every restart |
 | `FC_REQUIRE_USER_APPROVAL` | `false` | Team members who self-register at the kiosk start as *pending* until a mentor approves them (`true` in `.env.example`) |
@@ -867,7 +882,8 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 In the *Auth* column, *admin* means any signed-in account. Viewers can only read (`GET`). Every change
 needs a mentor or admin. *Mentor* endpoints (messages) need a mentor or admin even to read. *Admin role* endpoints, clearing the log, deleting expired guests and reloading
 the index need an admin. Kiosk endpoints marked – are limited to paired screens when
-`FC_KIOSK_ACCESS=paired`; the exceptions are `config`, `status` and `access`.
+`FC_KIOSK_ACCESS=paired`, through a tunnel or proxy, and from outside the local network; the
+exceptions are `config`, `status` and `access`.
 
 ## Project structure
 
@@ -967,9 +983,9 @@ models are not downloaded.
   download or restore them. Keep the files somewhere only the people who run the system can read, and
   delete old ones you no longer need; the daily ones on the server are rotated (`FC_AUTO_BACKUP_DAYS`).
 - The kiosk endpoints are open to the screen in the workshop by design (anyone at the kiosk can
-  register). Keep `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted. If the server is
-  reachable from the internet, set `FC_KIOSK_ACCESS=paired` (the installer's `--public-url` does) so
-  that only paired screens can scan faces and see names. `/api/kiosk/status` returns counts only.
+  register). Keep `FC_REQUIRE_USER_APPROVAL=true` so new team members are vetted. From the internet
+  (a tunnel, a proxy or a forwarded port) only paired screens can scan faces and see names, whatever
+  `FC_KIOSK_ACCESS` says; set it to `paired` to require pairing on the workshop network too. `/api/kiosk/status` returns counts only.
 - **Unregistered faces:** the kiosk saves the face of anyone it does not recognise when it asks "guest or
   team member?", shows them the photo, and says it is deleted after `FC_UNKNOWN_RETENTION_DAYS` days unless
   they register. Only admins can see older ones. Shorten the period if your school asks.

@@ -93,9 +93,21 @@ def settings(tmp_path) -> Settings:
     )
 
 
+# A browser on the workshop network: with FC_KIOSK_ACCESS=open it may be a kiosk without pairing
+# (from anywhere else, or through a tunnel, pairing is always needed).
+LAN = ("192.168.1.50", 50000)
+
+
+class LanClient(TestClient):
+    """The test client, at a workshop-network address (TestClient's own is "testclient")."""
+
+    def __init__(self, app, *args, client: tuple[str, int] = LAN, **kwargs) -> None:
+        super().__init__(app, *args, client=client, **kwargs)
+
+
 @pytest.fixture
 def client(settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings, FakeEngine())) as test_client:
+    with LanClient(create_app(settings, FakeEngine())) as test_client:
         yield test_client
 
 

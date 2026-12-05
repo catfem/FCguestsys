@@ -100,6 +100,7 @@
     <string name="error_view_only">This account can look but not change anything.</string>
     <string name="error_admin_only">Only admins can do this.</string>
     <string name="error_password_change_required">Choose your own password first.</string>
+    <string name="error_placeholder_password_remote">This account still has its first password from the server settings. Sign in on the workshop network and choose a new password there first.</string>
     <string name="error_kiosk_not_paired">This screen is not set up as a kiosk.</string>
     <string name="error_username_taken">The username %1$s is taken.</string>
     <string name="error_invalid_username">Usernames are 2–40 lowercase letters, digits, dots, dashes or underscores.</string>
