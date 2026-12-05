@@ -17,14 +17,32 @@ const REASONS = {
   AbortError: ['The camera stopped while starting. Try again.', 'busy'],
 };
 
+/** The webcams this browser can see (names are empty until the camera has been allowed). */
+export async function listCameras() {
+  try {
+    const devices = await navigator.mediaDevices?.enumerateDevices?.() ?? [];
+    return devices.filter((device) => device.kind === 'videoinput' && device.deviceId);
+  } catch {
+    return [];
+  }
+}
+
 export class Camera {
   /**
    * @param {HTMLVideoElement} video
-   * @param {{onLost?: (err: CameraError) => void}} [options]  Called if the camera disconnects.
+   * @param {object} [options]
+   * @param {(err: CameraError) => void} [options.onLost]  Called if the camera disconnects.
+   * @param {string|null} [options.deviceId]  Which webcam (see listCameras); none: the one facing
+   *   the user, as the browser picks it.
+   * @param {string} [options.label]  That webcam's name, to find it again if its id changed.
+   * @param {number} [options.width]  Ideal width; several webcams on one USB bus need less each.
    */
-  constructor(video, { onLost } = {}) {
+  constructor(video, { onLost, deviceId = null, label = '', width = 1280 } = {}) {
     this.video = video;
     this.onLost = onLost;
+    this.deviceId = deviceId;
+    this.label = label;
+    this.width = width;
     this.stream = null;
     this.canvas = document.createElement('canvas');
     this.starting = null;
@@ -32,6 +50,12 @@ export class Camera {
 
   get active() {
     return Boolean(this.stream?.active && this.video.videoWidth);
+  }
+
+  /** The webcam in use: its device id and name (once started). */
+  get device() {
+    const track = this.stream?.getVideoTracks()[0];
+    return track ? { deviceId: track.getSettings?.().deviceId || this.deviceId, label: track.label } : null;
   }
 
   /** Start (or restart) the camera. Concurrent calls share one attempt. */
@@ -45,10 +69,12 @@ export class Camera {
       throw new CameraError('The camera only works over HTTPS or on localhost. Open this page with https://.', 'insecure');
     }
     this.stop();
+    const size = { width: { ideal: this.width }, height: { ideal: Math.round((this.width * 3) / 4) } };
     try {
+      const deviceId = this.deviceId && await this.#findDevice();
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+        video: deviceId ? { deviceId: { exact: deviceId }, ...size } : { facingMode: 'user', ...size },
       });
     } catch (err) {
       const [message, code] = REASONS[err.name] ?? [`The camera could not start (${err.message || err.name}).`, 'unknown'];
@@ -71,6 +97,18 @@ export class Camera {
       await new Promise((resolve) => this.video.addEventListener('loadedmetadata', resolve, { once: true }));
     }
     await this.video.play().catch(() => {}); // autoplay is muted, so this only fails if detached
+  }
+
+  /**
+   * The chosen webcam's id now. Browsers keep a webcam's id, but it can change (site data
+   * cleared); then the webcam with the same name is the one meant.
+   */
+  async #findDevice() {
+    const cameras = await listCameras();
+    if (!cameras.length || cameras.some((camera) => camera.deviceId === this.deviceId)) return this.deviceId;
+    const same = this.label && cameras.find((camera) => camera.label === this.label);
+    if (same) return same.deviceId;
+    throw new CameraError('This camera is not connected.', 'missing');
   }
 
   stop() {

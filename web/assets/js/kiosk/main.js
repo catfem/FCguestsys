@@ -12,13 +12,16 @@
 // stranger who stays, an offer to register); a card goes as soon as its face leaves the camera.
 // tracks.js follows the faces; this file turns them into cards.
 //
+// The kiosk can use several webcams (cameras.js), say one facing the way in and one facing the
+// way out. Each runs as a feed of its own (feeds.js); the panel shows the cards of all of them,
+// one per person, and photos for a registration come from the camera that saw the person.
+//
 // Every phase owns its timers; leaving a phase clears them, so stale timers can never
 // navigate away from a screen someone is using.
 //
 // Status texts (caption, camera state, connection) are kept as message keys, so a language
 // switch can re-render them instead of leaving stale text behind.
 import { api, buildForm } from '../lib/api.js';
-import { Camera } from '../lib/camera.js';
 import { $, $$ } from '../lib/dom.js';
 import { formatLongDay, formatTime, percent } from '../lib/format.js';
 import {
@@ -26,10 +29,9 @@ import {
 } from '../lib/i18n.js';
 import { startClock } from '../lib/ui.js';
 import { keepScreenAwake } from '../lib/wakelock.js';
-import { drawSnapshot, FaceOverlay } from './overlay.js';
-import { Scanner } from './scanner.js';
-import { FaceTracker } from './tracker.js';
-import { FaceTracks } from './tracks.js';
+import { chooseCameras, loadCameras } from './cameras.js';
+import { Feed } from './feeds.js';
+import { drawSnapshot } from './overlay.js';
 import {
   applyType, batchDoneView, capturePhotoUrl, chosenRole, groupView, idleView, lockedView, photoSource, registerView,
   renderSite, resultView, setFieldError, sharedFields, showFormError, spoofView, successView, unknownView,
@@ -39,24 +41,22 @@ const TIMING = {
   registerIdle: 120000,
   successIdle: 15000,
   groupIdle: 30000,
-  cameraRetry: 5000,
   statusPoll: 20000,
 };
 const MODES = ['auto', 'in', 'out'];
 
 const els = {
   panel: $('#panel'),
-  stage: $('#stage'),
-  video: $('#video'),
+  frames: $('#frames'),
   caption: $('#caption'),
   cameraDot: $('#camera-dot'),
+  cameraName: $('#camera-name'),
   cameraState: $('#camera-state'),
+  camerasButton: $('#cameras-button'),
   capture: $('#capture'),
   captureDone: $('#capture-done'),
   captureTotal: $('#capture-total'),
   captureBar: $('#capture-bar'),
-  cameraError: $('#camera-error'),
-  cameraErrorText: $('#camera-error-text'),
   connection: $('#connection'),
   connectionText: $('#connection-text'),
   location: $('#location'),
@@ -82,6 +82,7 @@ const state = {
   phase: 'boot',
   liveKey: null, // what the panel shows in the live phase, so it is only rebuilt on a change
   capture: null, // the unrecognised face the server saved for the person registering
+  registerFeed: null, // the camera that saw the person registering (photos come from it)
   // A registration round (one person, or several one after another); reset when going live.
   registered: [], // {person, access, samples, photo: Blob|null, token}, in order
   marks: [], // 'done' or 'skipped' for each person so far, for the "Person 2 of 4" strip
@@ -93,40 +94,55 @@ const state = {
   site: null, // who is in the workshop: from /api/kiosk/status and every scan
   // Last status messages as [key, vars], re-rendered on language change.
   caption: ['kiosk.caption.starting', {}],
-  cameraState: ['kiosk.cameraStarting', {}],
-  cameraError: null,
   connection: null,
 };
 
-const camera = new Camera(els.video, { onLost: (err) => cameraFailed(err) });
-const SCAN_WIDTH = 960; // px: wider finds faces farther away
-const tracks = new FaceTracks({
-  onChange: () => renderLive(),
-  onMove: () => overlay.wake(),
-  // Scans send frames this wide, or the camera's width if it is narrower (never upscaled).
-  scanWidth: () => Math.min(SCAN_WIDTH, els.video.videoWidth || SCAN_WIDTH),
-});
-const overlay = new FaceOverlay($('#overlay'), els.video, els.stage, { tracks, describe });
-const scanner = new Scanner({
-  camera,
-  getMode: () => state.mode,
-  width: SCAN_WIDTH,
-  // Save an unknown face once it has been seen clearly a few times (see tracks.js).
-  getCapture: () => tracks.wantsCapture(),
-  isEmpty: () => tracks.empty(),
-  isUrgent: () => tracks.urgent(),
-  onResult: handleScan,
-  onConnection: showConnection,
-  onLocked: () => lock(),
-});
-// Keeps the boxes on the faces between scans, in every phase while the camera is on.
-const tracker = new FaceTracker({
-  camera,
-  onDetection: (detection, at) => {
-    tracks.detected(detection, at);
-    if (tracks.urgent()) scanner.wake(); // someone new: scan now, not at the next turn
-  },
-});
+/** One per webcam in use (see feeds.js); the first is the one people face to register. */
+let feeds = [];
+
+/** Replace the feeds with one per camera in `setups` (see cameras.js), and start them. */
+function useCameras(setups, { start = true } = {}) {
+  feeds.forEach((feed) => feed.stop());
+  feeds = setups.map((setup, index) => new Feed({
+    index,
+    count: setups.length,
+    setup,
+    kioskMode: () => state.mode,
+    describe,
+    onChange: () => renderLive(),
+    onResult: handleScan,
+    onConnection: showConnection,
+    onLocked: () => lock(),
+    onState: feedState,
+  }));
+  els.frames.replaceChildren(...feeds.map((feed) => feed.tile));
+  els.frames.dataset.count = String(feeds.length);
+  feeds[0].tile.append(els.capture);
+  renderCameraState();
+  if (start) feeds.forEach((feed) => feed.start());
+}
+
+const anyCamera = () => feeds.some((feed) => feed.camera.active);
+const findTrack = (id) => feeds.map((feed) => feed.tracks.get(id)).find(Boolean) ?? null;
+
+/**
+ * The faces with a card, from every camera, in the order they arrived. Someone two cameras see
+ * at once gets one card, and so does a stranger (the server saves their face once).
+ */
+function allCards() {
+  const seen = new Set();
+  return feeds.flatMap((feed) => feed.tracks.cards())
+    .sort((a, b) => a.cardSince - b.cardSince) // stable: one camera's cards keep their order
+    .filter((card) => {
+      const key = card.result ? `person:${card.result.person.id}` : card.capture ? `face:${card.capture.token}` : `track:${card.id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/** Which camera a card came from, when there are several to tell apart. */
+const cameraOf = (card) => (feeds.length > 1 ? card.feed?.title ?? null : null);
 
 /* =================================================================== phases */
 
@@ -137,10 +153,12 @@ function enter(phase, view) {
   state.objectUrls.forEach((url) => URL.revokeObjectURL(url));
   state.objectUrls = [];
   state.phase = phase;
-  if (phase === 'live') scanner.resume();
-  else scanner.pause();
+  for (const feed of feeds) {
+    if (phase === 'live') feed.scanner.resume();
+    else feed.scanner.pause();
+    feed.overlay.wake(); // names on the boxes only show in the live phase
+  }
   if (view) els.panel.replaceChildren(view);
-  overlay.wake(); // names on the boxes only show in the live phase
 }
 
 const later = (ms, fn) => state.timers.push(setTimeout(fn, ms));
@@ -158,7 +176,7 @@ function countdownToLive(el, ms) {
 }
 
 function goLive() {
-  Object.assign(state, { capture: null, registered: [], marks: [], shared: null, batch: null });
+  Object.assign(state, { capture: null, registerFeed: null, registered: [], marks: [], shared: null, batch: null });
   state.liveKey = null;
   enter('live');
   renderLive();
@@ -173,16 +191,16 @@ const cardKey = (track) => (track.result
 /** Build the panel from the faces in view: the start screen, one card, or a list. */
 function renderLive() {
   if (state.phase !== 'live') return;
-  const cards = tracks.cards();
-  if (camera.active) setCaption(...liveCaption(cards));
-  const key = [getLanguage(), ...cards.map(cardKey)].join('|');
+  const cards = allCards();
+  if (anyCamera()) setCaption(...liveCaption(cards));
+  const key = [getLanguage(), feeds.length, ...cards.map(cardKey)].join('|');
   if (key === state.liveKey) return;
   state.liveKey = key;
 
   let view;
   if (!cards.length) view = idleView(state.config, state.site);
-  else if (cards.length > 1) view = groupView(cards);
-  else if (cards[0].result) view = resultView(cards[0].result);
+  else if (cards.length > 1) view = groupView(cards, cameraOf);
+  else if (cards[0].result) view = resultView(cards[0].result, { camera: cameraOf(cards[0]) });
   else if (cards[0].spoof) view = spoofView();
   else view = unknownView(state.config, cards[0].capture);
   if (cards.length === 1) view.dataset.track = cards[0].id;
@@ -197,8 +215,8 @@ function renderLive() {
 
 function liveCaption(cards) {
   if (!cards.length) {
-    if (tracks.visible().length) return ['kiosk.caption.holdStill'];
-    return [tracks.far() ? 'kiosk.caption.closer' : 'kiosk.caption.looking'];
+    if (feeds.some((feed) => feed.tracks.visible().length)) return ['kiosk.caption.holdStill'];
+    return [feeds.some((feed) => feed.tracks.far()) ? 'kiosk.caption.closer' : 'kiosk.caption.looking'];
   }
   if (cards.length > 1) return ['kiosk.caption.group', { count: cards.length }];
   const { result } = cards[0];
@@ -228,8 +246,9 @@ function describe(track) {
 
 /* ============================================================ other phases */
 
-function goRegister(type, capture = null) {
+function goRegister(type, capture = null, feed = null) {
   state.capture = capture;
+  state.registerFeed = feed;
   const batch = state.batch && {
     marks: [...state.marks, 'current', ...state.batch.queue.map(() => 'todo')],
     last: lastOutcome(),
@@ -276,7 +295,7 @@ function goSuccess(entry) {
 
 /** Start a round for everyone new in view: their saved faces, in the order of their cards. */
 function startBatch(type) {
-  const strangers = tracks.cards().filter((card) => !card.result);
+  const strangers = allCards().filter((card) => !card.result);
   state.batch = { type, queue: strangers.map((card) => card.capture ?? null) };
   nextInBatch();
 }
@@ -287,7 +306,7 @@ function startBatch(type) {
  */
 function registerAnother() {
   const used = new Set(state.registered.map((entry) => entry.token).filter(Boolean));
-  const waiting = tracks.cards()
+  const waiting = allCards()
     .filter((card) => !card.result && card.capture && !used.has(card.capture.token))
     .map((card) => card.capture);
   const type = state.registered.at(-1)?.person.person_type ?? 'user';
@@ -339,7 +358,7 @@ function showBatchDone() {
 /** A registration went through: next person in the round, or the success screen. */
 function registered(fields, result, { photo = null, samples = 0, token = null } = {}) {
   const entry = { person: result.person, access: result.access ?? null, samples, photo, token };
-  if (token) tracks.forgetCapture(token);
+  if (token) feeds.forEach((feed) => feed.tracks.forgetCapture(token));
   state.registered.push(entry);
   state.marks.push('done');
   state.shared = { ...state.shared, [fields.person_type]: sharedFields(fields, result.person.full_name) };
@@ -363,12 +382,12 @@ async function savedPhoto(capture) {
 
 /* ============================================================ scan results */
 
-function handleScan(result, frame) {
+function handleScan(feed, result, frame) {
   if (state.phase !== 'live') return;
   if (result.site) { state.site = result.site; renderOpenNote(); }
   // `faces` lists everyone in the frame; an older server only describes the largest face.
   const faces = result.faces ?? (result.face ? [result] : []);
-  tracks.scanned(faces, frame);
+  feed.tracks.scanned(faces, frame);
 }
 
 /* ============================================================ registration */
@@ -397,7 +416,8 @@ async function submitRegistration(form) {
     await registerSavedFace(form, fields);
     return;
   }
-  if (!camera.active) {
+  const feed = photoFeed();
+  if (!feed) {
     showFormError(form, t('kiosk.register.cameraDown'));
     return;
   }
@@ -406,7 +426,7 @@ async function submitRegistration(form) {
   setFormDisabled(form, true);
   submit.textContent = t('kiosk.register.taking');
   try {
-    const blobs = await captureWithProgress(state.config.registration_samples);
+    const blobs = await captureWithProgress(feed, state.config.registration_samples);
     if (!blobs.length) {
       backToForm(form, t('kiosk.register.noPhotos'));
       return;
@@ -456,7 +476,14 @@ function setFormDisabled(form, disabled) {
   });
 }
 
-async function captureWithProgress(count) {
+/** The camera to take registration photos with: the one that saw the person, else the first working one. */
+function photoFeed() {
+  if (state.registerFeed?.camera.active && feeds.includes(state.registerFeed)) return state.registerFeed;
+  return feeds.find((feed) => feed.camera.active) ?? null;
+}
+
+async function captureWithProgress(feed, count) {
+  feed.tile.append(els.capture); // the countdown shows on the camera taking the photos
   els.captureTotal.textContent = String(count);
   els.captureBar.replaceChildren(...Array.from({ length: count }, () => document.createElement('li')));
   const update = (done) => {
@@ -467,49 +494,43 @@ async function captureWithProgress(count) {
   els.capture.hidden = false;
   setCaption('kiosk.caption.capturing');
   await new Promise((r) => setTimeout(r, 700)); // a moment to look at the camera
-  return camera.captureSeries(count, { interval: 450, onProgress: update });
+  return feed.camera.captureSeries(count, { interval: 450, onProgress: update });
 }
 
-/* ================================================================== camera */
+/* ================================================================= cameras */
 
-async function startCamera() {
-  els.cameraError.hidden = true;
-  els.stage.classList.remove('no-video');
-  state.cameraError = null;
-  setCameraState('kiosk.cameraStarting', null);
-  try {
-    await camera.start();
-    setCameraState('kiosk.cameraLive', 'live');
-    if (state.phase === 'live') setCaption('kiosk.caption.looking');
-  } catch (err) {
-    cameraFailed(err);
-  }
+/** A camera started, failed or stopped: the state above the preview, and the caption. */
+function feedState(feed) {
+  renderCameraState();
+  if (feeds.every((f) => f.state === 'error')) setCaption('kiosk.caption.cameraDown');
+  else if (feed.state === 'live' && state.phase === 'live') setCaption('kiosk.caption.looking');
 }
 
-function cameraFailed(err) {
-  els.stage.classList.add('no-video');
-  tracks.clear();
-  overlay.reset();
-  setCameraState('kiosk.cameraUnavailable', 'error');
-  state.cameraError = err.code ?? 'unknown';
-  renderCameraError();
-  els.cameraError.hidden = false;
-  setCaption('kiosk.caption.cameraDown');
-  // Temporary problems (unplugged, busy) are retried automatically; permission problems are not.
-  if (['lost', 'busy', 'missing', 'unknown'].includes(err.code)) {
-    setTimeout(() => { if (!camera.active) startCamera(); }, TIMING.cameraRetry);
-  }
-}
-
-const renderCameraError = () => {
-  if (state.cameraError) els.cameraErrorText.textContent = t(`camera.errors.${state.cameraError}`);
-};
-
-function setCameraState(key, tone) {
-  state.cameraState = [key, {}];
-  els.cameraState.textContent = t(key);
+/** "Camera 01 · Live", or with several cameras "3 cameras · 2 of 3 live". */
+function renderCameraState() {
+  const live = feeds.filter((feed) => feed.state === 'live').length;
+  const failed = feeds.filter((feed) => feed.state === 'error').length;
+  const several = feeds.length > 1;
+  els.cameraName.textContent = several ? t('kiosk.cameras.count', { count: feeds.length }) : t('kiosk.cameraName');
+  let key = 'kiosk.cameraStarting';
+  if (several && live) key = 'kiosk.cameras.live';
+  else if (live) key = 'kiosk.cameraLive';
+  else if (failed === feeds.length && feeds.length) key = 'kiosk.cameraUnavailable';
+  else if (feeds.every((feed) => feed.state === 'off')) key = 'kiosk.cameraOff';
+  els.cameraState.textContent = t(key, { live, count: feeds.length });
+  const tone = live === feeds.length && live ? 'live' : failed ? 'error' : live ? 'live' : null;
   if (tone) els.cameraDot.dataset.tone = tone;
   else delete els.cameraDot.dataset.tone;
+}
+
+/** "Cameras": choose the webcams; the kiosk starts over with them. */
+async function openCameras() {
+  // The cameras in use, by the device each one actually opened (the default one has no id yet).
+  const inUse = feeds.map((feed) => ({ ...feed.setup, deviceId: feed.camera.device?.deviceId ?? feed.setup.deviceId }));
+  const chosen = await chooseCameras(inUse);
+  if (!chosen || state.phase === 'locked') return;
+  useCameras(chosen);
+  goLive();
 }
 
 function setCaption(key, vars = {}) {
@@ -544,6 +565,7 @@ function setupMode() {
   const select = (mode, persist = true) => {
     state.mode = mode;
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    feeds.forEach((feed) => feed.renderLabel()); // cameras that follow the kiosk's mode
     if (persist) {
       try { localStorage.setItem('fc.kiosk.mode', mode); } catch { /* storage blocked */ }
     }
@@ -564,7 +586,7 @@ async function pollStatus() {
   try {
     state.site = await api.get('/api/kiosk/status', null, { timeout: 8000 });
     renderOpenNote();
-    if (state.phase === 'live' && !tracks.cards().length) renderSite(els.panel, state.site);
+    if (state.phase === 'live' && !allCards().length) renderSite(els.panel, state.site);
   } catch { /* the scan loop reports connection problems */ }
 }
 
@@ -603,8 +625,8 @@ function onLanguage() {
   document.title = t('kiosk.pageTitle', { location: els.location.textContent });
   const [captionKey, captionVars] = state.caption;
   els.caption.textContent = t(captionKey, captionVars);
-  els.cameraState.textContent = t(state.cameraState[0]);
-  renderCameraError();
+  renderCameraState();
+  feeds.forEach((feed) => feed.renderLabel());
   renderConnection();
 
   if (state.phase === 'locked') {
@@ -657,14 +679,11 @@ async function allowed() {
 
 function lock() {
   if (state.phase === 'locked') return;
-  scanner.stop();
-  tracker.stop();
-  camera.stop();
-  tracks.clear();
-  overlay.reset();
+  feeds.forEach((feed) => feed.stop());
   enter('locked', lockedView());
   setCaption('kiosk.caption.locked');
-  setCameraState('kiosk.cameraOff', 'error');
+  renderCameraState();
+  els.cameraDot.dataset.tone = 'error';
 }
 
 async function recheck() {
@@ -675,14 +694,18 @@ async function recheck() {
 
 function bindPanelActions() {
   // Buttons on a face's card act on that face.
-  const trackOf = (button) => tracks.get(Number(button.closest('[data-track]')?.dataset.track));
+  const trackOf = (button) => findTrack(Number(button.closest('[data-track]')?.dataset.track));
+  const register = (type) => (button) => {
+    const track = trackOf(button);
+    goRegister(type, track?.capture ?? null, track?.feed ?? null);
+  };
   const actions = {
-    'register-guest': (button) => goRegister('guest', trackOf(button)?.capture ?? null),
-    'register-user': (button) => goRegister('user', trackOf(button)?.capture ?? null),
+    'register-guest': register('guest'),
+    'register-user': register('user'),
     // "Scan again" on a stranger's card; "Continue" after registering.
-    retry: (button) => (trackOf(button) ? tracks.rescan(trackOf(button).id) : goLive()),
+    retry: (button) => (trackOf(button) ? trackOf(button).feed.tracks.rescan(trackOf(button).id) : goLive()),
     // "Done" on a person's card hides it while they stay.
-    done: (button) => (trackOf(button) ? tracks.dismiss(trackOf(button).id) : goLive()),
+    done: (button) => (trackOf(button) ? trackOf(button).feed.tracks.dismiss(trackOf(button).id) : goLive()),
     recheck,
     cancel: endRegistration,
     // Several people registering one after another.
@@ -715,8 +738,12 @@ async function init() {
   renderLocation();
   setupMode();
   bindPanelActions();
-  $('#camera-retry').addEventListener('click', startCamera);
-  navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (!camera.active) startCamera(); });
+  useCameras(loadCameras(), { start: false });
+  els.camerasButton.addEventListener('click', openCameras);
+  // A webcam plugged back in: start the cameras that are waiting for theirs.
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    feeds.forEach((feed) => { if (!feed.stopped && !feed.camera.active) feed.startCamera(); });
+  });
   keepScreenAwake();
 
   loadConfig();
@@ -725,10 +752,7 @@ async function init() {
     return;
   }
   goLive();
-  tracks.start();
-  scanner.start();
-  tracker.start();
-  startCamera();
+  feeds.forEach((feed) => feed.start());
   pollStatus();
   setInterval(() => { if (!document.hidden) pollStatus(); }, TIMING.statusPoll);
 }

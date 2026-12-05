@@ -115,6 +115,51 @@ def test_explicit_direction_bypasses_cooldown_for_other_direction(client):
     assert out["direction"] == "out" and not out["repeat"]
 
 
+def test_the_access_log_names_the_camera(admin_client):
+    register(admin_client, RED, full_name="Ada")
+    assert scan(admin_client, RED, mode="in", camera="  Front door ").status_code == 200
+    _age_events(admin_client, seconds=60)
+    scan(admin_client, RED, mode="out", camera="")  # blank: a kiosk with one unnamed camera
+    events = admin_client.get("/api/admin/events").json()["items"]
+    assert [(e["direction"], e["camera"]) for e in events] == [("out", None), ("in", "Front door")]
+    too_long = scan(admin_client, RED, camera="x" * 41)
+    assert too_long.status_code == 422
+
+
+def test_entry_and_exit_cameras_that_both_see_someone_do_not_flip_them(client):
+    """Someone standing where the entry camera and the exit camera both see them is signed in
+    once, not in and out on every scan; once they have left, the exit camera signs them out."""
+    register(client, RED, full_name="Ada")
+    first = scan(client, RED, mode="in", camera="Way in").json()["access"]
+    assert first["direction"] == "in" and not first["repeat"]
+    for _ in range(3):
+        exit_cam = scan(client, RED, mode="out", camera="Way out").json()["access"]
+        assert exit_cam["direction"] == "in" and exit_cam["repeat"]
+        entry_cam = scan(client, RED, mode="in", camera="Way in").json()["access"]
+        assert entry_cam["direction"] == "in" and entry_cam["repeat"]
+
+    _age_events(client, seconds=60)  # out of every camera's sight for a minute
+    leaving = scan(client, RED, mode="out", camera="Way out").json()["access"]
+    assert leaving["direction"] == "out" and not leaving["repeat"]
+    with client.app.state.session_factory() as db:
+        events = db.query(AccessEvent).order_by(AccessEvent.id).all()
+        assert [(e.direction, e.camera) for e in events] == [("in", "Way in"), ("out", "Way out")]
+
+
+def test_an_unregistered_face_is_logged_with_the_camera(client):
+    scan(client, GREEN, capture=True, camera="Back door")
+    with client.app.state.session_factory() as db:
+        event = db.query(AccessEvent).one()
+        assert (event.reason_code, event.camera) == ("unregistered", "Back door")
+
+
+def test_two_auto_cameras_record_a_person_once(client):
+    register(client, RED, full_name="Ada")
+    assert scan(client, RED, camera="Door").json()["access"]["direction"] == "in"
+    again = scan(client, RED, camera="Bench").json()["access"]
+    assert again["direction"] == "in" and again["repeat"]
+
+
 def test_expired_guest_is_denied(client):
     register(client, BLUE, person_type="guest", full_name="Old Guest")
     with client.app.state.session_factory() as db:

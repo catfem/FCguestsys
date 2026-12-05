@@ -124,9 +124,12 @@ def register(client: TestClient, color, person_type="user", **fields):
     return client.post("/api/kiosk/register", data=data, files=files)
 
 
-def scan(client: TestClient, color, mode="auto", capture=False):
-    """Scan a one-face frame of `color`, or a frame from `make_stripes` (bytes)."""
+def scan(client: TestClient, color, mode="auto", capture=False, camera=None):
+    """Scan a one-face frame of `color`, or a frame from `make_stripes` (bytes). `camera`: the
+    name of the kiosk camera that took it."""
     image = color if isinstance(color, bytes) else make_image(color)
     files = {"image": ("frame.png", image, "image/png")}
     data = {"mode": mode, "capture": str(capture).lower()}
+    if camera is not None:
+        data["camera"] = camera
     return client.post("/api/kiosk/scan", data=data, files=files)

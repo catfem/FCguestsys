@@ -150,6 +150,8 @@ class AccessEvent(Base):
     reason_code: Mapped[str | None] = mapped_column(String(20))
     similarity: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(String(20), default="kiosk")
+    # The kiosk camera that saw them ("Front door"), when a kiosk names its cameras.
+    camera: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 

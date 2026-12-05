@@ -225,6 +225,7 @@ class AccessEventOut(BaseModel):
     reason_code: str | None
     similarity: float | None
     source: str
+    camera: str | None = None
     created_at: UTCDateTime
 
 

@@ -70,11 +70,14 @@ class CaptureService:
         )
 
     # ---------------------------------------------------------------- capture
-    def capture(self, face: DetectedFace, now: datetime | None = None) -> tuple[UnknownFace, bool]:
+    def capture(
+        self, face: DetectedFace, now: datetime | None = None, camera: str | None = None
+    ) -> tuple[UnknownFace, bool]:
         """Save an unrecognised face, or update it if this face was saved before.
 
         Returns the saved face and whether it is new. Every capture is also logged as a refused
-        entry, so the access log shows when an unregistered person came in.
+        entry, so the access log shows when an unregistered person came in (and, from a kiosk
+        with several cameras, at which one).
         """
         now = now or utcnow()
         match = self.faces.unknown_index.search(face.embedding, self.faces.match_threshold)
@@ -100,6 +103,7 @@ class CaptureService:
                 granted=False,
                 reason=EVENT_REASON,
                 reason_code="unregistered",
+                camera=camera,
                 created_at=now,
             )
         )

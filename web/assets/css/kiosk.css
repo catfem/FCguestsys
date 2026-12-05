@@ -40,15 +40,43 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .camera-head .sq[data-tone="live"] { color: var(--accent-fg); animation: blink 2s steps(2, start) infinite; }
 .camera-head .sq[data-tone="error"] { color: var(--danger-fg); }
 @keyframes blink { 50% { opacity: 0.25; } }
+.camera-tools { display: flex; align-items: baseline; gap: var(--s4); }
+.camera-tools .link-action { color: var(--fg-2); font-weight: 500; }
+
+/* One tile per webcam (kiosk/feeds.js): one fills the space; two sit side by side; three or
+   four make a 2 x 2 grid, as tall as one camera's frame. */
+.camera-frames {
+  display: grid; gap: var(--s3);
+  width: min(100%, calc((100vh - 270px) * 4 / 3));
+  min-width: 280px;
+}
+.camera-frames[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, calc((100vh - 270px) * 8 / 3)); }
+.camera-frames[data-count="3"], .camera-frames[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .camera-frame {
   position: relative;
-  width: min(100%, calc((100vh - 270px) * 4 / 3));
-  min-width: 280px;
+  width: 100%;
   aspect-ratio: 4 / 3;
   background: var(--well);
   outline: 1px solid var(--rule-2);
 }
+
+/* With several cameras each tile says which one it is and what it records. */
+.tile-label {
+  position: absolute; left: var(--s2); top: var(--s2); max-width: calc(100% - var(--s4));
+  padding: 3px 8px; background: rgb(11 12 14 / 0.72); color: var(--fg);
+  font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: var(--ls-mono); text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tile-label .sq { color: var(--dim); }
+.tile-label .sq[data-tone="live"] { color: var(--accent-fg); }
+.tile-label .sq[data-tone="error"] { color: var(--danger-fg); }
+.camera-frames[data-count="1"] .tile-label { display: none; }
+.camera-frames:not([data-count="1"]) .crop { display: none; }
+.camera-frames:not([data-count="1"]) .stage-overlay { padding: var(--s4); }
+.camera-frames:not([data-count="1"]) .capture-count { font-size: 64px; }
+.camera-frames:not([data-count="1"]) .capture-count .of { font-size: 28px; }
+.camera-frames:not([data-count="1"]) .camera-error-text { font-size: 14px; }
 .camera-frame video, .camera-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .camera-frame video { transform: scaleX(-1); } /* mirror; the overlay mirrors its own coordinates */
 .camera-frame canvas { pointer-events: none; }
@@ -282,7 +310,7 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
   body.kiosk > .ruler { margin: 0 var(--s4); }
   .kiosk-grid { grid-template-columns: minmax(0, 1fr); padding: var(--s5) var(--s4); gap: var(--s6); }
   .camera { padding-right: 0; }
-  .camera-frame { width: 100%; min-width: 0; }
+  .camera-frames, .camera-frames[data-count="2"] { width: 100%; min-width: 0; }
   /* The frame runs to the 16px page margin here: shorter marks, so they stay on the page. */
   .crop::before { width: 8px; }
   .crop::after { height: 8px; }
@@ -295,6 +323,10 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
   .clock { font-size: 22px; }
   .masthead-admin { padding-left: var(--s3); }
   .crop { display: none; }
+  .camera-frames[data-count] { grid-template-columns: minmax(0, 1fr); }
+  .camera-head { flex-wrap: wrap; gap: var(--s2); }
+  .camera-tools > .eyebrow:not(.link-action) { display: none; }
+  .camera-choice { grid-template-columns: minmax(0, 1fr); }
   .result-head { grid-template-columns: 1fr; }
   .snapshot { display: none; }
   .facts > div, .pass-facts > div { grid-template-columns: 110px minmax(0, 1fr); }
@@ -329,3 +361,16 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
   .saved-face-photo { width: 80px; }
 }
 .view-locked .view-foot { justify-items: start; }
+
+/* ------------------------------------------------------- camera settings */
+.dialog-cameras { width: min(640px, calc(100vw - 32px)); }
+.camera-choices { display: grid; gap: var(--s3); max-height: 52vh; overflow-y: auto; }
+.camera-choice {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3);
+  min-width: 0; margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--rule-2);
+}
+.camera-use { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); font-weight: 600; overflow-wrap: anywhere; }
+.camera-use input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.camera-choice[data-off] .field { opacity: 0.45; }
+.camera-none { padding: var(--s4); border: 1px dashed var(--rule-3); color: var(--fg-2); }
+.group-camera { margin-bottom: 2px; color: var(--dim); }

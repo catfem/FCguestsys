@@ -59,6 +59,9 @@ const KEEP_SMALLER = 0.85;
 // facing the camera (working beside the kiosk) does not keep the server busy.
 const URGENT_MS = 4000;
 
+// Track ids are unique across every camera's tracks, so a card's buttons find their face.
+let nextTrackId = 1;
+
 /** A face not (yet) taken for a stranger: how a track starts, and starts over. */
 const NOT_YET_UNKNOWN = {
   unknownScans: 0, // scans that did not know this face
@@ -109,11 +112,11 @@ export class FaceTracks {
    * @param {() => void} [opts.onMove]  Any update, for the overlay to redraw.
    * @param {() => number} [opts.scanWidth]  Width of the frames scans send, px: the server's
    *   smallest face to name is in those pixels.
+   * @param {object} [opts.feed]  The camera these faces are in front of (kept on each track).
    */
-  constructor({ onChange, onMove = () => {}, scanWidth = () => 960 }) {
-    Object.assign(this, { onChange, onMove, scanWidth });
+  constructor({ onChange, onMove = () => {}, scanWidth = () => 960, feed = null }) {
+    Object.assign(this, { onChange, onMove, scanWidth, feed });
     this.tracks = [];
-    this.nextId = 1;
     this.trackerAt = -Infinity; // last report from the tracker (with or without faces)
     this.farAt = -Infinity; // last report of a face too small to name
     this.signature = '';
@@ -297,7 +300,8 @@ export class FaceTracks {
 
   #create(box, at, now) {
     const track = {
-      id: this.nextId++,
+      id: nextTrackId++,
+      feed: this.feed,
       box,
       capturedAt: at,
       velocity: null,
