@@ -128,10 +128,11 @@ only (where cloudflared connects from). `app/security.py` decides where a reques
 documentation ranges, so it is not used).
 
 - Kiosk endpoints (detect, scan, register, capture photo) need a paired screen (an `fc_kiosk` cookie,
-  stored hashed, 5 years; the student cookie `fc_student` lasts 2) or the server's own screen. With `FC_KIOSK_ACCESS=open` that applies only on the
-  local network, reached directly: through any tunnel or proxy, from a public address, or with
-  `FC_PUBLIC_URL` set, pairing is always required (`kiosk_devices.py:kiosk_mode`). Every tunnel also
-  writes `FC_KIOSK_ACCESS=paired`. `config`, `status` (counts only) and `access` stay public.
+  stored hashed, kept 5 years; the student cookie `fc_student` lasts 2) or the server's own screen.
+  With `FC_KIOSK_ACCESS=open` that applies only on the local network, reached directly: through any
+  tunnel or proxy, from a public address, or with `FC_PUBLIC_URL` set, pairing is always required
+  (`kiosk_devices.py:kiosk_mode`). Every tunnel also writes `FC_KIOSK_ACCESS=paired`. `config`,
+  `status` (counts only) and `access` stay public.
 - The first admin's placeholder password (`change-me`, `admin`, or anything under 10 characters) only
   signs in from the local network (`app/api/auth.py`, code `placeholder_password_remote`).
 - `app/main.py` refuses POST/PUT/PATCH/DELETE that another site made a browser send (`Sec-Fetch-Site`,
