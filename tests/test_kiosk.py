@@ -1,7 +1,17 @@
 from datetime import timedelta
 
 from app.models import AccessEvent, Person, UnknownFace, utcnow
-from tests.conftest import BLACK, BLUE, GREEN, RED, make_image, make_stripes, register, scan
+from tests.conftest import (
+    BLACK,
+    BLUE,
+    GREEN,
+    RED,
+    LanClient,
+    make_image,
+    make_stripes,
+    register,
+    scan,
+)
 
 
 def test_config(client):
@@ -158,6 +168,22 @@ def test_two_auto_cameras_record_a_person_once(client):
     assert scan(client, RED, camera="Door").json()["access"]["direction"] == "in"
     again = scan(client, RED, camera="Bench").json()["access"]
     assert again["direction"] == "in" and again["repeat"]
+
+
+def test_kiosks_at_two_doors_share_who_is_in(client):
+    """A kiosk at the front door and one at the back door are two screens of one server: someone
+    can come in at either door and leave by the other."""
+    back_door = LanClient(client.app, client=("192.168.1.51", 50000))
+    register(client, RED, full_name="Ada")
+    passages = [(client, "Front door", "in"), (back_door, "Back door", "out")]
+    passages += [(back_door, "Back door", "in"), (client, "Front door", "out")]
+    for kiosk, camera, direction in passages:
+        access = scan(kiosk, RED, camera=camera).json()["access"]
+        assert (access["direction"], access["repeat"]) == (direction, False)
+        _age_events(client, seconds=60)  # walked off, through the workshop
+    with client.app.state.session_factory() as db:
+        events = db.query(AccessEvent).order_by(AccessEvent.id).all()
+        assert [(e.direction, e.camera) for e in events] == [(d, c) for _, c, d in passages]
 
 
 def test_expired_guest_is_denied(client):

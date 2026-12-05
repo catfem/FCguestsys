@@ -308,6 +308,25 @@ button { cursor: pointer; }
 .dialog-body h3 { font-family: var(--font-display); font-stretch: 110%; font-size: 26px; font-weight: 800; line-height: 1.1; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s4) var(--s6); border-top: 1px solid var(--rule); }
 
+/* Webcams to choose from: the kiosk's "Cameras" and a kiosk screen's set-up in the admin panel. */
+/* The body scrolls and Save stays in view, also on a phone. */
+.dialog-cameras { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; }
+.dialog-cameras[open], .dialog-cameras > form { display: flex; flex-direction: column; min-height: 0; }
+.dialog-cameras .dialog-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.camera-choices { display: grid; gap: var(--s3); }
+.camera-choice {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3);
+  min-width: 0; margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--rule-2);
+}
+.camera-use { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); font-weight: 600; overflow-wrap: anywhere; }
+.camera-use input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.camera-choice[data-off] .field { opacity: 0.45; }
+.camera-none { padding: var(--s4); border: 1px dashed var(--rule-3); color: var(--fg-2); }
+.camera-seen { font-weight: 400; color: var(--fg-2); }
+@media (max-width: 560px) {
+  .camera-choice { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ------------------------------------------------------------------- icons */
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; }
 

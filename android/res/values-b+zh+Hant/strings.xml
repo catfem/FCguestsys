@@ -108,6 +108,9 @@
     <string name="error_weak_password">密碼至少要 %1$d 個字元。</string>
     <string name="error_account_not_found">這個帳號已不存在。</string>
     <string name="error_device_not_found">這個簽到螢幕已被移除。</string>
+    <string name="error_camera_not_found">這台攝影機已不在這個螢幕上。</string>
+    <string name="error_camera_needed">請至少選擇一台攝影機。</string>
+    <string name="error_too_many_cameras">一台簽到機最多使用 %1$d 台攝影機。</string>
     <string name="error_export_not_found">這份匯出檔已不存在。</string>
     <string name="error_capture_not_found">這張儲存的照片已無法使用，請改拍新照片。</string>
     <string name="error_adjustment_not_found">這筆加減分已不存在。</string>

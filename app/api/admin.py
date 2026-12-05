@@ -27,7 +27,7 @@ from app.api.deps import (
     read_uploads,
     require_account,
 )
-from app.models import Account, Direction, PersonStatus, PersonType
+from app.models import Account, Direction, KioskCamera, KioskDevice, PersonStatus, PersonType
 from app.schemas import (
     AccessEventOut,
     AccountCreate,
@@ -43,8 +43,10 @@ from app.schemas import (
     ExportInfo,
     FaceSampleOut,
     HoursReport,
+    KioskCameraOut,
     KioskDeviceIn,
     KioskDeviceOut,
+    KioskDeviceUpdate,
     Message,
     Page,
     PersonAdmin,
@@ -67,7 +69,13 @@ from app.services.backup import Backups
 from app.services.captures import CaptureService
 from app.services.errors import NotFoundError
 from app.services.export import DataExport
-from app.services.kiosk_devices import COOKIE, COOKIE_MAX_AGE, KioskDevices, kiosk_mode
+from app.services.kiosk_devices import (
+    COOKIE,
+    COOKIE_MAX_AGE,
+    CameraChange,
+    KioskDevices,
+    kiosk_mode,
+)
 from app.services.learning import LearningMemory
 from app.services.ledger import Points, TeamCalendar
 from app.services.people import PeopleService
@@ -469,14 +477,23 @@ def delete_account(account_id: int, db: DbDep, settings: SettingsDep, actor: Adm
 
 
 # ---------------------------------------------------------------- kiosk devices
+def _device_out(device: KioskDevice, cameras: list[KioskCamera], here: bool) -> KioskDeviceOut:
+    return KioskDeviceOut.model_validate(device).model_copy(
+        update={
+            "this_device": here,
+            "cameras": [KioskCameraOut.model_validate(camera) for camera in cameras],
+        }
+    )
+
+
 @router.get("/kiosk-devices")
 def list_kiosk_devices(request: Request, db: DbDep, settings: SettingsDep) -> list[KioskDeviceOut]:
+    """Paired kiosk screens, each with the webcams it reported."""
     devices = KioskDevices(db, settings)
     mine = devices.find(request.cookies.get(COOKIE))
+    cameras = devices.all_cameras()
     return [
-        KioskDeviceOut.model_validate(d).model_copy(
-            update={"this_device": mine is not None and d.id == mine.id}
-        )
+        _device_out(d, cameras.get(d.id, []), mine is not None and d.id == mine.id)
         for d in devices.list()
     ]
 
@@ -501,6 +518,25 @@ def pair_kiosk_device(
         secure=request.url.scheme == "https",
     )
     return KioskDeviceOut.model_validate(device).model_copy(update={"this_device": True})
+
+
+@router.patch("/kiosk-devices/{device_id}")
+def update_kiosk_device(
+    device_id: int,
+    body: KioskDeviceUpdate,
+    request: Request,
+    db: DbDep,
+    settings: SettingsDep,
+) -> KioskDeviceOut:
+    """Rename a kiosk screen, or set up its cameras: which it uses, their names and what each
+    records. The screen picks the change up within half a minute."""
+    devices = KioskDevices(db, settings)
+    device = devices.rename(device_id, body.name) if body.name else devices.get(device_id)
+    if body.cameras is not None:
+        changes = [CameraChange(c.id, c.used, c.name, c.mode) for c in body.cameras]
+        devices.change(device.id, changes)
+    mine = devices.find(request.cookies.get(COOKIE))
+    return _device_out(device, devices.cameras(device), mine is not None and mine.id == device.id)
 
 
 @router.delete("/kiosk-devices/{device_id}", status_code=204)

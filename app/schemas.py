@@ -16,6 +16,7 @@ from pydantic import (
 
 from app.models import (
     AccountRole,
+    CameraMode,
     Direction,
     PersonStatus,
     PersonType,
@@ -508,6 +509,67 @@ class AccountWithPassword(BaseModel):
     temporary_password: str
 
 
+class KioskCameraOut(BaseModel):
+    """A webcam of a paired kiosk screen, and how it is set up."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    key: str = Field(validation_alias="device_key")  # the browser's id for the webcam
+    label: str  # what the webcam calls itself
+    name: str | None  # its name for the access log ("Front door")
+    mode: CameraMode  # what it records: what the kiosk page says ("kiosk"), "in" or "out"
+    used: bool
+    seen_at: UTCDateTime | None  # last reported by the screen
+
+
+def _camera_name(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+class KioskWebcam(BaseModel):
+    key: str = Field(min_length=1, max_length=255)
+    label: str = Field("", max_length=255)
+
+
+class KioskCameraSetup(KioskWebcam):
+    name: str | None = Field(None, max_length=40)
+    mode: CameraMode = CameraMode.KIOSK
+    used: bool = True
+
+    _clean_name = field_validator("name")(_camera_name)
+
+
+class KioskCameraReport(BaseModel):
+    """The webcams a kiosk screen can see, and the ones it is using."""
+
+    webcams: list[KioskWebcam] = Field(default_factory=list, max_length=16)
+    using: list[KioskCameraSetup] = Field(default_factory=list, max_length=4)
+
+
+class KioskCameraChoice(BaseModel):
+    """The webcams chosen at the kiosk, in order (webcams left out are not used)."""
+
+    cameras: list[KioskCameraSetup] = Field(max_length=16)
+
+
+class KioskScreen(BaseModel):
+    """This kiosk screen and its cameras."""
+
+    managed: bool  # a paired screen: its cameras are kept on the server
+    device: str | None = None  # its name
+    cameras: list[KioskCameraOut] = []
+
+
+class KioskCameraChange(BaseModel):
+    id: int
+    used: bool
+    name: str | None = Field(None, max_length=40)
+    mode: CameraMode = CameraMode.KIOSK
+
+    _clean_name = field_validator("name")(_camera_name)
+
+
 class KioskDeviceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -517,10 +579,18 @@ class KioskDeviceOut(BaseModel):
     created_at: UTCDateTime
     last_seen_at: UTCDateTime | None
     this_device: bool = False
+    cameras: list[KioskCameraOut] = []
 
 
 class KioskDeviceIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+
+
+class KioskDeviceUpdate(BaseModel):
+    """Rename a kiosk screen, or change its cameras (either or both)."""
+
+    name: str | None = Field(None, min_length=1, max_length=80)
+    cameras: list[KioskCameraChange] | None = Field(None, max_length=16)
 
 
 class KioskAccess(BaseModel):

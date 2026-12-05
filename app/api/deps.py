@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core import FaceService
-from app.models import Account, AccountRole
+from app.models import Account, AccountRole, KioskDevice
 from app.services.access import AccessService
 from app.services.captures import CaptureService
 from app.services.errors import AuthenticationError, ForbiddenError, PayloadTooLargeError
@@ -106,9 +106,14 @@ def require_mentor_role(account: Annotated[Account, Depends(require_account)]) -
 MentorDep = Annotated[Account, Depends(require_mentor_role)]
 
 
-def kiosk_guard(request: Request, db: DbDep, settings: SettingsDep) -> None:
-    """With FC_KIOSK_ACCESS=paired, only set-up kiosks (and the server's own screen) pass."""
-    KioskDevices(db, settings).require(request)
+def kiosk_guard(request: Request, db: DbDep, settings: SettingsDep) -> KioskDevice | None:
+    """With FC_KIOSK_ACCESS=paired, only set-up kiosks (and the server's own screen) pass.
+    Returns the paired screen making the request, if it is one."""
+    return KioskDevices(db, settings).require(request)
+
+
+# The paired kiosk screen making the request (None for an open or the server's own screen).
+KioskScreenDep = Annotated[KioskDevice | None, Depends(kiosk_guard)]
 
 
 def read_uploads(files: list[UploadFile], max_bytes: int) -> list[bytes]:

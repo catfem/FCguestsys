@@ -326,7 +326,6 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
   .camera-frames[data-count] { grid-template-columns: minmax(0, 1fr); }
   .camera-head { flex-wrap: wrap; gap: var(--s2); }
   .camera-tools > .eyebrow:not(.link-action) { display: none; }
-  .camera-choice { grid-template-columns: minmax(0, 1fr); }
   .result-head { grid-template-columns: 1fr; }
   .snapshot { display: none; }
   .facts > div, .pass-facts > div { grid-template-columns: 110px minmax(0, 1fr); }
@@ -363,14 +362,4 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .view-locked .view-foot { justify-items: start; }
 
 /* ------------------------------------------------------- camera settings */
-.dialog-cameras { width: min(640px, calc(100vw - 32px)); }
-.camera-choices { display: grid; gap: var(--s3); max-height: 52vh; overflow-y: auto; }
-.camera-choice {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3);
-  min-width: 0; margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--rule-2);
-}
-.camera-use { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); font-weight: 600; overflow-wrap: anywhere; }
-.camera-use input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
-.camera-choice[data-off] .field { opacity: 0.45; }
-.camera-none { padding: var(--s4); border: 1px dashed var(--rule-3); color: var(--fg-2); }
 .group-camera { margin-bottom: 2px; color: var(--dim); }

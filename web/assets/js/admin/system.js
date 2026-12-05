@@ -126,9 +126,112 @@ function action({ title, text, button, run, confirm, danger = false, done, requi
   return h('li', { dataset: requires ? { requires } : {} }, h('div', {}, h('strong', {}, title), h('span', {}, text)), btn);
 }
 
+const MAX_CAMERAS = 4; // as the server and the kiosk allow
+const MODES = ['kiosk', 'in', 'out'];
+const modeText = (mode) => t({ kiosk: 'admin.kiosks.modeKiosk', in: 'kiosk.modeIn', out: 'kiosk.modeOut' }[mode]);
+const cameraTitle = (camera, index) => camera.name || t('kiosk.cameras.defaultName', { n: index + 1 });
+
+/** "Front door · Entry only, Camera 2 · The kiosk's mode · 1 not used", or that none were reported. */
+function cameraSummary(cameras) {
+  if (!cameras.length) return h('span', { class: 'small muted' }, t('admin.kiosks.noCameras'));
+  const used = cameras.map((camera, index) => [camera, index]).filter(([camera]) => camera.used);
+  const unused = cameras.length - used.length;
+  return h('span', { class: 'screen-cameras small' },
+    h('span', { class: 'eyebrow' }, t('admin.kiosks.cameras')),
+    used.map(([camera, index]) => h('span', { class: 'tag tag-quiet' }, `${cameraTitle(camera, index)} · ${modeText(camera.mode)}`)),
+    unused > 0 && h('span', { class: 'muted' }, t('admin.kiosks.notUsed', { count: unused })));
+}
+
+/**
+ * Set up a paired screen: its name, which of its webcams it uses, their names in the access log
+ * and what each records. Resolves with the saved screen, or null if cancelled.
+ */
+function setUpScreen(device) {
+  return new Promise((resolve) => {
+    let saved = null;
+    const name = h('input', { class: 'input', id: 'screen-name', maxlength: 80, required: true, value: device.name, autocomplete: 'off' });
+    const rows = device.cameras.map((camera, index) => {
+      const id = `screen-camera-${index}`;
+      const use = h('input', { type: 'checkbox', id: `${id}-use`, checked: camera.used });
+      const cameraName = h('input', {
+        class: 'input', id: `${id}-name`, maxlength: 40, autocomplete: 'off', value: camera.name ?? '',
+        placeholder: t('kiosk.cameras.defaultName', { n: index + 1 }),
+      });
+      const mode = h('select', { class: 'select', id: `${id}-mode` },
+        MODES.map((value) => h('option', { value, selected: camera.mode === value }, modeText(value))));
+      const node = h('fieldset', { class: 'camera-choice' },
+        h('label', { class: 'camera-use', for: `${id}-use` }, use,
+          h('span', {}, camera.label || t('kiosk.cameras.defaultName', { n: index + 1 }),
+            camera.seen_at && h('span', { class: 'camera-seen small' }, ` · ${t('admin.kiosks.cameraSeen', { when: formatStamp(camera.seen_at) })}`))),
+        h('label', { class: 'field', for: `${id}-name` }, h('span', { class: 'field-label' }, t('kiosk.cameras.name')), cameraName),
+        h('label', { class: 'field', for: `${id}-mode` }, h('span', { class: 'field-label' }, t('kiosk.cameras.records')), mode));
+      return { camera, index, use, cameraName, mode, node };
+    });
+    const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+    const save = h('button', { class: 'btn btn-primary', type: 'submit' }, t('admin.kiosks.save'));
+    const form = h('form', {},
+      h('div', { class: 'dialog-body' },
+        h('h3', { id: 'screen-title' }, t('admin.kiosks.setUpTitle', { name: device.name })),
+        h('p', { class: 'muted' }, t('admin.kiosks.setUpLede')),
+        h('label', { class: 'field', for: 'screen-name' }, h('span', { class: 'field-label req' }, t('admin.kiosks.name')), name),
+        rows.length
+          ? h('div', { class: 'camera-choices' }, rows.map((row) => row.node))
+          : h('p', { class: 'camera-none' }, t('admin.kiosks.noCameras')),
+        rows.length > 0 && h('p', { class: 'field-hint' }, t('kiosk.cameras.note', { max: MAX_CAMERAS })),
+        error),
+      h('div', { class: 'dialog-actions' },
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => dialog.close() }, t('common.cancel')),
+        save));
+    const dialog = h('dialog', { class: 'dialog dialog-cameras', 'aria-labelledby': 'screen-title' }, form);
+
+    // No more than MAX_CAMERAS at once: the other boxes wait until one is unticked.
+    const limit = () => {
+      const chosen = rows.filter((row) => row.use.checked).length;
+      for (const row of rows) {
+        row.use.disabled = !row.use.checked && chosen >= MAX_CAMERAS;
+        row.node.toggleAttribute('data-off', !row.use.checked);
+      }
+      error.hidden = true;
+    };
+    rows.forEach((row) => row.use.addEventListener('change', limit));
+    limit();
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const chosen = rows.filter((row) => row.use.checked);
+      if (rows.length && !chosen.length) {
+        error.textContent = t('errors.camera_needed');
+        error.hidden = false;
+        return;
+      }
+      // With several cameras each needs a name for the access log: "Camera 2" if none was given.
+      const cameras = rows.map((row) => ({
+        id: row.camera.id,
+        used: row.use.checked,
+        name: row.cameraName.value.trim() || (row.use.checked && chosen.length > 1 ? cameraTitle({}, row.index) : null),
+        mode: row.mode.value,
+      }));
+      await withBusy(save, async () => {
+        try {
+          saved = await api.patch(`/api/admin/kiosk-devices/${device.id}`, { name: name.value.trim(), cameras });
+          dialog.close();
+        } catch (err) {
+          error.textContent = errorText(err);
+          error.hidden = false;
+        }
+      });
+    });
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(saved); });
+    document.body.append(dialog);
+    dialog.showModal();
+    name.focus();
+  });
+}
+
 /**
  * Kiosk screens. With FC_KIOSK_ACCESS=paired only browsers paired here may use the camera and
- * see names, which is what keeps a public (Cloudflare Tunnel) address safe.
+ * see names, which is what keeps a public (Cloudflare Tunnel) address safe. Each paired screen
+ * keeps its cameras here, so it can be set up from any computer.
  */
 function kioskSection(info, devices, reload) {
   const paired = info.kiosk_access === 'paired';
@@ -149,6 +252,13 @@ function kioskSection(info, devices, reload) {
         await reload();
       } catch (err) { toast(errorText(err), 'error'); }
     });
+  };
+
+  const onSetUp = async (device) => {
+    const saved = await setUpScreen(device);
+    if (!saved) return;
+    toast(t('admin.kiosks.saved', { name: saved.name }), 'success');
+    await reload();
   };
 
   const onRemove = async (device, button) => {
@@ -174,6 +284,7 @@ function kioskSection(info, devices, reload) {
     h('p', { class: 'muted small section-note' },
       t(paired ? 'admin.kiosks.pairedText' : 'admin.kiosks.openText'), ' ',
       h('code', {}, 'FC_KIOSK_ACCESS')),
+    h('p', { class: 'muted small section-note' }, t('admin.kiosks.camerasNote')),
     info.public_url && h('dl', { class: 'facts-list' }, h('div', {},
       h('dt', {}, t('admin.kiosks.publicUrl'), h('code', {}, 'FC_PUBLIC_URL')),
       h('dd', {}, h('a', { class: 'link-action mono', href: info.public_url, target: '_blank', rel: 'noopener' }, info.public_url)))),
@@ -190,8 +301,11 @@ function kioskSection(info, devices, reload) {
           h('span', { class: 'mono small muted' }, [
             t('admin.kiosks.pairedBy', { name: d.created_by || '—', when: formatDate(d.created_at) }),
             d.last_seen_at ? t('admin.kiosks.lastSeen', { when: formatStamp(d.last_seen_at) }) : t('admin.kiosks.neverSeen'),
-          ].join(' · '))),
-        h('button', { class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'admin' }, onclick: (e) => onRemove(d, e.currentTarget) }, t('admin.kiosks.remove')))))
+          ].join(' · ')),
+          cameraSummary(d.cameras ?? [])),
+        h('div', { class: 'device-actions' },
+          h('button', { class: 'btn btn-sm', type: 'button', dataset: { requires: 'mentor' }, onclick: () => onSetUp(d) }, t('admin.kiosks.setUp')),
+          h('button', { class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'admin' }, onclick: (e) => onRemove(d, e.currentTarget) }, t('admin.kiosks.remove'))))))
       : emptyLine(t(paired ? 'admin.kiosks.noneLocked' : 'admin.kiosks.none')));
 }
 

@@ -1,12 +1,14 @@
-// Which webcams the kiosk uses, chosen on the kiosk itself ("Cameras" above the preview) and
-// kept in this browser. Without a choice the kiosk uses one camera, the one the browser picks.
+// Which webcams the kiosk uses, chosen on the kiosk itself ("Cameras" above the preview). A paired
+// kiosk screen keeps its choice on the server, where the admin panel can change it too (see
+// main.js); any other kiosk keeps it in this browser. Without a choice the kiosk uses one camera,
+// the one the browser picks.
 //
 // Each camera has a name ("Front door"), which the access log keeps, and records what the top
 // of the page says (entry and exit, entry only, exit only) or always entries or always exits:
 // say, one camera facing people as they come in and another facing them as they leave.
 import { listCameras } from '../lib/camera.js';
 import { h } from '../lib/dom.js';
-import { t } from '../lib/i18n.js';
+import { errorText, t } from '../lib/i18n.js';
 
 export const MAX_CAMERAS = 4; // each one adds work for the server, and webcams share USB
 const NAME_MAX = 40; // as on the server
@@ -34,6 +36,11 @@ export function loadCameras() {
   return [{ ...ONE_CAMERA }];
 }
 
+/** The cameras a paired screen uses, from the server's list of its webcams. */
+export const fromServer = (cameras) => cameras.filter((camera) => camera.used).map((camera) => clean({
+  deviceId: camera.key, label: camera.label, name: camera.name ?? '', mode: camera.mode,
+}));
+
 function saveCameras(setups) {
   try {
     localStorage.setItem(KEY, JSON.stringify(setups));
@@ -42,25 +49,29 @@ function saveCameras(setups) {
 
 /**
  * Let whoever is at the kiosk choose its cameras. `inUse` are the cameras running now, with the
- * device each one opened. Resolves with the new choice (also saved), or null if cancelled.
+ * device each one opened. `screen` is the paired screen's name, if this is one, and
+ * `save(choice)` keeps the choice (on the server for a paired screen) and resolves with the
+ * cameras to use; if it fails, the dialog stays open with the error. Without it the choice is
+ * kept in this browser. Resolves with the cameras to use, or null if cancelled.
  */
-export async function chooseCameras(inUse) {
+export async function chooseCameras(inUse, { screen = null, save = null } = {}) {
   const devices = await listCameras();
   const rows = devices.map((device, i) => cameraRow(device, i, inUse));
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
-  const save = h('button', { class: 'btn btn-primary', value: 'ok', disabled: !devices.length }, t('kiosk.cameras.save'));
+  const ok = h('button', { class: 'btn btn-primary', value: 'ok', disabled: !devices.length }, t('kiosk.cameras.save'));
   const dialog = h('dialog', { class: 'dialog dialog-cameras', 'aria-labelledby': 'cameras-title' },
     h('form', { method: 'dialog' },
       h('div', { class: 'dialog-body' },
         h('h3', { id: 'cameras-title' }, t('kiosk.cameras.title')),
-        h('p', { class: 'muted' }, t('kiosk.cameras.lede')),
+        h('p', { class: 'muted' }, screen ? t('kiosk.cameras.ledeScreen', { name: screen }) : t('kiosk.cameras.lede')),
         devices.length
           ? h('div', { class: 'camera-choices' }, rows.map((row) => row.node))
           : h('p', { class: 'camera-none' }, t('kiosk.cameras.none')),
         h('p', { class: 'field-hint' }, t('kiosk.cameras.note', { max: MAX_CAMERAS })),
         error),
       h('div', { class: 'dialog-actions' },
-        h('button', { class: 'btn btn-quiet', value: 'cancel' }, t('common.cancel')), save)));
+        // Not a submit button, so Enter in a name field saves rather than cancels.
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => dialog.close() }, t('common.cancel')), ok)));
 
   // No more than MAX_CAMERAS at once: the other boxes wait until one is unticked.
   const limit = () => {
@@ -74,18 +85,30 @@ export async function chooseCameras(inUse) {
   rows.forEach((row) => row.use.addEventListener('change', limit));
   limit();
 
+  const keep = save ?? ((choice) => {
+    saveCameras(choice);
+    return choice;
+  });
   return new Promise((resolve) => {
     let result = null;
-    save.addEventListener('click', (event) => {
+    ok.addEventListener('click', async (event) => {
+      event.preventDefault();
       const chosen = rows.filter((row) => row.use.checked);
       if (!chosen.length) {
-        event.preventDefault();
         error.textContent = t('kiosk.cameras.atLeastOne');
         error.hidden = false;
         return;
       }
-      result = chosen.map((row) => row.value(chosen.length > 1));
-      saveCameras(result);
+      ok.disabled = true;
+      try {
+        result = await keep(chosen.map((row) => row.value(chosen.length > 1)));
+        dialog.close();
+      } catch (err) {
+        error.textContent = errorText(err);
+        error.hidden = false;
+      } finally {
+        ok.disabled = false;
+      }
     });
     dialog.addEventListener('close', () => {
       dialog.remove();
