@@ -217,12 +217,14 @@ checks the `install.ps1` signature.
 ## Plans
 
 `docs/plans/` holds ideas written down but not built. `rooms-and-map.md`: each team sets up its own
-groups (subteams become an editable list), a floor plan, rooms and cameras in the admin panel; nothing
-is specific to Team 8806. A camera with a room puts whoever it recognises in that room (`RoomEntry`,
-apart from `AccessEvent`), and a person stays there until another camera sees them or they sign out.
-Room cameras sign in registered people who missed the kiosk and alert mentors about unknown faces;
-they never sign anyone out. Rooms are for mentors and admins only. Step 1, several named cameras with a
-direction each, is done; next are camera settings on the server.
+groups (subteams become an editable list), a floor plan, rooms, cameras and classes in the admin panel;
+nothing is specific to Team 8806. One camera pointed at a room records who came in (first seen) and went
+out (not seen for a while, at the last sighting) as `RoomVisit`s, apart from `AccessEvent`. Those give
+hours by room and team, and attendance at classes (a room, a time, the teams it is for) by team. Room
+cameras send full-size frames every few seconds, sign in registered people who missed the kiosk, alert
+mentors about unknown faces, and never sign anyone out of the workshop. Rooms and classes are for
+mentors and admins only. Already done: several named cameras per kiosk, and a kiosk at each door (all
+kiosks share one server). Next: camera settings on the server.
 
 ## History (for context)
 
@@ -231,4 +233,5 @@ app, phone linking, messages and updater. #22, kiosk recognition fixes (every fa
 smooth face box), learning from the kiosk, the two-model recognition, anti-spoofing, backup and
 restore. #23, the Android "Can't reach the server" page lost its margins (insets replaced padding).
 #24, kiosks forced to pairing through tunnels, plus the placeholder-password, cross-site and API-docs
-fixes from a security review. The latest app release was v2.3.41.
+fixes from a security review. #25, this file. #26, several webcams per kiosk (named, each with its own
+direction, `AccessEvent.camera`) and the rooms plan. The latest app release was v2.3.43.
