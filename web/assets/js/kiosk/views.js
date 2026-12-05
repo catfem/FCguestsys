@@ -92,7 +92,8 @@ function verdictCopy({ person, access }) {
  * The card for one recognised person (granted or refused). It stays while they are in view;
  * with a `duration`, a bar shows how long it has left.
  */
-export function resultView({ person, access, similarity, hours, points }, { duration = null } = {}) {
+/** `camera`: which of the kiosk's cameras saw them, when it has several. */
+export function resultView({ person, access, similarity, hours, points }, { duration = null, camera = null } = {}) {
   const node = view('view-result');
   const member = isMember(person);
   const { tone, kicker, salutation, title, text } = verdictCopy({ person, access });
@@ -110,7 +111,7 @@ export function resultView({ person, access, similarity, hours, points }, { dura
     note: person.description,
     'verdict-title': title,
     'verdict-text': text,
-    meta: t('kiosk.result.meta', { type: roleLabel(person), percent: percent(similarity) }),
+    meta: [t('kiosk.result.meta', { type: roleLabel(person), percent: percent(similarity) }), camera].filter(Boolean).join(' · '),
   });
 
   $('[data-slot="chips"]', node).replaceChildren(...[
@@ -146,11 +147,17 @@ export function resultView({ person, access, similarity, hours, points }, { dura
 /**
  * Several people in view at once: one row each, in the order they arrived. `cards` are tracks
  * from tracks.js: `result` (a recognised face) or `capture` (a stranger's saved face).
+ * `cameraOf(card)`: which camera saw them, when the kiosk has several.
  */
-export function groupView(cards) {
+export function groupView(cards, cameraOf = () => null) {
   const node = view('view-group');
   fill(node, { kicker: t('kiosk.group.kicker', { count: cards.length }) });
-  $('[data-slot="list"]', node).replaceChildren(...cards.map(groupItem));
+  $('[data-slot="list"]', node).replaceChildren(...cards.map((card) => {
+    const item = groupItem(card);
+    const camera = cameraOf(card);
+    if (camera) $('.group-body', item).prepend(h('p', { class: 'group-camera eyebrow' }, camera));
+    return item;
+  }));
   // Several strangers: offer to register them together, one form each.
   const strangers = cards.filter((card) => !card.result && !card.spoof).length;
   if (strangers > 1) {

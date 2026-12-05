@@ -16,6 +16,7 @@ export class Scanner {
    * @param {object} opts
    * @param {import('../lib/camera.js').Camera} opts.camera
    * @param {() => string} opts.getMode                 'auto' | 'in' | 'out'
+   * @param {() => string|null} [opts.getCamera]       the camera's name, for the access log
    * @param {() => boolean} [opts.getCapture]          save the face if it is not recognised
    * @param {(result: object, frame: object) => void} opts.onResult
    * @param {(status: {state: string, latency?: number, retryIn?: number, message?: string}) => void} opts.onConnection
@@ -28,11 +29,12 @@ export class Scanner {
    * @param {number} [opts.width]                       frame width sent, px: wider finds faces farther away
    */
   constructor({
-    camera, getMode, getCapture = () => false, onResult, onConnection, onLocked, isEmpty = () => false,
-    isUrgent = () => false, interval = 650, urgentInterval = 30, emptyInterval = 3000, width = 960,
+    camera, getMode, getCamera = () => null, getCapture = () => false, onResult, onConnection, onLocked,
+    isEmpty = () => false, isUrgent = () => false, interval = 650, urgentInterval = 30, emptyInterval = 3000, width = 960,
   }) {
     Object.assign(this, {
-      camera, getMode, getCapture, onResult, onConnection, onLocked, isEmpty, isUrgent, interval, urgentInterval, emptyInterval, width,
+      camera, getMode, getCamera, getCapture, onResult, onConnection, onLocked, isEmpty, isUrgent, interval, urgentInterval,
+      emptyInterval, width,
     });
     this.paused = true;
     this.running = false;
@@ -109,6 +111,8 @@ export class Scanner {
     form.append('image', frame.blob, 'frame.jpg');
     form.append('mode', this.getMode());
     form.append('capture', String(Boolean(this.getCapture())));
+    const name = this.getCamera();
+    if (name) form.append('camera', name);
 
     this.controller = new AbortController();
     const started = performance.now();

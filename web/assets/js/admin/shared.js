@@ -20,6 +20,9 @@ export function sourceTag(event) {
   return h('span', { class: 'tag tag-quiet' }, t(`admin.source.${event.source}`));
 }
 
+/** Which kiosk camera recorded it ("Front door"), when the kiosk names its cameras. */
+export const cameraTag = (event) => (event.camera ? h('span', { class: 'tag tag-quiet' }, event.camera) : null);
+
 export const isExpired = (person) =>
   person.person_type === 'guest' && Boolean(person.valid_until) && new Date(person.valid_until) < new Date();
 

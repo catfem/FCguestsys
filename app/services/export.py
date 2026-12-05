@@ -170,12 +170,13 @@ class DataExport:
                 e.reason,
                 e.similarity,
                 e.source,
+                e.camera,
             ]
             for e in events
         ]
         header = [
             "time", "name", "person_id", "type", "direction", "granted", "reason_code", "reason",
-            "match", "source",
+            "match", "source", "camera",
         ]  # fmt: skip
         return _csv(header, rows)
 

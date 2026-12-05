@@ -28,7 +28,7 @@ from app.schemas import (
     ScanResult,
     SiteStatus,
 )
-from app.services.access import DirectionMode
+from app.services.access import CAMERA_NAME_MAX, DirectionMode
 from app.services.errors import InvalidInputError
 from app.services.kiosk_devices import KioskDevices, kiosk_mode
 from app.services.team import site_status
@@ -98,10 +98,13 @@ def scan(
     image: Annotated[UploadFile, File(description="Camera frame (JPEG/PNG)")],
     mode: Annotated[DirectionMode, Form()] = "auto",
     capture: Annotated[bool, Form(description="Save every face that is not recognised")] = False,
+    camera: Annotated[
+        str | None, Form(max_length=CAMERA_NAME_MAX, description="Which of the kiosk's cameras")
+    ] = None,
 ) -> ScanResult:
     """Recognise everyone in the frame and sign each of them in or out."""
     [data] = read_uploads([image], settings.max_upload_bytes)
-    return access.scan(data, mode, capture=capture)
+    return access.scan(data, mode, capture=capture, camera=(camera or "").strip() or None)
 
 
 @router.get("/captures/{token}/photo", dependencies=[Depends(kiosk_guard)])

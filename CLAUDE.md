@@ -52,6 +52,11 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
   tracks; walk-by recognition; a person must leave the camera's view (`MIN_AWAY` 5 s) and
   `FC_SCAN_COOLDOWN_SECONDS` (15) must pass before being recorded again. Modes: auto, entry only,
   exit only. Anyone can register at the kiosk, one or several people at a time, as a member or a guest.
+- **Several cameras**: one kiosk can run up to 4 webcams ("Cameras" above the preview, kept in that
+  browser's `localStorage`): each has a name and records the kiosk's mode, entry only or exit only.
+  Scans send the name (`camera` form field), stored as `AccessEvent.camera` and shown in the access
+  log, CSV export and app. While someone stays in view of any camera, a different camera only repeats
+  their last passage, so overlapping entry and exit cameras don't flip them in and out.
 - **Unknown faces**: every face found ends up recognised or saved as an unregistered capture (128-bit
   token, visible to the kiosk for 30 min, deleted after `FC_UNKNOWN_RETENTION_DAYS`=30 unless
   registered). Admins can register one or assign it to an existing person.
@@ -151,8 +156,10 @@ documentation ranges, so it is not used).
 **Web pages (`web/`).** Plain HTML, CSS and ES modules: no build step, no framework, no CDN (fonts are
 vendored; the kiosk must work without internet). `web/assets/js/lib` is shared (`api.js`, the DOM
 builder `h()` in `dom.js` (never `innerHTML`), `i18n.js`, `qr.js` encoder), `kiosk/` is the kiosk
-(camera, scanner, tracker, face tracks, views), and `admin/` has one module per admin page. Every
-visible string goes through `t('…')` with the same key in `i18n/en.js` and `i18n/zh-Hant.js`.
+(`feeds.js`: one feed per webcam with its own camera, tracker, scanner, face tracks and overlay;
+`cameras.js` chooses the webcams; `main.js` merges every feed's cards, one per person), and `admin/`
+has one module per admin page. Every visible string goes through `t('…')` with the same key in
+`i18n/en.js` and `i18n/zh-Hant.js`.
 Controls that change data carry `dataset: { requires: 'mentor' }` (or `'admin'`): the page only hides
 them, the server enforces the rule. Check page changes in both languages, on desktop and at ~390 px
 (nothing may scroll sideways).
@@ -206,6 +213,16 @@ checks the `install.ps1` signature.
   `gh api -X POST repos/catfem/FCguestsys/actions/workflows/ci.yml/dispatches -f ref=<branch>`
   (likewise `android.yml`); a PR is merged with
   `gh api -X PUT repos/catfem/FCguestsys/pulls/<n>/merge -f merge_method=merge`.
+
+## Plans
+
+`docs/plans/` holds ideas written down but not built. `rooms-and-map.md`: each team sets up its own
+groups (subteams become an editable list), a floor plan, rooms and cameras in the admin panel; nothing
+is specific to Team 8806. A camera with a room puts whoever it recognises in that room (`RoomEntry`,
+apart from `AccessEvent`), and a person stays there until another camera sees them or they sign out.
+Room cameras sign in registered people who missed the kiosk and alert mentors about unknown faces;
+they never sign anyone out. Rooms are for mentors and admins only. Step 1, several named cameras with a
+direction each, is done; next are camera settings on the server.
 
 ## History (for context)
 

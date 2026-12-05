@@ -36,6 +36,8 @@ REGISTER_GRACE = timedelta(seconds=90)
 # However short the cooldown, someone must be out of the camera's sight this long before the
 # kiosk records them again; otherwise a person waiting in front of it would flip in and out.
 MIN_AWAY = timedelta(seconds=5)
+# A kiosk with several cameras names each one ("Front door"); the name goes in the access log.
+CAMERA_NAME_MAX = 40
 
 
 class Sightings:
@@ -120,7 +122,13 @@ class AccessService:
         self.liveness = liveness or LivenessMemory()
         self.learning = KioskLearning(db, faces, settings, learning or LearningMemory())
 
-    def scan(self, image: bytes, mode: DirectionMode = "auto", capture: bool = False) -> ScanResult:
+    def scan(
+        self,
+        image: bytes,
+        mode: DirectionMode = "auto",
+        capture: bool = False,
+        camera: str | None = None,
+    ) -> ScanResult:
         """Recognise every face in a frame and record each person's passage.
 
         With `capture`, every clear unrecognised face in the frame is saved (once per face; see
@@ -131,6 +139,8 @@ class AccessService:
 
         A face that looks like a photo or a screen held up to the camera (FC_LIVENESS_MODELS) is
         not named, signed in, saved or learned from; a registered person's is logged as refused.
+
+        `camera` names which of the kiosk's cameras took the frame; it is kept in the access log.
         """
         found = self.faces.identify_all(image, self.settings.kiosk_max_faces)
         if not found:
@@ -148,7 +158,7 @@ class AccessService:
                         ScanFace(status="spoof", face=box, clear=face.clear, liveness=liveness)
                     )
                     continue
-                info = self._capture(face) if capture and face.clear else None
+                info = self._capture(face, camera) if capture and face.clear else None
                 faces.append(
                     ScanFace(
                         status="unknown",
@@ -158,12 +168,14 @@ class AccessService:
                         liveness=liveness,
                     )
                 )
-            elif not self._live_person(person, seen.liveness, match.similarity, mode):
+            elif not self._live_person(person, seen.liveness, match.similarity, mode, camera):
                 faces.append(
                     ScanFace(status="spoof", face=box, clear=face.clear, liveness=liveness)
                 )
             else:
-                faces.append(self._recognized(person, box, match.similarity, mode, face.clear))
+                faces.append(
+                    self._recognized(person, box, match.similarity, mode, face.clear, camera)
+                )
                 faces[-1].liveness = liveness
                 if faces[-1].access.granted:
                     self._learn(person, face, match.similarity)
@@ -184,7 +196,12 @@ class AccessService:
         )
 
     def _live_person(
-        self, person: Person, score: float | None, similarity: float, mode: DirectionMode
+        self,
+        person: Person,
+        score: float | None,
+        similarity: float,
+        mode: DirectionMode,
+        camera: str | None,
     ) -> bool:
         """Whether a registered person's face is a real one, by their last few scans (see
         LivenessMemory). Once LIVENESS_FIRM scans in a row say it is a photo, that is logged."""
@@ -195,13 +212,19 @@ class AccessService:
             return True
         if scans >= LIVENESS_FIRM:
             reason = f"Looked like a photo or a screen, not a face (liveness {average:.2f})."
-            self._record_passage(person, mode, similarity, refusal=("spoof", reason))
+            self._record_passage(person, mode, similarity, camera, refusal=("spoof", reason))
         return False
 
     def _recognized(
-        self, person: Person, box: FaceBox, similarity: float, mode: DirectionMode, clear: bool
+        self,
+        person: Person,
+        box: FaceBox,
+        similarity: float,
+        mode: DirectionMode,
+        clear: bool,
+        camera: str | None,
     ) -> ScanFace:
-        access = self._record_passage(person, mode, similarity)
+        access = self._record_passage(person, mode, similarity, camera)
         hours = points = None
         if person.person_type == PersonType.USER:
             hours = Attendance(self.db, self.settings).summary(person)
@@ -226,8 +249,9 @@ class AccessService:
             self.db.rollback()
             logger.exception("Could not learn a sample for person %s", person.id)
 
-    def _capture(self, face: DetectedFace) -> CaptureInfo:
-        unknown, created = CaptureService(self.db, self.faces, self.settings).capture(face)
+    def _capture(self, face: DetectedFace, camera: str | None) -> CaptureInfo:
+        captures = CaptureService(self.db, self.faces, self.settings)
+        unknown, created = captures.capture(face, camera=camera)
         return CaptureInfo(
             token=unknown.token,
             new=created,
@@ -267,6 +291,7 @@ class AccessService:
         person: Person,
         mode: DirectionMode,
         similarity: float,
+        camera: str | None = None,
         refusal: tuple[AccessCode, str] | None = None,
     ) -> AccessResult:
         """Sign `person` in or out (or log why not). `refusal`: refused for this code and
@@ -290,12 +315,17 @@ class AccessService:
         if last and last.source == "register":
             # Just registered and signed in at the kiosk: don't sign them out if they linger.
             cooldown = max(cooldown, REGISTER_GRACE)
+        # An entry camera and an exit camera that both see someone (say, standing between them)
+        # would sign them in and out on every scan. While they stay in view, a camera other than
+        # the one that recorded their last passage only repeats it. One camera switched from
+        # entry to exit still records the other way at once.
+        other_camera = last is not None and last.camera != camera
         if (
             last
             and (in_view or now - last.created_at < cooldown)
             and last.granted == granted
             and (granted or last.reason_code == code)
-            and (mode == "auto" or last.direction == direction)
+            and (mode == "auto" or last.direction == direction or (in_view and other_camera))
         ):
             return AccessResult(
                 granted=last.granted,
@@ -318,6 +348,7 @@ class AccessService:
             reason=reason,
             reason_code=None if granted else code,
             similarity=round(similarity, 4),
+            camera=camera,
             created_at=now,
         )
         self.db.add(event)

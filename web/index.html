@@ -49,30 +49,20 @@
   <main class="kiosk-grid">
     <figure class="camera">
       <div class="camera-head">
-        <span class="eyebrow"><span class="sq" id="camera-dot"></span> <span data-i18n="kiosk.cameraName">Camera 01</span> · <span id="camera-state">Starting</span></span>
-        <span class="eyebrow" data-i18n="kiosk.cameraFormat">4:3 · mirrored</span>
+        <span class="eyebrow"><span class="sq" id="camera-dot"></span> <span id="camera-name">Camera 01</span> · <span id="camera-state">Starting</span></span>
+        <span class="camera-tools">
+          <span class="eyebrow" data-i18n="kiosk.cameraFormat">4:3 · mirrored</span>
+          <button class="link-action eyebrow" id="cameras-button" type="button" data-i18n="kiosk.cameras.button">Cameras</button>
+        </span>
       </div>
 
-      <div class="camera-frame" id="stage" role="img" aria-label="Camera preview" data-i18n-aria-label="kiosk.cameraPreview">
-        <video id="video" autoplay muted playsinline></video>
-        <canvas id="overlay" aria-hidden="true"></canvas>
-        <span class="crop crop-tl" aria-hidden="true"></span>
-        <span class="crop crop-tr" aria-hidden="true"></span>
-        <span class="crop crop-bl" aria-hidden="true"></span>
-        <span class="crop crop-br" aria-hidden="true"></span>
-        <div class="guide" aria-hidden="true"></div>
-
+      <!-- One tile per webcam in use (template camera-tile below); see kiosk/feeds.js. -->
+      <div class="camera-frames" id="frames" data-count="1">
         <div class="stage-overlay capture" id="capture" hidden>
           <p class="eyebrow" data-i18n="kiosk.captureTitle">Taking photos</p>
           <p class="capture-count"><span id="capture-done">0</span><span class="of"> / <span id="capture-total">5</span></span></p>
           <ol class="capture-bar" id="capture-bar" aria-hidden="true"></ol>
           <p data-i18n="kiosk.captureHint">Turn your head slightly between photos.</p>
-        </div>
-
-        <div class="stage-overlay camera-error" id="camera-error" hidden>
-          <p class="eyebrow" data-i18n="kiosk.cameraUnavailableTitle">Camera unavailable</p>
-          <p class="camera-error-text" id="camera-error-text"></p>
-          <button class="btn btn-sm" id="camera-retry" type="button" data-i18n="kiosk.cameraRetry">Try the camera again</button>
         </div>
       </div>
 
@@ -91,6 +81,26 @@
   </footer>
 
   <!-- ============================== Panel views ============================== -->
+
+  <template id="camera-tile">
+    <div class="camera-frame" role="img" aria-label="Camera preview" data-i18n-aria-label="kiosk.cameraPreview">
+      <video autoplay muted playsinline></video>
+      <canvas aria-hidden="true"></canvas>
+      <span class="crop crop-tl" aria-hidden="true"></span>
+      <span class="crop crop-tr" aria-hidden="true"></span>
+      <span class="crop crop-bl" aria-hidden="true"></span>
+      <span class="crop crop-br" aria-hidden="true"></span>
+      <div class="guide" aria-hidden="true"></div>
+      <p class="tile-label"><span class="sq"></span> <span data-field="tile-name"></span> · <span data-field="tile-mode"></span></p>
+
+      <div class="stage-overlay camera-error" hidden>
+        <p class="eyebrow" data-i18n="kiosk.cameraUnavailableTitle">Camera unavailable</p>
+        <p class="camera-error-text"></p>
+        <button class="btn btn-sm" type="button" data-action="camera-retry" data-i18n="kiosk.cameraRetry">Try the camera again</button>
+      </div>
+    </div>
+  </template>
+
 
   <template id="view-idle">
     <article class="view view-idle">

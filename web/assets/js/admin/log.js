@@ -5,7 +5,8 @@ import { formatStamp, percent } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
-  debounce, downloadText, emptyLine, eventKind, eventName, eventReason, filterTabs, marker, sourceTag, toCsv, typeTag,
+  cameraTag, debounce, downloadText, emptyLine, eventKind, eventName, eventReason, filterTabs, marker, sourceTag, toCsv,
+  typeTag,
 } from './shared.js';
 
 const PAGE_SIZE = 25;
@@ -51,7 +52,8 @@ export default {
             ? t('admin.log.profileId', { id: e.person_id })
             : t(e.reason_code === 'unregistered' ? 'admin.log.notRegistered' : 'admin.log.profileDeleted')))),
         h('td', { class: 'hide-md' }, typeTag(e.person_type)),
-        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label, sourceTag(e) && ' ', sourceTag(e)),
+        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label,
+          [sourceTag(e), cameraTag(e)].filter(Boolean).map((tag) => [' ', tag])),
         h('td', { class: 'hide-md muted' }, eventReason(e) ?? '—'),
         h('td', { class: 'r mono hide-md' }, percent(e.similarity)));
     };
@@ -92,13 +94,13 @@ export default {
 
     async function exportCsv() {
       const c = (key) => t(`admin.log.csv.${key}`);
-      const rows = [[c('time'), c('person'), c('profileId'), c('type'), c('direction'), c('admitted'), c('reason'), c('match')]];
+      const rows = [[c('time'), c('person'), c('profileId'), c('type'), c('direction'), c('admitted'), c('reason'), c('match'), c('camera')]];
       for (let offset = 0; ; offset += 500) {
         const page = await api.get('/api/admin/events', { ...apiFilters(state), limit: 500, offset }, { signal });
         for (const e of page.items) {
           rows.push([
             e.created_at, eventName(e), e.person_id ?? '', t(`admin.type.${e.person_type}`),
-            c(e.direction), c(e.granted ? 'yes' : 'no'), eventReason(e) ?? '', e.similarity ?? '',
+            c(e.direction), c(e.granted ? 'yes' : 'no'), eventReason(e) ?? '', e.similarity ?? '', e.camera ?? '',
           ]);
         }
         if (offset + 500 >= page.total) break;

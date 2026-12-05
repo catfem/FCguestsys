@@ -89,6 +89,8 @@ public final class Rows {
         String kind = activity.getString(!granted ? R.string.event_refused : in ? R.string.event_in : R.string.event_out);
         Instant at = Json.instant(event, "created_at");
         StringBuilder under = new StringBuilder(kind).append(" · ").append(Format.when(activity, at));
+        String camera = Json.str(event, "camera"); // which kiosk camera, when the kiosk names them
+        if (camera != null) under.append(" · ").append(camera);
         String reason = Json.str(event, "reason_code");
         if (!granted || reason != null) {
             String text = Format.reason(activity, reason, Json.str(event, "reason"));
