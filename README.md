@@ -80,7 +80,8 @@ while a person stays in view of any camera, another camera only repeats the last
 camera and an exit camera whose views overlap cannot sign someone in and out on every scan. Each camera
 adds about ten small detection requests a second for the server (with three or four cameras, about seven
 each), so use a PC as the server. Several webcams on one USB controller may need separate ports or a
-powered hub, and phones and tablets usually allow only one camera at a time.
+powered hub, and phones and tablets usually allow only one camera at a time. A map of the workshop with
+sign-ins by room is planned in [docs/plans/workshop-map.md](docs/plans/workshop-map.md).
 
 **Walking past.** Nobody has to stop and pose. The kiosk names people as they walk past, from a glance
 toward the camera: as soon as a new face appears it scans, and it keeps scanning back to back (15–20
@@ -957,6 +958,7 @@ scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-H
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
 scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
 .github/workflows/           CI (lint, tests, translations, installers) and the Android APK build
+docs/plans/                  Ideas written down for later: a map of the workshop, sign-ins by room
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
 

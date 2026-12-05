@@ -214,6 +214,12 @@ checks the `install.ps1` signature.
   (likewise `android.yml`); a PR is merged with
   `gh api -X PUT repos/catfem/FCguestsys/pulls/<n>/merge -f merge_method=merge`.
 
+## Plans
+
+`docs/plans/` holds ideas written down but not built. `workshop-map.md`: a 2D map of the workshop with
+cameras placed on doorways, so sign-ins can be recorded by room (and counted toward a group). Step 1,
+several named cameras with a direction each, is done; the next is moving camera settings to the server.
+
 ## History (for context)
 
 Recent pull requests to `main` (catfem/FCguestsys): #21 and earlier, the kiosk, admin panel, Android
