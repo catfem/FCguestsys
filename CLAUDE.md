@@ -216,11 +216,13 @@ checks the `install.ps1` signature.
 
 ## Plans
 
-`docs/plans/` holds ideas written down but not built. `team-rooms.md`: each subteam (marketing,
-engineering, programming) has its own room with one camera inside facing the door. It records who walks
-in (`RoomEntry`, apart from `AccessEvent`), and leaving is inferred from the next room or the workshop
-sign-out. That gives who is in each room now and hours per room. No map is needed. Step 1, several
-named cameras with a direction each, is done; next are rooms and camera settings on the server.
+`docs/plans/` holds ideas written down but not built. `rooms-and-map.md`: each team sets up its own
+groups (subteams become an editable list), a floor plan, rooms and cameras in the admin panel; nothing
+is specific to Team 8806. A camera with a room puts whoever it recognises in that room (`RoomEntry`,
+apart from `AccessEvent`), and a person stays there until another camera sees them or they sign out.
+Room cameras sign in registered people who missed the kiosk and alert mentors about unknown faces;
+they never sign anyone out. Rooms are for mentors and admins only. Step 1, several named cameras with a
+direction each, is done; next are camera settings on the server.
 
 ## History (for context)
 

@@ -80,8 +80,9 @@ while a person stays in view of any camera, another camera only repeats the last
 camera and an exit camera whose views overlap cannot sign someone in and out on every scan. Each camera
 adds about ten small detection requests a second for the server (with three or four cameras, about seven
 each), so use a PC as the server. Several webcams on one USB controller may need separate ports or a
-powered hub, and phones and tablets usually allow only one camera at a time. A camera at each team
-room's door, with hours by room, is planned in [docs/plans/team-rooms.md](docs/plans/team-rooms.md).
+powered hub, and phones and tablets usually allow only one camera at a time. Rooms on a map of the
+workshop, with cameras inside and hours by room, are planned in
+[docs/plans/rooms-and-map.md](docs/plans/rooms-and-map.md).
 
 **Walking past.** Nobody has to stop and pose. The kiosk names people as they walk past, from a glance
 toward the camera: as soon as a new face appears it scans, and it keeps scanning back to back (15–20
