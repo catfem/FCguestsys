@@ -423,9 +423,14 @@ public final class Ui {
 
     /**
      * Keep content clear of the status bar, navigation bar, notch and keyboard. Android 15 draws
-     * apps edge to edge, so every screen pads its root by these insets.
+     * apps edge to edge, so every screen pads its root by these insets, on top of the padding the
+     * root already has (the "Can't reach the server" page lost its margins when they replaced it).
      */
     public static void padForSystemBars(View root, boolean top, boolean bottom) {
+        int baseLeft = root.getPaddingLeft();
+        int baseTop = root.getPaddingTop();
+        int baseRight = root.getPaddingRight();
+        int baseBottom = root.getPaddingBottom();
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int l;
             int t;
@@ -444,7 +449,7 @@ public final class Ui {
                 r = insets.getSystemWindowInsetRight();
                 b = insets.getSystemWindowInsetBottom();
             }
-            view.setPadding(l, top ? t : 0, r, bottom ? b : 0);
+            view.setPadding(baseLeft + l, baseTop + (top ? t : 0), baseRight + r, baseBottom + (bottom ? b : 0));
             return insets;
         });
         root.requestApplyInsets();
