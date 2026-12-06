@@ -63,6 +63,14 @@ public final class Errors {
             case "not_a_student": return context.getString(R.string.error_not_a_student);
             case "student_not_active": return context.getString(R.string.error_student_not_active);
             case "phone_not_linked": return context.getString(R.string.error_phone_not_linked);
+            case "class_not_found": return context.getString(R.string.error_class_not_found);
+            case "class_times": return context.getString(R.string.error_class_times);
+            case "class_until_before_start": return context.getString(R.string.error_class_until_before_start);
+            case "class_not_that_day": return context.getString(R.string.error_class_not_that_day);
+            case "absence_day": return context.getString(R.string.error_absence_day, e.params.optInt("days", 90));
+            case "absence_not_found": return context.getString(R.string.error_absence_not_found);
+            case "absence_past": return context.getString(R.string.error_absence_past);
+            case "announcement_not_found": return context.getString(R.string.error_announcement_not_found);
             case "phone_not_found": return context.getString(R.string.error_phone_not_found);
             case "mentors_only": return context.getString(R.string.error_mentors_only);
             case "message_empty": return context.getString(R.string.error_message_empty);

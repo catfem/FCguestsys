@@ -19,7 +19,7 @@ import org.frc8806.workshop.ui.Ui;
  * "App updates", in Settings and on a student's phone: this version, whether a newer one is out,
  * Check for updates or Install, and the switch for installing updates by themselves.
  */
-final class UpdatePanel {
+public final class UpdatePanel {
     final LinearLayout view;
     private final BaseActivity activity;
     private final Context app;
@@ -31,7 +31,7 @@ final class UpdatePanel {
     private String failure; // what went wrong with the last Check or Install tapped here
     private final Runnable listener = this::render;
 
-    UpdatePanel(BaseActivity activity) {
+    public UpdatePanel(BaseActivity activity) {
         this.activity = activity;
         app = activity.getApplicationContext();
         view = Ui.column(activity);
@@ -82,7 +82,7 @@ final class UpdatePanel {
     }
 
     /** The panel, out of the layout it was in (a screen that redraws adds it again). */
-    View detached() {
+    public View detached() {
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
         return view;
     }

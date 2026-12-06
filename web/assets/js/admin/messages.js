@@ -4,11 +4,12 @@ import { api, isAbort } from '../lib/api.js';
 import { h } from '../lib/dom.js';
 import { formatStamp, timeAgo } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
-import { toast, withBusy } from '../lib/ui.js';
+import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import { can } from './auth.js';
+import { SUBTEAMS, teamsText } from './classes.js';
 import { pickPerson } from './person-picker.js';
 import { openPersonEditor } from './person-editor.js';
-import { emptyLine, personPortrait, sectionHead } from './shared.js';
+import { emptyLine, personPortrait, sectionHead, subteamLabel } from './shared.js';
 
 const REFRESH_MS = 10000;
 const MAX_LENGTH = 1000;
@@ -49,6 +50,72 @@ function bubble(message, student) {
     mine && h('div', { class: 'bubble-state small muted' }, t(message.read_at ? 'admin.messages.seen' : 'admin.messages.sent')));
 }
 
+/* ----------------------------------------------------------- announcements */
+const SHOWN = 3; // the rest behind "Show all"
+
+function announcementList(items, { expanded, onExpand, onDelete }) {
+  if (!items.length) return emptyLine(t('admin.announce.none'));
+  const shown = expanded ? items : items.slice(0, SHOWN);
+  return h('div', {},
+    h('ul', { class: 'announce-list' }, shown.map((a) => h('li', {},
+      h('p', { class: 'announce-body' }, a.body),
+      h('div', { class: 'announce-meta small' },
+        h('span', { class: 'tag tag-quiet' }, teamsText(a.subteams)),
+        h('span', { class: 'muted' }, `${a.author_name} · ${timeAgo(a.created_at)}`),
+        h('button', {
+          class: 'btn btn-sm btn-quiet announce-delete', type: 'button',
+          'aria-label': t('admin.announce.deleteLabel'),
+          onclick: (event) => onDelete(a, event.currentTarget),
+        }, t('common.delete')))))),
+    items.length > SHOWN && !expanded
+      && h('button', { class: 'btn btn-sm btn-quiet', type: 'button', onclick: onExpand }, t('admin.announce.showAll', { count: items.length })));
+}
+
+/** Write an announcement to every student or some teams. Resolves with it, or null. */
+function writeAnnouncement() {
+  return new Promise((resolve) => {
+    let saved = null;
+    const body = h('textarea', { class: 'input', id: 'announce-body', rows: 5, maxlength: MAX_LENGTH, required: true, placeholder: t('admin.announce.placeholder') });
+    const teams = SUBTEAMS.map((value) => h('input', { type: 'checkbox', id: `announce-${value}`, value }));
+    const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+    const send = h('button', { class: 'btn btn-primary', type: 'submit' }, t('admin.announce.send'));
+    const form = h('form', {},
+      h('div', { class: 'dialog-body' },
+        h('h3', { id: 'announce-head' }, t('admin.announce.title')),
+        h('p', { class: 'muted' }, t('admin.announce.lede')),
+        h('label', { class: 'field', for: 'announce-body' }, h('span', { class: 'field-label req' }, t('admin.announce.body')), body),
+        h('fieldset', { class: 'field class-teams' },
+          h('legend', { class: 'field-label' }, t('admin.announce.to')),
+          h('div', { class: 'class-team-boxes' }, teams.map((box) => h('label', { class: 'check', for: box.id }, box, subteamLabel(box.value)))),
+          h('span', { class: 'field-hint' }, t('admin.announce.toHint'))),
+        error),
+      h('div', { class: 'dialog-actions' },
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => dialog.close() }, t('common.cancel')),
+        send));
+    const dialog = h('dialog', { class: 'dialog dialog-scroll', 'aria-labelledby': 'announce-head' }, form);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!body.value.trim()) return;
+      await withBusy(send, async () => {
+        try {
+          saved = await api.post('/api/admin/announcements', {
+            body: body.value.trim(),
+            subteams: teams.filter((box) => box.checked).map((box) => box.value),
+          });
+          dialog.close();
+        } catch (err) {
+          error.textContent = errorText(err);
+          error.hidden = false;
+        }
+      });
+    });
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(saved); });
+    document.body.append(dialog);
+    dialog.showModal();
+    body.focus();
+  });
+}
+
 export default {
   titleKey: 'admin.nav.messages',
   headingKey: 'admin.messages.heading',
@@ -63,9 +130,47 @@ export default {
     const showError = (err) => { if (!isAbort(err)) toast(errorText(err), 'error'); };
     let lastSeen = null; // the newest message shown, to redraw only when something changed
 
+    const announcePane = h('section', { class: 'announce-pane' });
     const listPane = h('section', { class: 'convo-pane' });
     const threadPane = h('section', { class: 'thread-pane' });
-    view.replaceChildren(h('div', { class: `messages-layout${selected ? ' has-thread' : ''}` }, listPane, threadPane));
+    view.replaceChildren(h('div', { class: `messages-layout${selected ? ' has-thread' : ''}` },
+      h('div', { class: 'convo-side' }, announcePane, listPane), threadPane));
+
+    let announcements = [];
+    let expanded = false;
+    function paintAnnouncements() {
+      announcePane.replaceChildren(
+        sectionHead(t('admin.announce.heading'), h('span', { class: 'eyebrow' }, String(announcements.length))),
+        announcementList(announcements, {
+          expanded,
+          onExpand: () => { expanded = true; paintAnnouncements(); },
+          onDelete: async (a, button) => {
+            const ok = await confirmDialog({
+              title: t('admin.announce.deleteTitle'),
+              message: t('admin.announce.deleteText'),
+              confirmText: t('common.delete'),
+              danger: true,
+            });
+            if (!ok) return;
+            await withBusy(button, async () => {
+              try {
+                await api.del(`/api/admin/announcements/${a.id}`);
+                await loadAnnouncements();
+              } catch (err) { showError(err); }
+            });
+          },
+        }));
+    }
+    async function loadAnnouncements() {
+      announcements = await api.get('/api/admin/announcements', null, { signal });
+      paintAnnouncements();
+    }
+    async function announce() {
+      if (await writeAnnouncement()) {
+        toast(t('admin.announce.sent'), 'success');
+        await loadAnnouncements().catch(showError);
+      }
+    }
 
     const draft = h('textarea', { class: 'input compose-input', rows: 3, maxlength: MAX_LENGTH, required: true });
     const send = h('button', { class: 'btn btn-primary', type: 'submit' }, t('admin.messages.send'));
@@ -139,7 +244,7 @@ export default {
       if (typing) draft.focus();
     }
 
-    setActions(h('button', {
+    setActions(h('button', { class: 'btn', type: 'button', onclick: announce }, t('admin.announce.write')), h('button', {
       class: 'btn btn-primary', type: 'button',
       onclick: async () => {
         const person = await pickPerson({
@@ -153,7 +258,7 @@ export default {
       },
     }, t('admin.messages.write')));
 
-    await load();
+    await Promise.all([load(), loadAnnouncements()]);
     if (selected) draft.focus();
     const timer = setInterval(() => {
       if (!document.hidden && !document.querySelector('dialog[open]')) load().catch(showError);

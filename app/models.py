@@ -1,9 +1,10 @@
-"""ORM models: people, face samples, access events, unregistered faces, team days and points."""
+"""ORM models: people, face samples, access events, unregistered faces, team days, points,
+classes, absences and announcements."""
 
 from __future__ import annotations
 
 import enum
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 
 from sqlalchemy import (
     Boolean,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    Time,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -382,3 +384,67 @@ class KioskCamera(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     seen_at: Mapped[datetime | None] = mapped_column(DateTime)  # last reported by the screen
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class TeamClass(Base):
+    """A class a mentor schedules for one or more subteams: once, or every week on the same day.
+
+    Attendance comes from the workshop's own sign-ins: a member of the class's teams who was in
+    the workshop during the class came (see services.classes).
+    """
+
+    __tablename__ = "team_classes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(80))
+    # Subteam values separated by commas ("engineering,programming"); empty means every team.
+    subteams: Mapped[str] = mapped_column(String(80), default="")
+    day: Mapped[date] = mapped_column(Date, index=True)  # the first (or only) day
+    weekly: Mapped[bool] = mapped_column(Boolean, default=False)
+    until: Mapped[date | None] = mapped_column(Date)  # the last day of a weekly class, if any
+    start_time: Mapped[time] = mapped_column(Time)  # local time
+    end_time: Mapped[time] = mapped_column(Time)
+    place: Mapped[str | None] = mapped_column(String(80))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClassSkip(Base):
+    """One day a weekly class does not take place (a holiday, exam week)."""
+
+    __tablename__ = "team_class_skips"
+    __table_args__ = (UniqueConstraint("class_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("team_classes.id", ondelete="CASCADE"), index=True
+    )
+    day: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Absence(Base):
+    """A student said from their phone that they can't come on a day ("I can't come")."""
+
+    __tablename__ = "absences"
+    __table_args__ = (UniqueConstraint("person_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Announcement(Base):
+    """A note from the mentors to every student, or to the students of some subteams."""
+
+    __tablename__ = "announcements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    body: Mapped[str] = mapped_column(Text)
+    subteams: Mapped[str] = mapped_column(String(80), default="")  # as TeamClass.subteams
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    author_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

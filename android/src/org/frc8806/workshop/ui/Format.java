@@ -120,6 +120,14 @@ public final class Format {
         }
     }
 
+    /** "Programming, Engineering", or "Every team" for none. */
+    public static String teams(Context context, org.json.JSONArray subteams) {
+        if (subteams == null || subteams.length() == 0) return context.getString(R.string.student_every_team);
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (int i = 0; i < subteams.length(); i++) names.add(subteam(context, subteams.optString(i)));
+        return String.join(context.getString(R.string.name_separator), names);
+    }
+
     public static String subteam(Context context, String subteam) {
         if (subteam == null) return "";
         switch (subteam) {

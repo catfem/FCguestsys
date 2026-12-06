@@ -3,193 +3,161 @@ package org.frc8806.workshop;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.frc8806.workshop.net.ApiException;
 import org.frc8806.workshop.net.Cookies;
-import org.frc8806.workshop.net.Json;
 import org.frc8806.workshop.net.Server;
-import org.frc8806.workshop.ui.Chat;
-import org.frc8806.workshop.ui.Errors;
-import org.frc8806.workshop.ui.Format;
+import org.frc8806.workshop.student.CalendarTab;
+import org.frc8806.workshop.student.HomeTab;
+import org.frc8806.workshop.student.HoursTab;
+import org.frc8806.workshop.student.MessagesTab;
+import org.frc8806.workshop.ui.Tabs;
+import org.frc8806.workshop.ui.TopBar;
 import org.frc8806.workshop.ui.Ui;
-import org.json.JSONArray;
-import org.json.JSONObject;
+
+import java.time.LocalDate;
 
 /**
- * Student mode: the app on a student's own phone, linked by a mentor's QR code. It shows who the
- * phone belongs to, whether they are in the workshop, and their conversation with the mentors
- * (they write; any mentor answers). It never opens the admin screens.
+ * Student mode: the app on a student's own phone, linked by a mentor's QR code. Four tabs: home
+ * (in or out, how many are in, hours, points, next classes, announcements), the calendar with
+ * their classes and "I can't come", hours with visits and points, and messages (announcements and
+ * their conversation with the mentors). It never opens the admin screens, and only ever shows the
+ * student's own records.
  */
 public class StudentActivity extends BaseActivity {
-    private static final long REFRESH_MS = 15000;
+    public static final String EXTRA_TAB = "tab";
+    public static final int TAB_HOME = 0;
+    public static final int TAB_CALENDAR = 1;
+    public static final int TAB_HOURS = 2;
+    public static final int TAB_MESSAGES = 3;
 
-    private LinearLayout column;
-    private ScrollView scroll;
-    private Chat.Compose compose;
+    private static final int[] ICONS = {R.drawable.ic_overview, R.drawable.ic_calendar, R.drawable.ic_clock, R.drawable.ic_chat};
+    private static final int[] LABELS = {R.string.student_tab_home, R.string.student_tab_calendar, R.string.student_tab_hours, R.string.student_tab_messages};
+
+    private final Screen<?>[] tabs = new Screen<?>[4];
+    private final View[] tabButtons = new View[4];
+    private FrameLayout content;
+    private TopBar bar;
     private UpdatePanel updates;
-    private JSONArray messages = new JSONArray();
-    private String shown = ""; // the newest message drawn: scroll down only for a new one
-    private String drawn = ""; // everything drawn: the same again is not redrawn, so typing goes on
-    private boolean loading;
-    private boolean sending;
-    private final Runnable tick = this::tick;
+    private int current = -1;
+    private boolean unlinked;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        JSONObject student = Server.student(this);
-        if (student == null) {
+        if (Server.student(this) == null) {
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             finish();
             return;
         }
-        column = Ui.column(this);
-        int pad = Ui.dp(this, 24);
-        column.setPadding(pad, pad, pad, pad);
-        compose = new Chat.Compose(this, getString(R.string.student_hint), v -> send());
         updates = new UpdatePanel(this);
-        scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Ui.BG);
-        scroll.addView(column);
-        Ui.padForSystemBars(scroll, true, true);
-        setContentView(scroll);
-        show(student, null);
-        LateNightJob.schedule(this); // the mentors' answers arrive as notifications
+        LinearLayout root = Ui.column(this);
+        root.setBackgroundColor(Ui.BG);
+        bar = new TopBar(this);
+        root.addView(bar, Ui.matchWrap());
+        content = new FrameLayout(this);
+        root.addView(content, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(Ui.rule(this));
+        LinearLayout tabBar = Ui.row(this);
+        for (int i = 0; i < tabs.length; i++) {
+            int index = i;
+            tabButtons[i] = Tabs.button(this, ICONS[i], getString(LABELS[i]), v -> select(index));
+            tabBar.addView(tabButtons[i], new LinearLayout.LayoutParams(0, Ui.dp(this, 64), 1));
+        }
+        root.addView(tabBar, Ui.matchWrap());
+        Ui.padForSystemBars(root, true, true);
+        setContentView(root);
+
+        LateNightJob.schedule(this); // sign-ins, announcements and the mentors' answers arrive as notifications
         askForNotifications();
+        int tab = savedInstanceState != null ? savedInstanceState.getInt(EXTRA_TAB, 0) : getIntent().getIntExtra(EXTRA_TAB, 0);
+        select(tab);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (content != null && !unlinked && intent.hasExtra(EXTRA_TAB)) select(intent.getIntExtra(EXTRA_TAB, 0));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(EXTRA_TAB, Math.max(current, 0));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
-        Async.later(tick, REFRESH_MS);
+        if (current >= 0 && !unlinked) tabs[current].show();
     }
 
     @Override
     protected void onPause() {
-        Async.cancel(tick);
+        if (current >= 0) tabs[current].hide();
         super.onPause();
     }
 
-    private void tick() {
-        refresh();
-        Async.later(tick, REFRESH_MS);
-    }
-
-    private void refresh() {
-        if (column == null || loading || Server.student(this) == null) return;
-        loading = true;
-        Async.run(this, () -> {
-            JSONObject me = api().studentMe();
-            JSONObject thread = api().studentMessages(); // marks the mentors' answers read
-            me.put("unread_messages", 0);
-            return new Object[] {me, thread};
-        }, result -> {
-            loading = false;
-            JSONObject me = (JSONObject) result[0];
-            JSONArray list = ((JSONObject) result[1]).optJSONArray("messages");
-            messages = list == null ? new JSONArray() : list;
-            Server.setStudent(this, me);
-            LateNightJob.sawReply(this, me);
-            show(me, null);
-        }, error -> {
-            loading = false;
-            JSONObject saved = Server.student(this);
-            if (saved == null) return;
-            if (error instanceof ApiException && "phone_not_linked".equals(((ApiException) error).code)) gone();
-            else if (error instanceof ApiException && "student_not_active".equals(((ApiException) error).code)) show(saved, getString(R.string.student_off));
-            else if (error instanceof ApiException) show(saved, Errors.message(this, error));
-            else show(saved, getString(R.string.student_offline));
-        });
-    }
-
-    private void crest() {
-        column.removeAllViews();
-        ImageView crest = new ImageView(this);
-        crest.setImageResource(R.drawable.crest);
-        crest.setContentDescription(getString(R.string.app_name));
-        column.addView(crest, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64)));
-    }
-
-    private void show(JSONObject student, String note) {
-        String print = student + "|" + messages + "|" + note;
-        if (print.equals(drawn)) return;
-        drawn = print;
-        View focused = getCurrentFocus();
-        crest();
-        column.addView(Ui.eyebrow(this, getString(R.string.student_kicker)), Ui.top(this, 24));
-        column.addView(Ui.title(this, Json.str(student, "full_name", "?"), 32), Ui.top(this, 8));
-        String memberId = Json.str(student, "member_id");
-        String subteam = Json.str(student, "subteam");
-        StringBuilder line = new StringBuilder();
-        if (memberId != null) line.append(memberId);
-        if (subteam != null) line.append(line.length() > 0 ? " · " : "").append(Format.subteam(this, subteam));
-        if (line.length() > 0) column.addView(Ui.mono(this, line, Ui.MUTED), Ui.top(this, 6));
-        boolean inside = student.optBoolean("is_inside");
-        column.addView(Ui.badge(this, getString(inside ? R.string.student_inside : R.string.student_outside),
-                inside ? Ui.Tone.ACCENT : Ui.Tone.NEUTRAL), Ui.wrapTop(this, 14));
-        if (note != null) {
-            TextView noteView = Ui.small(this, note);
-            noteView.setTextColor(Ui.DANGER_FG);
-            column.addView(noteView, Ui.top(this, 14));
+    private Screen<?> tab(int index) {
+        if (tabs[index] == null) {
+            switch (index) {
+                case TAB_CALENDAR: tabs[index] = new CalendarTab(this); break;
+                case TAB_HOURS: tabs[index] = new HoursTab(this); break;
+                case TAB_MESSAGES: tabs[index] = new MessagesTab(this); break;
+                default: tabs[index] = new HomeTab(this); break;
+            }
         }
-
-        column.addView(Ui.section(this, getString(R.string.student_messages_title), null), Ui.top(this, 32));
-        column.addView(Ui.small(this, getString(R.string.student_messages_text)), Ui.top(this, 4));
-        if (messages.length() == 0) column.addView(Ui.empty(this, getString(R.string.student_messages_empty)), Ui.top(this, 12));
-        for (int i = 0; i < messages.length(); i++) {
-            JSONObject message = messages.optJSONObject(i);
-            if (message == null) continue;
-            boolean mine = message.optBoolean("from_student");
-            column.addView(Chat.bubble(this, message, mine, mine ? getString(R.string.student_you) : Json.str(message, "author_name", getString(R.string.student_mentors))),
-                    Ui.top(this, i == 0 ? 16 : 14));
-        }
-        column.addView(compose.detached(), Ui.top(this, 20));
-        if (focused == compose.field) compose.field.requestFocus();
-        JSONObject newest = messages.optJSONObject(messages.length() - 1);
-        String key = messages.length() + ":" + (newest == null ? "" : newest.optInt("id"));
-        if (!key.equals(shown)) {
-            boolean first = shown.isEmpty();
-            shown = key;
-            if (!first || messages.length() > 0) scroll.post(() -> scroll.smoothScrollTo(0, column.getHeight()));
-        }
-
-        Ui.addRule(column, 32);
-        column.addView(updates.detached(), Ui.top(this, 20));
-        Ui.addRule(column, 28);
-        TextView unlink = Ui.button(this, getString(R.string.student_unlink), Ui.Tone.NEUTRAL);
-        unlink.setOnClickListener(v -> unlink());
-        column.addView(unlink, Ui.wrapTop(this, 20));
-        column.addView(Ui.mono(this, Server.url(this), Ui.DIM), Ui.top(this, 28));
+        return tabs[index];
     }
 
-    private void send() {
-        String text = compose.text();
-        if (text.isEmpty() || sending) return;
-        sending = true;
-        Ui.enable(compose.send, false);
-        Async.run(this, () -> api().studentSend(text), sent -> {
-            sending = false;
-            Ui.enable(compose.send, true);
-            compose.field.setText("");
-            messages.put(sent);
-            JSONObject saved = Server.student(this);
-            if (saved != null) show(saved, null);
-            refresh();
-        }, error -> {
-            sending = false;
-            Ui.enable(compose.send, true);
-            if (error instanceof ApiException && "phone_not_linked".equals(((ApiException) error).code)) gone();
-            else toast(Errors.message(this, error)); // what was typed stays, to send again
-        });
+    /** Show a tab (also from the home tab: a class opens the calendar on its day). */
+    public void select(int index) {
+        if (index < 0 || index >= tabs.length) index = 0;
+        if (current == index || unlinked) return;
+        if (current >= 0) tabs[current].hide();
+        current = index;
+        Screen<?> screen = tab(index);
+        content.removeAllViews();
+        content.addView(screen.view(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        bar.setTitle(screen.title());
+        bar.clearActions();
+        screen.addActions(bar);
+        for (int i = 0; i < tabButtons.length; i++) Tabs.select(tabButtons[i], i == index);
+        if (index == TAB_MESSAGES) Tabs.dot(tabButtons[TAB_MESSAGES], false);
+        if (inFront()) screen.show();
     }
 
-    private void unlink() {
+    /** The calendar, on one day. */
+    public void showDay(LocalDate day) {
+        ((CalendarTab) tab(TAB_CALENDAR)).pick(day);
+        select(TAB_CALENDAR);
+    }
+
+    /** Something new for the student in Messages: a mentor's answer or an announcement. */
+    public void markMessages(boolean news) {
+        if (current != TAB_MESSAGES) Tabs.dot(tabButtons[TAB_MESSAGES], news);
+    }
+
+    public UpdatePanel updates() {
+        return updates;
+    }
+
+    /** A mentor unlinked this phone, or the student was deleted: no screen can load any more. */
+    @Override
+    public boolean signedOutBy(Exception error) {
+        if (error instanceof ApiException && "phone_not_linked".equals(((ApiException) error).code)) {
+            gone();
+            return true;
+        }
+        return false;
+    }
+
+    public void unlink() {
         confirm(getString(R.string.student_unlink_title), getString(R.string.student_unlink_text), getString(R.string.student_unlink),
                 () -> act(() -> {
                     api().studentUnlink();
@@ -202,11 +170,19 @@ public class StudentActivity extends BaseActivity {
                 }));
     }
 
-    /** A mentor unlinked this phone, or the student was deleted. */
     private void gone() {
+        if (unlinked) return;
+        unlinked = true;
+        if (current >= 0) tabs[current].hide();
         forget();
-        drawn = "";
-        crest();
+        LinearLayout column = Ui.column(this);
+        int pad = Ui.dp(this, 24);
+        column.setPadding(pad, pad, pad, pad);
+        column.setBackgroundColor(Ui.BG);
+        ImageView crest = new ImageView(this);
+        crest.setImageResource(R.drawable.crest);
+        crest.setContentDescription(getString(R.string.app_name));
+        column.addView(crest, new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64)));
         column.addView(Ui.eyebrow(this, getString(R.string.student_kicker)), Ui.top(this, 24));
         column.addView(Ui.title(this, getString(R.string.student_gone_title), 30), Ui.top(this, 8));
         column.addView(Ui.body(this, getString(R.string.student_gone)), Ui.top(this, 12));
@@ -218,6 +194,8 @@ public class StudentActivity extends BaseActivity {
         settings.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
         buttons.addView(settings, Ui.left(this, 12));
         column.addView(buttons, Ui.top(this, 24));
+        Ui.padForSystemBars(column, true, true);
+        setContentView(column);
     }
 
     private void forget() {

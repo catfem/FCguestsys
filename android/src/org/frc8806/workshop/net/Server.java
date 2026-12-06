@@ -16,6 +16,8 @@ public final class Server {
     private static final String KEY_ALERTS = "alerts";
     private static final String KEY_LAST_ALERT = "last_alert";
     private static final String KEY_LAST_MESSAGE = "last_message";
+    private static final String KEY_LAST_PASSAGE = "last_passage";
+    private static final String KEY_LAST_ANNOUNCEMENT = "last_announcement";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String KEY_USERNAME = "username";
     private static final String KEY_STUDENT = "student";
@@ -43,7 +45,7 @@ public final class Server {
         // Sign-ins and a student link belong to the old server.
         if (old != null && !old.equals(url)) {
             Cookies.get(context).clearAll();
-            edit.remove(KEY_STUDENT);
+            edit.remove(KEY_STUDENT).remove(KEY_LAST_PASSAGE).remove(KEY_LAST_ANNOUNCEMENT);
         }
         edit.apply();
         Api.get(context).reset();
@@ -66,7 +68,7 @@ public final class Server {
     /** Student mode for this student (null leaves it). */
     public static void setStudent(Context context, org.json.JSONObject student) {
         SharedPreferences.Editor edit = prefs(context).edit();
-        if (student == null) edit.remove(KEY_STUDENT);
+        if (student == null) edit.remove(KEY_STUDENT).remove(KEY_LAST_PASSAGE).remove(KEY_LAST_ANNOUNCEMENT);
         else edit.putString(KEY_STUDENT, student.toString());
         edit.apply();
     }
@@ -115,6 +117,27 @@ public final class Server {
 
     public static void setLastMessage(Context context, String key) {
         prefs(context).edit().putString(KEY_LAST_MESSAGE, key).apply();
+    }
+
+    /**
+     * A student's phone: the newest sign-in or sign-out already shown or told about (its id); 0
+     * when there was none, -1 before the phone first looked.
+     */
+    public static int lastPassage(Context context) {
+        return prefs(context).getInt(KEY_LAST_PASSAGE, -1);
+    }
+
+    public static void setLastPassage(Context context, int id) {
+        prefs(context).edit().putInt(KEY_LAST_PASSAGE, id).apply();
+    }
+
+    /** A student's phone: the newest announcement already shown or told about, as {@link #lastPassage}. */
+    public static int lastAnnouncement(Context context) {
+        return prefs(context).getInt(KEY_LAST_ANNOUNCEMENT, -1);
+    }
+
+    public static void setLastAnnouncement(Context context, int id) {
+        prefs(context).edit().putInt(KEY_LAST_ANNOUNCEMENT, id).apply();
     }
 
     /** The last username that signed in here, to fill in the sign-in form. */

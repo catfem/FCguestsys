@@ -2,18 +2,16 @@ package org.frc8806.workshop;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import org.frc8806.workshop.net.Server;
 import org.frc8806.workshop.screens.MoreScreen;
 import org.frc8806.workshop.screens.OverviewScreen;
 import org.frc8806.workshop.screens.PeopleScreen;
 import org.frc8806.workshop.screens.PresenceScreen;
+import org.frc8806.workshop.ui.Tabs;
 import org.frc8806.workshop.ui.TopBar;
 import org.frc8806.workshop.ui.Ui;
 
@@ -65,7 +63,7 @@ public class MainActivity extends BaseActivity {
         LinearLayout tabBar = Ui.row(this);
         for (int i = 0; i < tabs.length; i++) {
             int index = i;
-            tabButtons[i] = tabButton(ICONS[i], getString(LABELS[i]), v -> select(index));
+            tabButtons[i] = Tabs.button(this, ICONS[i], getString(LABELS[i]), v -> select(index));
             tabBar.addView(tabButtons[i], new LinearLayout.LayoutParams(0, Ui.dp(this, 64), 1));
         }
         root.addView(tabBar, Ui.matchWrap());
@@ -126,37 +124,7 @@ public class MainActivity extends BaseActivity {
         bar.setTitle(screen.title());
         bar.clearActions();
         screen.addActions(bar);
-        for (int i = 0; i < tabButtons.length; i++) {
-            boolean on = i == index;
-            View button = tabButtons[i];
-            ((ImageView) button.findViewWithTag("icon")).setImageTintList(android.content.res.ColorStateList.valueOf(on ? Ui.FG : Ui.DIM));
-            ((TextView) button.findViewWithTag("label")).setTextColor(on ? Ui.FG : Ui.DIM);
-            button.findViewWithTag("mark").setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-            button.setSelected(on);
-        }
+        for (int i = 0; i < tabButtons.length; i++) Tabs.select(tabButtons[i], i == index);
         if (inFront()) screen.show();
-    }
-
-    private View tabButton(int icon, String label, View.OnClickListener onClick) {
-        LinearLayout cell = Ui.column(this);
-        cell.setGravity(Gravity.CENTER_HORIZONTAL);
-        cell.setBackground(Ui.pressable());
-        cell.setClickable(true);
-        cell.setFocusable(true);
-        cell.setContentDescription(label);
-        cell.setOnClickListener(onClick);
-        View mark = new View(this);
-        mark.setTag("mark");
-        mark.setBackgroundColor(Ui.ACCENT);
-        cell.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 2)));
-        ImageView image = Ui.icon(this, icon, Ui.DIM, 24);
-        image.setTag("icon");
-        LinearLayout.LayoutParams imageParams = (LinearLayout.LayoutParams) image.getLayoutParams();
-        imageParams.topMargin = Ui.dp(this, 8);
-        cell.addView(image, imageParams);
-        TextView text = Ui.oneLine(Ui.text(this, label, 12, Ui.DIM, Ui.MEDIUM));
-        text.setTag("label");
-        cell.addView(text, Ui.wrapTop(this, 2));
-        return cell;
     }
 }

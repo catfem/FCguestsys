@@ -1,7 +1,9 @@
 package org.frc8806.workshop.screens;
 
 import android.text.InputType;
+import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.frc8806.workshop.BaseActivity;
 import org.frc8806.workshop.R;
@@ -15,9 +17,10 @@ import org.json.JSONObject;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
-/** One day: who came, from when to when, their points, and who did not come. */
+/** One day: its classes, who can't come, who came (from when to when, their points) and who did not. */
 public final class DayScreen extends Screen<JSONObject> {
     private final LocalDate date;
 
@@ -48,6 +51,9 @@ public final class DayScreen extends Screen<JSONObject> {
             add(Rows.action(activity, str(R.string.team_day_set), Ui.Tone.NEUTRAL, v -> setTeamDay()), 16);
         }
 
+        classes(Json.objects(day, "classes"), future);
+        cantCome(Json.objects(day, "absences"));
+
         List<JSONObject> present = Json.objects(day, "present");
         int guests = day.optInt("guests");
         String note = guests > 0 ? plural(R.plurals.people_count, present.size()) + " · " + plural(R.plurals.guests, guests)
@@ -66,6 +72,45 @@ public final class DayScreen extends Screen<JSONObject> {
                         Ui.mono(activity, last == null ? str(R.string.never_in) : str(R.string.last_in, Format.when(activity, last)), Ui.DIM),
                         v -> PeopleScreen.openPerson(activity, member.optInt("id"))));
             }
+        }
+    }
+
+    /** The day's classes: who of their teams came, who can't come, who was late (or, ahead, how many are expected). */
+    private void classes(List<JSONObject> classes, boolean future) {
+        if (classes.isEmpty()) return;
+        add(Ui.section(activity, str(R.string.day_classes), plural(R.plurals.classes_count, classes.size())), 28);
+        for (JSONObject item : classes) {
+            boolean skipped = item.optBoolean("skipped");
+            View stripe = Ui.mark(activity, skipped ? Ui.RULE_3 : Ui.ACCENT, 4);
+            stripe.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(activity, 3), Ui.dp(activity, 40)));
+            StringBuilder under = new StringBuilder(str(R.string.time_range, Json.str(item, "start_time", ""), Json.str(item, "end_time", "")));
+            String place = Json.str(item, "place");
+            if (place != null) under.append(" · ").append(place);
+            under.append('\n').append(Format.teams(activity, item.optJSONArray("subteams")));
+            List<String> counts = new ArrayList<>();
+            if (!skipped) {
+                if (item.optInt("excused") > 0) counts.add(str(R.string.day_class_excused, item.optInt("excused")));
+                if (item.optInt("late") > 0) counts.add(str(R.string.day_class_late, item.optInt("late")));
+                if (item.optInt("others") > 0) counts.add(str(R.string.day_class_others, item.optInt("others")));
+            }
+            if (!counts.isEmpty()) under.append('\n').append(String.join(" · ", counts));
+            TextView trailing = skipped ? Ui.badge(activity, str(R.string.class_cancelled), Ui.Tone.NEUTRAL)
+                    : future ? Ui.mono(activity, plural(R.plurals.people_count, item.optInt("expected")), Ui.DIM)
+                    : Ui.text(activity, str(R.string.day_class_came, item.optInt("came"), item.optInt("expected")), 15, Ui.ACCENT_FG, Ui.BOLD);
+            body.addView(Rows.item(activity, stripe, Json.str(item, "title", ""), under, trailing, null));
+        }
+    }
+
+    /** Students who said they can't come this day, and why. */
+    private void cantCome(List<JSONObject> absences) {
+        if (absences.isEmpty()) return;
+        add(Ui.section(activity, str(R.string.day_cant_come), plural(R.plurals.people_count, absences.size())), 28);
+        for (JSONObject absence : absences) {
+            String reason = Json.str(absence, "reason");
+            String under = Format.subteam(activity, Json.str(absence, "subteam"));
+            if (reason != null && !reason.isEmpty()) under = under.isEmpty() ? reason : under + " · " + reason;
+            body.addView(Rows.item(activity, null, Json.str(absence, "full_name", "?"), under, null,
+                    v -> PeopleScreen.openPerson(activity, absence.optInt("person_id"))));
         }
     }
 

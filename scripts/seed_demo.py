@@ -38,7 +38,10 @@ from app.config import Settings, get_settings
 from app.core.imaging import embedding_to_bytes, encode_jpeg
 from app.database import create_db_engine, create_session_factory, upgrade_schema
 from app.models import (
+    Absence,
     AccessEvent,
+    Announcement,
+    ClassSkip,
     Direction,
     LateNight,
     Person,
@@ -46,6 +49,7 @@ from app.models import (
     PersonType,
     PointAdjustment,
     Role,
+    TeamClass,
     TeamDay,
     UnknownFace,
     UnknownSample,
@@ -428,9 +432,78 @@ def _silhouette(shade: int) -> np.ndarray:
     return image
 
 
+def _classes(db: Session, people: dict[str, Person], clock: Clock, zh: bool) -> None:
+    """A weekly class for each subteam and a team meeting, a cancelled week, two students who
+    can't come and two announcements."""
+    today = clock.today
+    start = today - timedelta(days=21)
+    lessons = []
+    MEET, LAB, SHOP = (
+        ("會議室", "Meeting room"),
+        ("電腦教室", "Computer lab"),
+        ("工作室", "Workshop"),
+    )
+    for weekday, title, teams, begins, ends, place in (
+        (0, ("贊助簡報練習", "Sponsor pitch practice"), "marketing", time(17), time(18), MEET),
+        (1, ("CAD 入門", "CAD basics"), "engineering", time(17), time(19), LAB),
+        (2, ("APCS 複習", "APCS review"), "programming", time(18), time(20), SHOP),
+        (4, ("全隊會議", "Team meeting"), "", time(17, 30), time(18), SHOP),
+    ):
+        first = start + timedelta(days=(weekday - start.weekday()) % 7)
+        lesson = TeamClass(
+            title=title[0] if zh else title[1],
+            subteams=teams,
+            day=first,
+            weekly=True,
+            start_time=begins,
+            end_time=ends,
+            place=place[0] if zh else place[1],
+            note=("請帶筆電。" if zh else "Bring your laptop.") if teams == "engineering" else None,
+            created_by="admin",
+        )
+        db.add(lesson)
+        lessons.append(lesson)
+    db.flush()
+    apcs = lessons[2]
+    last_week = apcs.day + timedelta(days=14)
+    db.add(ClassSkip(class_id=apcs.id, day=last_week))  # exam week
+
+    soon = today + timedelta(days=1)
+    for key, day, reason in (
+        ("mkt_lead", today + timedelta(days=(0 - today.weekday()) % 7 or 7), ("段考", "Exam")),
+        ("cad", soon, ("看醫生", "Doctor's appointment")),
+    ):
+        db.add(Absence(person_id=people[key].id, day=day, reason=reason[0] if zh else reason[1]))
+
+    for body, teams, hours_ago in (
+        (
+            (
+                "週六機器人發表會，請在 9:00 前到工作室。",
+                "Robot reveal on Saturday: be in at 9:00.",
+            ),
+            "",
+            5,
+        ),
+        (
+            ("CNC 區域一定要戴護目鏡。", "Wear safety glasses in the CNC area, every time."),
+            "engineering",
+            30,
+        ),
+    ):
+        db.add(
+            Announcement(
+                body=body[0] if zh else body[1],
+                subteams=teams,
+                author_name="admin",
+                created_at=clock.now - timedelta(hours=hours_ago),
+            )
+        )
+
+
 def _extras(db: Session, people: dict[str, Person], events: list, clock: Clock, zh: bool) -> None:
-    """Team days, a late night, hand-awarded points and two unregistered faces."""
+    """Team days, classes, a late night, hand-awarded points and two unregistered faces."""
     now, today = clock.now, clock.today
+    _classes(db, people, clock, zh)
     # Saturdays are team build days; the next one is the robot reveal.
     for back in range(21, -1, -1):
         day = today - timedelta(days=back)

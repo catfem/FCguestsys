@@ -202,6 +202,30 @@ points they earned, and who did not come. Mark a day as a **team day** (build da
 
 Members also see their season points on the kiosk after signing in or out.
 
+**Classes.** The three subteams each have their own classes (CAD for engineering, APCS review for
+programming, pitch practice for marketing), and some are for every team. Add them on the *Calendar*:
+pick a day → **Add a class**, with a title, the teams it is for, the time, and whether it repeats
+every week (until a date). A weekly class can be cancelled for one day (exam week, a holiday) and held
+again. The calendar marks each day's classes; open one to see who came, by team:
+
+- **Came** when the student was signed in during the class. **Late** if they came more than
+  `FC_CLASS_GRACE_MINUTES` (10) after it started, **left early** if they left more than that before it
+  ended.
+- **Missed** when they were not in, and **can't come** when they said so beforehand (below), which
+  counts as excused.
+- Students of other teams who came anyway are counted apart, not as attendance.
+
+A class counts the students of its teams who were active members when it ended, so a student who joins
+in November is not missed for October.
+
+**"I can't come."** A student taps a day in the app's calendar → **I can't come**, with a reason if they
+like (today up to 90 days ahead; they can take it back). Mentors see it on that day of the calendar,
+and the student's classes that day count as excused.
+
+**Announcements.** *Messages → Announce* posts a notice to every team or to some subteams (*"Robot reveal
+on Saturday: be in at 9:00"*). Students see the ones for their team in the app, and their phone
+notifies them.
+
 **Export data.** *System → Export data* (or *Export data* on the overview) downloads everything as
 spreadsheet files in one ZIP: people, the whole access log, hours, attendance day by day with points,
 the points leaderboard and awards, team days, late nights and unregistered faces (no face photos).
@@ -237,11 +261,27 @@ nobody is using it ([App updates](android/README.md#app-updates)).
 - *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
   the server's address and certificate in it.
 - On a student's page, *Phones → Link a phone* shows a QR code for the student's own phone. The app
-  then opens in **student mode**: who they are, whether they are in, and their messages to the
-  mentors. The page lists the student's phones, and a mentor can unlink any of them.
+  then opens in **student mode** (below). The page lists the student's phones, and a mentor can
+  unlink any of them.
 
 Each code works once, for 10 minutes; the panel shows when it was used, and on which phone. See the
 [Android README](android/README.md#linking-with-a-qr-code).
+
+**Student mode.** A student's own phone shows only their own records, in four tabs:
+
+- **Home**: in or out (and when they last signed in or out, at which door), how many students,
+  mentors and guests are in the workshop now, their hours today, this week and this season, their
+  points, their next classes, the days they said they can't come, and the newest announcements.
+- **Calendar**: the month with their team's classes, coloured by whether they came, a bar on the days
+  they were in, team days, and their season's classes (came, missed, can't come, late). Tap a day for
+  its classes and **I can't come**.
+- **Hours**: by week, their points (by day, from the mentors, and the rules), and every visit this
+  season (when, how long, which door).
+- **Messages**: announcements for their team, and their conversation with the mentors.
+
+The phone checks every 15 minutes and notifies them when they sign in or out at the kiosk (if within
+the last 2 hours, so an old one is never news), when they were signed out at closing time because they
+forgot, when there is a new announcement for their team, and when a mentor answers.
 
 **Messages.** A student writes to the mentors from the app on their own phone (*Ask the mentors* in
 student mode). Each student has one conversation, which every mentor and admin can read and answer:
@@ -820,6 +860,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_BACKUP_DIR` | `./data/backups` | Where backups are saved. Put it on another disk, or copy it off the server now and then, so a failed disk does not take the backups with it |
 | `FC_SESSION_MAX_AGE_SECONDS` | `28800` | How long an admin stays signed in (`.env.example`: a day, for the app's alerts) |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
+| `FC_CLASS_GRACE_MINUTES` | `10` | Coming to a class more than this many minutes after it starts is *late*; leaving more than this before it ends is *left early* |
 
 **Access and recognition**
 
@@ -873,7 +914,14 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/auth/link-code` | account | A QR code that signs a phone in as you: `payload`, `server`, `expires_in` |
 | `GET` | `/api/auth/link-code/{id}` | account | Whether a code you showed was used (`used`, `expired`, `device_name`) |
 | `POST` | `/api/auth/link` | – | The app uses a code (`code`, `device_name`): signed in as the account, or the student's phone cookie (student mode). Throttled like sign-in |
-| `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in, unread answers (`unread_messages`, `latest_reply`) |
+| `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in, unread answers (`unread_messages`, `latest_reply`), `latest_announcement`, `last_passage` (their last sign-in or sign-out) |
+| `GET` | `/api/student/home` | student's phone | The app's first screen in one answer: `me`, `workshop` (how many are in), `hours`, `points`, `next_classes`, `absences`, `announcements`, `timezone` |
+| `GET` | `/api/student/hours` · `/points` | student's phone | Their hours (today, week, season, by week) / their points (by day, mentors' awards, the rules) |
+| `GET` | `/api/student/visits?before=` | student's phone | This season's visits, newest first, a page at a time (`before`: the oldest visit's start) |
+| `GET` | `/api/student/calendar?month=` · `/classes` | student's phone | The month with their team's classes, their hours and the days they can't come / their classes: upcoming, this season's with whether they came, and the totals |
+| `GET` | `/api/student/announcements` | student's phone | The announcements for every team or their own |
+| `GET/POST` | `/api/student/absences` | student's phone | The days from today they said they can't come / say so: `{"day", "reason"}` (today up to 90 days ahead; again for the same day changes the reason) |
+| `DELETE` | `/api/student/absences/{id}` | student's phone | They can come after all |
 | `GET/POST` | `/api/student/messages` | student's phone | The conversation with the mentors (reading marks their answers read) / write to them: `{"body"}`, up to 1,000 characters, 10 per 10 minutes |
 | `POST` | `/api/student/unlink` | student's phone | The student unlinks their phone |
 | `POST` | `/api/admin/people/{id}/link-code` | admin | A QR code that links an active student's phone |
@@ -894,7 +942,14 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/admin/captures/{id}/register` | admin | Create a person from a saved face |
 | `POST` | `/api/admin/captures/{id}/assign` | admin | `{"person_id"}`: the saved face is someone already registered; its photos become theirs (the list's `suggestion` says who it may be) |
 | `GET` | `/api/auth/alerts` | account | What the app should notify this account about (`closing`: past closing time, who is still in; `messages`: students' unread messages) |
-| `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not |
+| `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not; each day's classes (with attendance counts) and who can't come |
+| `GET/POST` | `/api/admin/classes` | mentor to change | Every class / add one: `{"title", "subteams", "day", "start_time", "end_time", "weekly", "until", "place", "note"}` (no subteams: every team) |
+| `GET/PUT/DELETE` | `/api/admin/classes/{id}` | mentor to change | One class / change it / delete it |
+| `POST/DELETE` | `/api/admin/classes/{id}/skips[/{day}]` | mentor | Cancel one day of a weekly class (`{"day"}`) / hold it again |
+| `GET` | `/api/admin/classes/{id}/attendance?day=` | admin | Who came to that class that day, by team: came, late, left early, missed or can't come; students of other teams apart |
+| `GET` | `/api/admin/absences?start=&end=` | admin | The days students said they can't come (from today unless `start` is given) |
+| `GET/POST` | `/api/admin/announcements` | mentor to post | Every announcement / post one: `{"body", "subteams"}` (no subteams: every team) |
+| `DELETE` | `/api/admin/announcements/{id}` | mentor | Delete one |
 | `PUT/DELETE` | `/api/admin/calendar/{date}/team-day` | admin | Mark or unmark a team day |
 | `GET` | `/api/admin/points?period=` | admin | Leaderboard for `season`, `month` or `week`, with rules |
 | `POST/DELETE` | `/api/admin/points/adjustments[/{id}]` | admin | Award or deduct points by hand |
@@ -1007,8 +1062,10 @@ models are not downloaded.
   or account changes. Failed logins are throttled per client.
 - **Phone QR codes** sign a phone in, so treat them like a password: each works once, for 10 minutes,
   and is stored only as a hash, and using one is throttled like a password. A student's phone holds a
-  random token (hashed in the database) that can only read that student's name, ID and whether they
-  are in; mentors see every linked phone and can unlink it, and turning the student off locks it out.
+  random token (hashed in the database) that reads only that student's own records (hours, visits,
+  points, classes, the days they can't come, their messages), the announcements for their team, and
+  how many people are in, never another student's name or records; mentors see every linked phone
+  and can unlink it, and turning the student off locks it out.
 - Responses include a strict Content-Security-Policy and other hardening headers.
 - **Photos and screens** held up to the camera are refused (see [Photos and screens](#photos-and-screens)),
   but no check on an ordinary camera stops everything: a large, sharp print can get through. For

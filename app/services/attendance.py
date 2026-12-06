@@ -49,25 +49,39 @@ class Visit:
         return max(0.0, (min(self.end, end) - max(self.start, start)).total_seconds())
 
 
-def visits_from_events(events: Iterable[AccessEvent], open_until: datetime | None) -> list[Visit]:
-    """Pair entries with exits. A final entry without an exit lasts until `open_until`
-    (pass ``None`` when the person is not inside, so a stray entry adds nothing).
+def paired_events(
+    events: Iterable[AccessEvent],
+) -> list[tuple[AccessEvent, AccessEvent | None]]:
+    """Each entry with the exit that ended it, oldest first; the last entry may have none.
 
     A second entry while already inside is ignored (someone scanned twice); an exit without an
     entry is ignored too (the entry happened before the events we were given).
     """
-    visits: list[Visit] = []
-    started: datetime | None = None
+    pairs: list[tuple[AccessEvent, AccessEvent | None]] = []
+    entry: AccessEvent | None = None
     for event in sorted(events, key=lambda e: (e.created_at, e.id or 0)):
         if not event.granted:
             continue
-        if event.direction == Direction.IN and started is None:
-            started = event.created_at
-        elif event.direction == Direction.OUT and started is not None:
-            visits.append(Visit(started, event.created_at))
-            started = None
-    if started is not None and open_until is not None and open_until > started:
-        visits.append(Visit(started, open_until))
+        if event.direction == Direction.IN and entry is None:
+            entry = event
+        elif event.direction == Direction.OUT and entry is not None:
+            pairs.append((entry, event))
+            entry = None
+    if entry is not None:
+        pairs.append((entry, None))
+    return pairs
+
+
+def visits_from_events(events: Iterable[AccessEvent], open_until: datetime | None) -> list[Visit]:
+    """Pair entries with exits (see paired_events). A final entry without an exit lasts until
+    `open_until` (pass ``None`` when the person is not inside, so a stray entry adds nothing).
+    """
+    visits: list[Visit] = []
+    for entry, leaving in paired_events(events):
+        if leaving is not None:
+            visits.append(Visit(entry.created_at, leaving.created_at))
+        elif open_until is not None and open_until > entry.created_at:
+            visits.append(Visit(entry.created_at, open_until))
     return visits
 
 
