@@ -741,6 +741,9 @@
     <string name="qr_linked">%1$s is now linked to %2$s.</string>
 
     <!-- App updates (Settings, a student's phone, notifications) -->
+    <string name="privacy_title">Privacy policy</string>
+    <string name="privacy_text">What this app and the workshop server keep, who can see it, and how to have it deleted. Everything stays on the team\'s own server.</string>
+    <string name="privacy_read">Read the privacy policy</string>
     <string name="update_title">App updates</string>
     <string name="update_auto">Install updates by themselves</string>
     <string name="update_auto_text">New versions come from the team\'s GitHub releases. The app checks every 6 hours and installs them while nobody is using it.</string>

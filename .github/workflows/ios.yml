@@ -9,6 +9,8 @@ name: iOS app
 #
 # The IPA is not signed: iOS installs only apps signed for the device. Sign it with your own
 # Apple ID (AltStore, SideStore, Sideloadly) or a developer account; see ios/README.md.
+# The TestFlight copy is built too, unsigned, to check it; it is signed and uploaded from a Mac
+# (ios/build.sh testflight with TEAM_ID, or Xcode; see ios/TESTFLIGHT.md).
 # The strings come from the Android app's (ios/strings.py), so a change to those builds too.
 
 on:
@@ -54,6 +56,11 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           UPDATE_REPO: ${{ github.repository }}
         run: ios/build.sh
+      - name: TestFlight copy (unsigned; checks what App Review needs)
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: ios/build.sh testflight
       - uses: actions/upload-artifact@v4
         with:
           name: 8806-workshop-ios-${{ steps.version.outputs.version }}

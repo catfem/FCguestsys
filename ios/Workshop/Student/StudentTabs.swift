@@ -195,6 +195,7 @@ struct StudentHome: View {
             // This phone.
             Divider().overlay(Color.rule).padding(.top, 32)
             AppUpdatePanel().padding(.top, 20)
+            PrivacyPanel().padding(.top, 16)
             Divider().overlay(Color.rule).padding(.top, 28)
             Button(L("student_unlink"), role: .destructive) { unlink() }.secondaryButton(.dangerFg).padding(.top, 20)
             Mono(Store.url ?? "").padding(.top, 20)

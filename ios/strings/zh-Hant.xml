@@ -114,4 +114,6 @@
     <string name="ios_update_text">新版本來自團隊的 GitHub 發布頁面。iOS 只安裝為這支手機簽署的 App，所以請用安裝這個 App 的方式安裝新版本：AltStore、SideStore、Sideloadly 或開發者帳號。</string>
     <string name="ios_update_altstore">用 AltStore 安裝</string>
     <string name="ios_update_sidestore">用 SideStore 安裝</string>
+    <string name="ios_update_testflight">這份 App 來自 TestFlight。有新版本時，TestFlight App 會通知你並安裝。</string>
+    <string name="ios_update_no_store">這支手機上沒有 %1$s。請打開發布頁面，用安裝這個 App 的方式安裝新版本。</string>
 </resources>

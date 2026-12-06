@@ -738,6 +738,9 @@
     <string name="qr_linked">%1$s 已連結到 %2$s。</string>
 
     <!-- App 更新（設定、學生的手機、通知） -->
+    <string name="privacy_title">隱私權政策</string>
+    <string name="privacy_text">這個 App 和工作室伺服器保存哪些資料、誰能看到，以及如何刪除。所有資料都只存放在團隊自己的伺服器上。</string>
+    <string name="privacy_read">閱讀隱私權政策</string>
     <string name="update_title">App 更新</string>
     <string name="update_auto">自動安裝更新</string>
     <string name="update_auto_text">新版本來自隊伍的 GitHub 發行版。App 每 6 小時檢查一次，並在沒有人使用時自動安裝。</string>

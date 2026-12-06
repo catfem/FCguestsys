@@ -328,6 +328,7 @@
 "ios_update_latest" = "最新的測試通過版本";
 "ios_update_never" = "從未";
 "ios_update_newer" = "這份程式比最新的測試通過版本還新";
+"ios_update_no_store" = "這支手機上沒有 %1$@。請打開發布頁面，用安裝這個 App 的方式安裝新版本。";
 "ios_update_note" = "更新來自 GitHub（%1$@，%2$@），而且只安裝通過測試的版本。會先儲存備份，接著伺服器重新啟動：簽到機和 App 會停止約一分鐘。新版本無法啟動時，會換回舊版本。";
 "ios_update_now" = "立即更新";
 "ios_update_reason_backup" = "無法儲存備份。";
@@ -336,6 +337,7 @@
 "ios_update_reason_unreachable" = "無法連上 GitHub。";
 "ios_update_restarting" = "更新中。伺服器正在重新啟動；一兩分鐘後往下拉重新整理。";
 "ios_update_sidestore" = "用 SideStore 安裝";
+"ios_update_testflight" = "這份 App 來自 TestFlight。有新版本時，TestFlight App 會通知你並安裝。";
 "ios_update_text" = "新版本來自團隊的 GitHub 發布頁面。iOS 只安裝為這支手機簽署的 App，所以請用安裝這個 App 的方式安裝新版本：AltStore、SideStore、Sideloadly 或開發者帳號。";
 "ios_update_title" = "伺服器更新";
 "ios_update_unknown" = "不明";
@@ -562,6 +564,9 @@
 "presence_out" = "不在場的隊員";
 "presence_title" = "在場狀況";
 "previous_month" = "上個月";
+"privacy_read" = "閱讀隱私權政策";
+"privacy_text" = "這個 App 和工作室伺服器保存哪些資料、誰能看到，以及如何刪除。所有資料都只存放在團隊自己的伺服器上。";
+"privacy_title" = "隱私權政策";
 "profile" = "基本資料";
 "profiles#other" = "%ld 筆";
 "purge_action" = "刪除過期訪客";

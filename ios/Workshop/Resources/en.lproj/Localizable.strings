@@ -341,6 +341,7 @@
 "ios_update_latest" = "Newest tested version";
 "ios_update_never" = "Never";
 "ios_update_newer" = "This copy is newer than the newest tested version";
+"ios_update_no_store" = "%1$@ is not on this phone. Open the release page and install the new version the way you installed this one.";
 "ios_update_note" = "Updates come from GitHub (%1$@, %2$@), and only versions that passed the tests. A backup is saved first, then the server restarts: the kiosk and the app stop for about a minute. If the new version does not start, the old one comes back.";
 "ios_update_now" = "Update now";
 "ios_update_reason_backup" = "the backup could not be saved.";
@@ -349,6 +350,7 @@
 "ios_update_reason_unreachable" = "GitHub could not be reached.";
 "ios_update_restarting" = "Updating. The server restarts; pull down to refresh in a minute or two.";
 "ios_update_sidestore" = "Install with SideStore";
+"ios_update_testflight" = "This copy comes from TestFlight. The TestFlight app says when a new version is out and installs it.";
 "ios_update_text" = "New versions come from the team's GitHub releases. iOS installs only apps signed for this phone, so install a new one the way you installed this one: AltStore, SideStore, Sideloadly or a developer account.";
 "ios_update_title" = "Server updates";
 "ios_update_unknown" = "Not known";
@@ -589,6 +591,9 @@
 "presence_out" = "Members not here";
 "presence_title" = "In & out";
 "previous_month" = "Previous month";
+"privacy_read" = "Read the privacy policy";
+"privacy_text" = "What this app and the workshop server keep, who can see it, and how to have it deleted. Everything stays on the team's own server.";
+"privacy_title" = "Privacy policy";
 "profile" = "Profile";
 "profiles#one" = "%ld profile";
 "profiles#other" = "%ld profiles";

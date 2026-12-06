@@ -37,6 +37,7 @@ struct SetupView: View {
                 alertsCard.padding(.top, 16)
                 languageCard.padding(.top, 16)
                 AppUpdatePanel().padding(.top, 16)
+                PrivacyPanel().padding(.top, 16)
             }
             .padding(24)
             .frame(maxWidth: 640, alignment: .leading)

@@ -117,4 +117,6 @@
     <string name="ios_update_text">New versions come from the team\'s GitHub releases. iOS installs only apps signed for this phone, so install a new one the way you installed this one: AltStore, SideStore, Sideloadly or a developer account.</string>
     <string name="ios_update_altstore">Install with AltStore</string>
     <string name="ios_update_sidestore">Install with SideStore</string>
+    <string name="ios_update_testflight">This copy comes from TestFlight. The TestFlight app says when a new version is out and installs it.</string>
+    <string name="ios_update_no_store">%1$s is not on this phone. Open the release page and install the new version the way you installed this one.</string>
 </resources>

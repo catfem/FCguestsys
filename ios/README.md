@@ -30,7 +30,8 @@ Any of these works:
   USB, drop the IPA in, sign in with an Apple ID. Also 7 days with a free Apple ID; install it again
   to renew.
 - **An Apple Developer account** (paid, a year at a time): sign the IPA for the team's devices
-  (ad hoc), or put it on TestFlight; or build it from Xcode straight onto a phone (see
+  (ad hoc), or put it on TestFlight ([TESTFLIGHT.md](TESTFLIGHT.md): a public link anyone can
+  install from, after Apple's review); or build it from Xcode straight onto a phone (see
   [Build it yourself](#build-it-yourself)).
 
 On iOS 16 and newer, a sideloaded app also needs **Settings → Privacy & Security → Developer Mode**
@@ -80,9 +81,10 @@ for closing-time alerts.
 
 The app looks at the team's GitHub releases every 6 hours (and on **Check for updates** in
 Settings) for the newest `ios-v*` release. iOS does not let an app install itself, so when a newer
-version is out it says so once, and Settings (and a student's Home) offers **Install with AltStore**
-or **Install with SideStore** when one of them is on the phone, and **Release page**. A developer
-account installs the new IPA the way it installed the first one.
+version is out it says so once, and Settings (and a student's Home) offers **Install with AltStore**,
+**Install with SideStore** (it says so when that app is not on the phone) and **Release page**. A
+developer account installs the new IPA the way it installed the first one. A copy from TestFlight
+does none of this: TestFlight brings its updates.
 
 ## Build it yourself
 
@@ -92,6 +94,7 @@ On a Mac with Xcode 26 or newer and [XcodeGen](https://github.com/yonaskolb/Xcod
 ```bash
 ios/build.sh                # ios/build/8806-workshop.ipa, unsigned
 ios/build.sh simulator      # ios/build/simulator/Workshop.app for the iOS Simulator
+ios/build.sh testflight     # the TestFlight copy, checked; with TEAM_ID signed (TESTFLIGHT.md)
 ```
 
 To run it on your own phone from Xcode: `cd ios && python3 strings.py && xcodegen`, open
@@ -101,6 +104,10 @@ project is made from `project.yml` and is not kept in git.
 - `VERSION` holds major.minor; `VERSION_NAME` and `VERSION_CODE` override the version.
 - `UPDATE_REPO` (owner/name, default `catfem/FCguestsys`) is where the app looks for updates;
   `UPDATE_REPO=` builds an app that does not look.
+- The **TestFlight** configuration (scheme *Workshop TestFlight*) sets `APP_DISTRIBUTION=testflight`
+  and no `UPDATE_REPO`: no GitHub updates, and no other app store named (App Review guideline
+  2.3.10). Every build fails if the app lacks its privacy manifest (`Workshop/PrivacyInfo.xcprivacy`)
+  or asks iOS about other apps.
 - **Strings** come from the Android app (`android/res/values*/strings.xml`) plus what only iOS says
   (`ios/strings/en.xml`, `ios/strings/zh-Hant.xml`). `python3 ios/strings.py` writes the
   `Localizable.strings` files; `python3 ios/strings.py --check` fails when a name the code uses is
@@ -111,13 +118,17 @@ project is made from `project.yml` and is not kept in git.
 ### CI and releases
 
 [`.github/workflows/ios.yml`](../.github/workflows/ios.yml) runs on macOS for every change to
-`ios/` or the Android strings: it builds the IPA (kept as a workflow artifact) and takes the
-screenshots. A push to `main` that changes the app publishes a release `ios-v<VERSION>.<run>` with
+`ios/` or the Android strings: it builds the IPA (kept as a workflow artifact), checks an unsigned
+TestFlight copy, and takes the screenshots. A push to `main` that changes the app publishes a release `ios-v<VERSION>.<run>` with
 `8806-workshop.ipa`; **Run workflow** on main with **release** ticked publishes one whatever
 changed. iOS releases are never marked *latest*, because the Android app takes its updates from
 the latest release.
 
 ## Privacy
+
+The [privacy policy](../PRIVACY.md) (English and 中文) says what the app and the server keep and
+how to have it deleted; **Privacy policy** in Settings and on a student's Home opens it. The app
+declares what it sends to the server in `Workshop/PrivacyInfo.xcprivacy` (no tracking).
 
 The sign-in and the student link are kept in the Keychain, for this device only: they do not move
 to another phone with a backup. Face photos taken in the app go to the server; the faces the app

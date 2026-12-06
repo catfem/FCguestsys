@@ -261,7 +261,8 @@ SwiftUI, with Liquid Glass on iOS 26: every screen of the Android app, student m
 notifications. CI builds `8806-workshop.ipa` and publishes it as an `ios-v*` release. The IPA is
 not signed, because iOS installs only apps signed for the device: install it with AltStore,
 SideStore or Sideloadly and your own Apple ID, or sign it with a developer account
-([Install](ios/README.md#install-the-ipa-has-to-be-signed)). iOS checks for notifications only when
+([Install](ios/README.md#install-the-ipa-has-to-be-signed)). With a developer account the team can
+also hand out a TestFlight link instead ([TESTFLIGHT.md](ios/TESTFLIGHT.md)). iOS checks for notifications only when
 it lets the app run in the background, so they can come late ([what iOS allows](ios/README.md#notifications-and-what-ios-allows)).
 
 **Phones by QR code.** No addresses or passwords to type on a phone:
@@ -1161,6 +1162,10 @@ The API tests swap in a deterministic fake engine, so they run without the model
 models are not downloaded.
 
 ## Security & privacy notes
+
+The [privacy policy](PRIVACY.md), in English and 中文, says in plain words what the system keeps,
+who sees it, how long it stays and how to have it deleted; both apps link to it from Settings.
+Keep it true when the system changes what it stores.
 
 - Faces are stored as numeric embeddings plus a small face thumbnail. Both are kept only in your database.
   Thumbnails are visible only to logged-in admins.

@@ -13,7 +13,8 @@ struct AppRelease: Equatable, Codable {
 /// New versions of the app from the team's GitHub releases (the newest ios-v* release of
 /// UpdateRepo in Info.plist). iOS installs only apps signed for the device, so the app cannot
 /// install them itself as the Android app does: it says when one is out and hands the IPA to
-/// AltStore or SideStore, or opens the release page.
+/// AltStore or SideStore, or opens the release page. A TestFlight copy does none of this:
+/// TestFlight brings its updates, and App Review does not allow naming other app stores.
 @MainActor
 final class AppUpdates: ObservableObject {
     static let shared = AppUpdates()
@@ -36,8 +37,14 @@ final class AppUpdates: ObservableObject {
         checkedAt = defaults.object(forKey: "update.checkedAt") as? Date
     }
 
-    /// owner/name, or nil in a build made without updates.
+    /// Where this copy comes from (APP_DISTRIBUTION in project.yml): TestFlight, or GitHub.
+    static var testFlight: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "Distribution") as? String == "testflight"
+    }
+
+    /// owner/name, or nil in a build made without updates (and always in a TestFlight copy).
     static var repo: String? {
+        if testFlight { return nil }
         let repo = (Bundle.main.object(forInfoDictionaryKey: "UpdateRepo") as? String ?? "").trimmingCharacters(in: .whitespaces)
         return repo.range(of: #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil ? repo : nil
     }
@@ -135,7 +142,8 @@ struct AppUpdatePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(L("update_title")).font(.body.weight(.medium)).foregroundStyle(Color.fg)
-            Text(AppUpdates.repo == nil ? L("update_off_text") : L("ios_update_text"))
+            Text(AppUpdates.testFlight ? L("ios_update_testflight")
+                : AppUpdates.repo == nil ? L("update_off_text") : L("ios_update_text"))
                 .font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             Text(state).font(.footnote).foregroundStyle(updates.failure != nil ? Color.dangerFg : Color.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
@@ -143,8 +151,8 @@ struct AppUpdatePanel: View {
                 Flow(spacing: 10) {
                     if let release = updates.release {
                         if let ipa = release.ipa {
-                            installButton("altstore", L("ios_update_altstore"), ipa)
-                            installButton("sidestore", L("ios_update_sidestore"), ipa)
+                            installButton("altstore", "AltStore", L("ios_update_altstore"), ipa)
+                            installButton("sidestore", "SideStore", L("ios_update_sidestore"), ipa)
                         }
                         Button(L("update_page")) { open(release.page) }.secondaryButton()
                     } else {
@@ -169,13 +177,19 @@ struct AppUpdatePanel: View {
         return L("update_version", installed)
     }
 
-    /// Install with AltStore or SideStore, when that app is on this phone: it signs the IPA with
-    /// the person's own Apple ID, as it did this one.
+    /// Install with AltStore or SideStore: it signs the IPA with the person's own Apple ID, as it
+    /// did this one. Opening the link says whether that app is on this phone, so the app does not
+    /// have to ask iOS about other apps beforehand (LSApplicationQueriesSchemes).
     @ViewBuilder
-    private func installButton(_ scheme: String, _ label: String, _ ipa: String) -> some View {
+    private func installButton(_ scheme: String, _ store: String, _ label: String, _ ipa: String) -> some View {
         let encoded = ipa.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ipa
-        if let url = URL(string: "\(scheme)://install?url=\(encoded)"), UIApplication.shared.canOpenURL(url) {
-            Button(label) { UIApplication.shared.open(url) }.primaryButton()
+        if let url = URL(string: "\(scheme)://install?url=\(encoded)") {
+            Button(label) {
+                UIApplication.shared.open(url) { opened in
+                    if !opened { AppState.shared.toast(L("ios_update_no_store", store)) }
+                }
+            }
+            .primaryButton()
         }
     }
 

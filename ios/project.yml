@@ -7,6 +7,11 @@ options:
     iOS: "17.0"
   developmentLanguage: en
   createIntermediateGroups: true
+# TestFlight: Release with the TestFlight differences (see the target's settings).
+configs:
+  Debug: debug
+  Release: release
+  TestFlight: release
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -20,12 +25,19 @@ targets:
     platform: iOS
     sources:
       - path: Workshop
+        excludes: [PrivacyInfo.xcprivacy]
+      # Apple's privacy manifest has to be in the app itself (App Store Connect checks it).
+      - path: Workshop/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.frc8806.workshop
         PRODUCT_NAME: Workshop
         # The GitHub repository whose ios-v* releases the app offers as updates (build.sh sets it).
         UPDATE_REPO: catfem/FCguestsys
+        # Where this copy comes from: "github" (the unsigned IPA of the ios-v* releases, sideloaded)
+        # or "testflight" (no GitHub updates: TestFlight brings them; no sideloading stores named).
+        APP_DISTRIBUTION: github
         INFOPLIST_FILE: Workshop/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -35,6 +47,10 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+      configs:
+        TestFlight:
+          APP_DISTRIBUTION: testflight
+          UPDATE_REPO: ""
 schemes:
   Workshop:
     build:
@@ -44,3 +60,16 @@ schemes:
       config: Debug
     archive:
       config: Release
+  # Product -> Archive with this scheme makes the build to upload to TestFlight (ios/TESTFLIGHT.md).
+  Workshop TestFlight:
+    build:
+      targets:
+        Workshop: all
+    run:
+      config: TestFlight
+    profile:
+      config: TestFlight
+    analyze:
+      config: TestFlight
+    archive:
+      config: TestFlight

@@ -57,11 +57,8 @@
 	<string>Saves QR codes and exported files you choose to keep.</string>
 	<key>UpdateRepo</key>
 	<string>$(UPDATE_REPO)</string>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>altstore</string>
-		<string>sidestore</string>
-	</array>
+	<key>Distribution</key>
+	<string>$(APP_DISTRIBUTION)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

@@ -44,6 +44,7 @@ session checks Swift only through `.github/workflows/ios.yml`):
 
 ```bash
 ios/build.sh             # unsigned ios/build/8806-workshop.ipa;  ios/build.sh simulator for the Simulator
+ios/build.sh testflight  # the TestFlight copy, unsigned and checked (CI); TEAM_ID=… signs it, UPLOAD=1 uploads
 ios/screenshots.sh       # demo server + simulator, every screen in both languages
 ```
 
@@ -233,7 +234,13 @@ fallback (`UI/Theme.swift`). Strings: `L("name", args…)` / `P("name", count…
 (`Background/Alerts.swift`) port `LateNightJob`: a check when the app opens and a best-effort
 `BGAppRefreshTask`, no push. App updates (`Background/AppUpdates.swift`) find the newest `ios-v*`
 release; iOS can't install it itself, so the app links to AltStore/SideStore and the release page.
-`ios.yml` builds the unsigned IPA and takes screenshots (`-screen <name>`, `-link <url>` and
+The TestFlight configuration (scheme *Workshop TestFlight*, `APP_DISTRIBUTION=testflight`, no
+`UPDATE_REPO`) drops all of that, since App Review forbids naming other app stores (2.3.10); see
+`ios/TESTFLIGHT.md` (App Store Connect setup, a demo server for reviewers, review-notes drafts).
+Every build fails without `Workshop/PrivacyInfo.xcprivacy` (App Store Connect refuses uploads that
+use `UserDefaults` without a declared reason) or with `LSApplicationQueriesSchemes`. Both apps link
+to `PRIVACY.md` (English and zh-Hant), which must stay true to what the server stores.
+`ios.yml` builds the unsigned IPA, checks the TestFlight copy, and takes screenshots (`-screen <name>`, `-link <url>` and
 `-noPrompts YES` launch arguments); a push to `main` changing `ios/**` publishes `ios-v<VERSION>.<run>`,
 never marked latest (the Android updater reads releases/latest). The IPA is signed by whoever
 installs it (AltStore, SideStore, Sideloadly or a developer account).
