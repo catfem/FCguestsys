@@ -125,13 +125,16 @@ extension View {
 /// Small capitals above a title: the server's address, "SETTINGS".
 struct Eyebrow: View {
     let text: String
+    /// One line cuts the middle out of a long address; a card's label may take two.
+    var lines = 1
     var body: some View {
         Text(text.uppercased())
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
             .tracking(1.2)
             .foregroundStyle(Color.muted)
-            .lineLimit(1)
-            .truncationMode(.middle)
+            .lineLimit(lines)
+            .truncationMode(lines == 1 ? .middle : .tail)
+            .fixedSize(horizontal: false, vertical: lines > 1)
     }
 }
 
@@ -198,7 +201,7 @@ struct StatCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: label)
+            Eyebrow(text: label, lines: 2)
             Text(value)
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                 .foregroundStyle(danger ? Color.dangerFg : Color.fg)

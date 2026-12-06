@@ -95,23 +95,23 @@ struct OverviewScreen: View {
 
     @ViewBuilder
     private func notices(_ data: Page) -> some View {
+        let edge = EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0) // as wide as the figures
         let late = data.stats["late_night_names"].strings
         if !late.isEmpty {
             Banner(title: P("late_title", late.count), text: late.joined(separator: L("list_separator")) + ". " + L("late_text_short"),
                    danger: true, action: L("see_who")) { state.tab = .presence }
+                .listRowInsets(edge)
         }
         let unregistered = data.stats["unregistered_today"].intValue
         if unregistered > 0 {
-            NavigationLink(value: Route.captures) {
-                Banner(title: P("unregistered_today", unregistered), text: L("unregistered_today_text"))
-            }
-            .buttonStyle(.plain)
+            Banner(title: P("unregistered_today", unregistered), text: L("unregistered_today_text"))
+                .opens(.captures)
+                .listRowInsets(edge)
         }
         if state.isAdmin, data.system["default_admin_password"].bool {
-            NavigationLink(value: Route.accounts) {
-                Banner(title: L("default_password_title"), text: L("default_password_text"), danger: true)
-            }
-            .buttonStyle(.plain)
+            Banner(title: L("default_password_title"), text: L("default_password_text"), danger: true)
+                .opens(.accounts)
+                .listRowInsets(edge)
         }
     }
 
@@ -161,5 +161,12 @@ struct OverviewScreen: View {
                 Task { await loader.load() }
             }
         }
+    }
+}
+
+private extension View {
+    /// The whole card opens the page, without the list's chevron beside it.
+    func opens(_ route: Route) -> some View {
+        background { NavigationLink(value: route) { EmptyView() }.opacity(0) }
     }
 }

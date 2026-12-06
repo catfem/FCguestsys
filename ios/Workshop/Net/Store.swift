@@ -147,7 +147,9 @@ enum Keychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else {
+            return simulator ? UserDefaults.standard.data(forKey: "simulator." + account) : nil
+        }
         return result as? Data
     }
 
@@ -158,11 +160,24 @@ enum Keychain {
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(query as CFDictionary)
+        if simulator { UserDefaults.standard.removeObject(forKey: "simulator." + account) }
         guard let data else { return }
         var item = query
         item[kSecValueData as String] = data
         // Readable in the background (the alerts check) once the phone was unlocked after start.
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        if SecItemAdd(item as CFDictionary, nil) != errSecSuccess, simulator {
+            UserDefaults.standard.set(data, forKey: "simulator." + account)
+        }
+    }
+
+    /// The Simulator's Keychain refuses an app built without signing (CI's screenshots build), so
+    /// there, and only there, the cookies fall back to UserDefaults. A phone never does this.
+    private static var simulator: Bool {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return false
+        #endif
     }
 }

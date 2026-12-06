@@ -97,19 +97,19 @@ shoot() { # shoot NAME LANGUAGE [launch arguments...]
   fi
 }
 
-link_id=""
-link_code() { # link_code PATH: a fresh one-time QR link from the admin API (its id in link_id)
+link_id="" link=""
+link_code() { # link_code PATH: a fresh one-time QR link from the admin API in link, its id in link_id
   local answer
   answer="$(api -X POST "$server$1")"
   link_id="$(field "['id']" <<< "$answer")"
   # The server puts this Mac's network address in the code (a phone cannot reach 127.0.0.1), but
   # it listens on 127.0.0.1 only; the simulator shares the Mac's network, so point it there.
-  field "['payload']" <<< "$answer" | SERVER="$server" "$python" -c '
+  link="$(field "['payload']" <<< "$answer" | SERVER="$server" "$python" -c '
 import os, sys
 from urllib.parse import parse_qsl, urlencode, urlsplit
 link = urlsplit(sys.stdin.read().strip())
 query = [(k, os.environ["SERVER"] if k == "s" else v) for k, v in parse_qsl(link.query)]
-print(link._replace(query=urlencode(query)).geturl())'
+print(link._replace(query=urlencode(query)).geturl())')"
 }
 
 phones() { # how many phones are linked to the student
@@ -122,7 +122,7 @@ admin_screens=(overview presence people "person:$student_id" more messages hours
 student_screens=(home calendar hours messages)
 
 for language in en zh-Hant; do
-  link="$(link_code /api/auth/link-code)"
+  link_code /api/auth/link-code
   WAIT=9 shoot setup-linking "$language" -link "$link"
   if [[ "$(api "$server/api/auth/link-code/$link_id" | field "['used']")" != "True" ]]; then
     problem "iOS screenshots ($language): the app did not use the admin's QR link"
@@ -132,7 +132,8 @@ for language in en zh-Hant; do
   done
   shoot settings "$language" -screen settings
   before="$(phones)"
-  WAIT=9 shoot student-linking "$language" -link "$(link_code "/api/admin/people/$student_id/link-code")"
+  link_code "/api/admin/people/$student_id/link-code"
+  WAIT=9 shoot student-linking "$language" -link "$link"
   if [[ "$(phones)" -le "$before" ]]; then
     problem "iOS screenshots ($language): the student's QR link did not link the phone"
   fi
