@@ -431,6 +431,8 @@ final class API: @unchecked Sendable {
     /// Everything as CSV files in one ZIP.
     func exportAll() async throws -> Download { try await download("/api/admin/export") }
     func exportFile(_ name: String) async throws -> Download { try await download("/api/admin/exports/\(API.escape(name))") }
+    /// A new backup of everything, faces and accounts included (admins only).
+    func backupNow() async throws -> Download { try await download("/api/admin/backup") }
     func backupFile(_ name: String) async throws -> Download { try await download("/api/admin/backups/\(API.escape(name))") }
 
     private func download(_ path: String) async throws -> Download {

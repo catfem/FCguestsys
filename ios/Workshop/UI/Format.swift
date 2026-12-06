@@ -177,6 +177,12 @@ enum Format {
         return L("duration_hm", h, m)
     }
 
+    /// A countdown: 9:05.
+    static func clockLeft(_ seconds: Int) -> String {
+        let left = max(0, seconds)
+        return String(format: "%d:%02d", left / 60, left % 60)
+    }
+
     /// Hours with one decimal, for tables: 12.5.
     static func hours(_ seconds: Int) -> String {
         String(format: "%.1f", Double(seconds) / 3600)

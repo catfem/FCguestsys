@@ -112,12 +112,13 @@ struct Failure: View {
 
 /// Runs something on the server, then `done`; a failure shows as a toast.
 @MainActor
-func act<T>(_ work: @escaping () async throws -> T, done: @escaping (T) -> Void = { _ in }) {
+func act<T>(_ work: @escaping () async throws -> T, done: @escaping (T) -> Void = { _ in }, failed: (() -> Void)? = nil) {
     Task {
         do {
             let result = try await work()
             done(result)
         } catch {
+            failed?()
             if let api = error as? APIError, api.signedOut { return }
             AppState.shared.toast(Errors.message(error))
         }
