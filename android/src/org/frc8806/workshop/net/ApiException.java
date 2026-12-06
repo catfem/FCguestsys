@@ -4,6 +4,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The server answered with an error: {@code {"detail": message, "code": code, "params": {...}}}.
@@ -49,7 +52,30 @@ public final class ApiException extends IOException {
             params = body.optJSONObject("params");
         } catch (Exception ignored) {
             if (response.code == 404) code = "not_found";
+            String cloudflare = cloudflare(response);
+            if (cloudflare != null) code = cloudflare;
         }
         return new ApiException(response.code, code, detail, params);
+    }
+
+    // Cloudflare's own error pages say "Error 1003" (HTML) or "error code: 1003" (plain text).
+    private static final Pattern CLOUDFLARE_ERROR = Pattern.compile(
+            "(?:Error|error code:?)\\s*(1\\d{3})\\b|cf-error-code[^>]*>\\s*(1\\d{3})\\b");
+
+    /** A code for an answer Cloudflare wrote in place of the server (a tunnel), or null. */
+    static String cloudflare(Http.Response response) {
+        String text = response.text();
+        if (text.length() > 200_000) text = text.substring(0, 200_000);
+        Matcher match = CLOUDFLARE_ERROR.matcher(text);
+        String number = match.find() ? (match.group(1) != null ? match.group(1) : match.group(2)) : "";
+        if (number.equals("1003")) return "cloudflare_ip";
+        if (number.equals("1033") || response.code == 530) return "tunnel_down";
+        List<String> mitigated = response.header("cf-mitigated");
+        boolean challenge = mitigated != null && mitigated.contains("challenge");
+        if (challenge || ((response.code == 403 || response.code == 429)
+                && text.contains("challenge-platform"))) {
+            return "cloudflare_blocked";
+        }
+        return null;
     }
 }

@@ -99,6 +99,9 @@
     <string name="error_password_change_required">請先設定你自己的密碼。</string>
     <string name="error_placeholder_password_remote">這個帳號還在用伺服器設定裡的初始密碼。請在工作室內網登入，先設定新密碼。</string>
     <string name="error_kiosk_not_paired">這個螢幕尚未設定為簽到機。</string>
+    <string name="error_cloudflare_ip">伺服器位址是 IP 數字，Cloudflare 拒絕連線（錯誤 1003）。請改用名稱，例如 https://8806.example.org。</string>
+    <string name="error_tunnel_down">通往工作室伺服器的通道沒有連線（Cloudflare 錯誤 1033）。工作室電腦上的 cloudflared 有在執行嗎？</string>
+    <string name="error_cloudflare_blocked">Cloudflare 的機器人檢查擋下了 App。導師可以為 /api/ 關閉 Bot Fight Mode（見 README）。</string>
     <string name="error_username_taken">帳號 %1$s 已有人使用。</string>
     <string name="error_invalid_username">帳號須為 2–40 個小寫英文字母、數字、點、連字號或底線。</string>
     <string name="error_last_admin">至少要保留一位啟用中的管理員。</string>

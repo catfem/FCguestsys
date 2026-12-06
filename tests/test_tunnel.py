@@ -179,6 +179,34 @@ def test_explains_the_usual_tunnel_errors():
     assert "Is cloudflared running" in tunnel.explain(tunnel.Answer(530, html, b"<html>"))
 
 
+def test_explains_cloudflare_error_numbers():
+    html = {"content-type": "text/html"}
+    page = (
+        b'<title>Direct IP access not allowed | Cloudflare</title><span class="cf-error-type">'
+        b'Error</span>\n<span class="cf-error-code">1003</span>'
+    )
+    for answer in (
+        tunnel.Answer(403, html, page),
+        tunnel.Answer(403, {"content-type": "text/plain"}, b"error code: 1003"),
+    ):
+        why = tunnel.explain(answer)
+        assert "error 1003" in why and "by its name" in why and "firewall" in why
+    assert "error 1033" in tunnel.explain(tunnel.Answer(530, html, b"<h1>Error 1033</h1>"))
+    # The server's own JSON is never read as a Cloudflare page.
+    server = tunnel.Answer(403, {"content-type": "application/json"}, b'{"detail": "Error 1003"}')
+    assert tunnel.cloudflare_error(server) is None
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["https://104.21.3.4", "104.21.3.4", "https://[2606:4700::1]:443", "http://1.2.3.4/x"],
+)
+def test_ip_addresses_are_refused_with_the_reason(address):
+    with pytest.raises(argparse.ArgumentTypeError, match="error 1003"):
+        tunnel._public_url(address)
+    assert tunnel._public_url("https://8806.example.org/") == "https://8806.example.org"
+
+
 # ------------------------------------------------------------ quick tunnel
 def test_quick_tunnel_prints_its_address_and_checks_it(tmp_path, monkeypatch, capsys):
     fake = tmp_path / "cloudflared"

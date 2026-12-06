@@ -796,7 +796,10 @@ To check the address again at any time: `./tunnel.sh --check https://8806.exampl
 | --- | --- | --- |
 | `403` from Cloudflare ("Just a moment…") | Cloudflare's bot check or a firewall rule stopped the request. Browsers get through; the Android app and scripts cannot | Turn off **Security → Bots → Bot Fight Mode** for the domain, or add a WAF custom rule that skips it when the URI path starts with `/api/` |
 | `502` or `504` | The tunnel runs but cannot reach the server | Start the server; check the public hostname's service (`http://localhost:8000`) |
-| `530` | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+| `530`, error 1033 | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+| Error 1003, "Direct IP access not allowed" | The address was an IP number (such as `104.21.x.x`, what `ping` shows for the name), not the name | Use the name, `https://8806.example.org`: in the browser, in the app's server address and in `FC_PUBLIC_URL`. The firewall is not the cause: `cloudflared` only connects out, so leave the firewall on |
+| Error 1014 | The name's DNS record points at a tunnel of another Cloudflare account | Delete the record and add the public hostname in the tunnel itself |
+| Error 1016 | `cloudflared` cannot find the service | In the public hostname, the service is `http://localhost:8000` |
 
 **The API from another website.** Pages on another site, such as the team website showing how many
 people are in the workshop, can call the public API from the browser once their origin is listed:

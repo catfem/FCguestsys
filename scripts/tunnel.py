@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import hashlib
+import ipaddress
 import json
 import os
 import platform
@@ -37,13 +38,15 @@ import tarfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# The sibling module, from any working directory.
+# The sibling modules, from any working directory.
+import fetch
 from install_helper import (
     PUBLIC_URL,
     ROOT,
@@ -127,9 +130,8 @@ def published_sha256(notes: str, asset: str) -> str | None:
 
 
 def _download(url: str, timeout: float = 120) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # follows the redirect
-        return response.read()
+    # Follows the redirect; tries the system's certificate check when Python's own one fails.
+    return fetch.read(url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
 
 
 def download_cloudflared() -> Path:
@@ -265,9 +267,47 @@ def from_server(answer: Answer) -> bool:
     return True
 
 
+# Cloudflare's own error pages say "Error 1003" (HTML) or "error code: 1003" (plain text).
+CLOUDFLARE_ERROR = re.compile(
+    rb"(?:Error|error code:?)\s*(1\d{3})\b|cf-error-code[^>]*>\s*(1\d{3})\b"
+)
+CLOUDFLARE_ERRORS = {
+    1003: (
+        "Cloudflare refused an IP address (error 1003, direct IP access not allowed). Open the "
+        "tunnel by its name, e.g. https://8806.example.org, never by a number like 104.21.x.x: "
+        "in the browser, in the app's server address and in FC_PUBLIC_URL. The Windows firewall "
+        "has nothing to do with it (cloudflared only connects out), so do not turn it off."
+    ),
+    1001: (
+        "Cloudflare does not know this name (error 1001). The domain must be on your Cloudflare "
+        "account, and the tunnel needs a public hostname for it."
+    ),
+    1014: (
+        "The name's DNS record points at a tunnel of another Cloudflare account (error 1014). "
+        "Add the public hostname in the tunnel itself, which makes the right record."
+    ),
+    1016: (
+        "cloudflared cannot find the server (error 1016). In the tunnel's public hostname the "
+        "service must be http://localhost:<port>."
+    ),
+    1033: "No tunnel is connected for this address (error 1033). Is cloudflared running?",
+}
+
+
+def cloudflare_error(answer: Answer) -> int | None:
+    """The number of Cloudflare's own error page, when the answer is one."""
+    if from_server(answer):
+        return None
+    match = CLOUDFLARE_ERROR.search(answer.body[:200_000])
+    return int(match.group(1) or match.group(2)) if match else None
+
+
 def explain(answer: Answer) -> str:
     """Why an answer came from Cloudflare instead of the server, and what to do."""
     status = answer.status
+    code = cloudflare_error(answer)
+    if code in CLOUDFLARE_ERRORS:
+        return CLOUDFLARE_ERRORS[code]
     challenged = answer.headers.get("cf-mitigated") == "challenge"
     if challenged or (status in {403, 429} and not from_server(answer)):
         return (
@@ -503,6 +543,16 @@ def uninstall(cloudflared: Path) -> None:
 # ------------------------------------------------------------------ main
 def _public_url(value: str) -> str:
     value = value.strip().rstrip("/")
+    try:
+        host = urllib.parse.urlsplit(value if "://" in value else f"https://{value}").hostname
+        ipaddress.ip_address(host or "")
+    except ValueError:
+        pass  # a name, as it should be
+    else:
+        raise argparse.ArgumentTypeError(
+            f"{host} is an IP address. Cloudflare answers those with error 1003 (direct IP access "
+            "not allowed): use the tunnel's name, e.g. https://8806.example.org"
+        )
     if not PUBLIC_URL.fullmatch(value):
         raise argparse.ArgumentTypeError(
             "use the full https:// address, e.g. https://8806.example.org"
