@@ -105,5 +105,6 @@ jobs:
           name: ios-screenshots
           path: |
             ios/build/screenshots/*.png
+            ios/build/screenshots/*.ips
             ios/build/screenshots-server/server.log
           if-no-files-found: warn
