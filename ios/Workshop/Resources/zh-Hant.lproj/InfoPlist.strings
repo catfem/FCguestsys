@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "8806 工作室";
+"NSCameraUsageDescription" = "相機用來讀取管理面板的 QR 碼，並為簽到機拍攝臉部照片。";
+"NSLocalNetworkUsageDescription" = "App 會連線到學校網路上的工作室簽到伺服器。";
+"NSPhotoLibraryAddUsageDescription" = "儲存你選擇保留的 QR 碼和匯出的檔案。";

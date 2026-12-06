@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What only the iOS app says, in the Android resource format (ios/strings.py merges these with
+     android/res/values/strings.xml; a name here replaces the Android one). -->
+<resources>
+    <string name="ios_alerts_text">Mentors: someone still in after closing, and new messages from students. Students: your sign-ins and sign-outs, announcements and mentors\' answers. iOS checks now and then in the background, so a notice can come some minutes late; opening the app checks at once.</string>
+    <string name="ios_language">Language</string>
+    <string name="ios_language_text">The app follows your iPhone\'s language. To choose English or 中文 for this app only, open its page in the Settings app.</string>
+    <string name="ios_open_settings">Open Settings</string>
+</resources>
