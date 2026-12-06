@@ -256,4 +256,8 @@ smooth face box), learning from the kiosk, the two-model recognition, anti-spoof
 restore. #23, the Android "Can't reach the server" page lost its margins (insets replaced padding).
 #24, kiosks forced to pairing through tunnels, plus the placeholder-password, cross-site and API-docs
 fixes from a security review. #25, this file. #26, several webcams per kiosk (named, each with its own
-direction, `AccessEvent.camera`) and the rooms plan. The latest app release was v2.3.43.
+direction, `AccessEvent.camera`) and the rooms plan. #27, any number of kiosks on one server, one per
+door, each paired screen keeping its cameras on the server (`KioskCamera`). #28, the shared-hub plan;
+classes on the calendar with attendance worked out from sign-ins, "I can't come" and announcements;
+the student app's four tabs and its sign-in and announcement notifications; classes on the mentor
+app's day screen. The latest app release was v2.3.48.
