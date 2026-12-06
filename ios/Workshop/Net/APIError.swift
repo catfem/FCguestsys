@@ -44,6 +44,12 @@ struct APIError: Error {
                 if let range = Range(match.range(at: group), in: text) { number = String(text[range]) }
             }
         }
+        // A quick tunnel's temporary address answers 530 with error 1033 or 1003 once nothing is
+        // connected to it: never an IP number there, so not "cloudflare_ip".
+        let host = response.response.url?.host?.lowercased() ?? ""
+        if host.hasSuffix(".trycloudflare.com") && (["1003", "1033"].contains(number) || response.status == 530) {
+            return "quick_tunnel_gone"
+        }
         if number == "1003" { return "cloudflare_ip" }
         if number == "1033" || response.status == 530 { return "tunnel_down" }
         let challenge = (response.header("cf-mitigated") ?? "").contains("challenge")
@@ -79,6 +85,7 @@ enum Errors {
         case "kiosk_not_paired": return L("error_kiosk_not_paired")
         case "cloudflare_ip": return L("error_cloudflare_ip")
         case "tunnel_down": return L("error_tunnel_down")
+        case "quick_tunnel_gone": return L("error_quick_tunnel_gone")
         case "cloudflare_blocked": return L("error_cloudflare_blocked")
         case "update_unsupervised": return L("error_update_unsupervised")
         case "update_blocked": return L("error_update_blocked")

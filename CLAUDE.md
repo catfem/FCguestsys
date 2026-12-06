@@ -303,5 +303,6 @@ door, each paired screen keeping its cameras on the server (`KioskCamera`). #28,
 classes on the calendar with attendance worked out from sign-ins, "I can't come" and announcements;
 the student app's four tabs and its sign-in and announcement notifications; classes on the mentor
 app's day screen. The latest app release was v2.3.48. Then (one branch): model downloads past
-certificate errors, the Cloudflare 1003 diagnosis in `tunnel.py`, the server's self-update, and the
+certificate errors, the Cloudflare 1003 diagnosis in `tunnel.py` (quick tunnels over HTTP/2, a
+watch on the address, a quick-address message in the apps), the server's self-update, and the
 iOS app.

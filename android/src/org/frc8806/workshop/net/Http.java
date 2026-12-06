@@ -35,12 +35,15 @@ public final class Http {
         public final String contentType;
         public final byte[] body;
         public final Map<String, List<String>> headers;
+        /** The host that answered, such as "wise-otter.trycloudflare.com". */
+        public final String host;
 
-        Response(int code, String contentType, byte[] body, Map<String, List<String>> headers) {
+        Response(int code, String contentType, byte[] body, Map<String, List<String>> headers, String host) {
             this.code = code;
             this.contentType = contentType == null ? "" : contentType;
             this.body = body;
             this.headers = headers == null ? Collections.emptyMap() : headers;
+            this.host = host == null ? "" : host;
         }
 
         public String text() {
@@ -100,7 +103,8 @@ public final class Http {
             int code = connection.getResponseCode();
             InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
             byte[] data = stream == null ? new byte[0] : read(stream);
-            return new Response(code, connection.getContentType(), data, connection.getHeaderFields());
+            return new Response(code, connection.getContentType(), data, connection.getHeaderFields(),
+                    connection.getURL().getHost());
         } catch (SSLException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof Rejected) throw new UntrustedServer(((Rejected) cause).certificate);

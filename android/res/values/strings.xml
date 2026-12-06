@@ -103,6 +103,7 @@
     <string name="error_placeholder_password_remote">This account still has its first password from the server settings. Sign in on the workshop network and choose a new password there first.</string>
     <string name="error_kiosk_not_paired">This screen is not set up as a kiosk.</string>
     <string name="error_cloudflare_ip">Cloudflare refused the address because it is an IP number (error 1003). Set the server to its name, such as https://8806.example.org.</string>
+    <string name="error_quick_tunnel_gone">Nothing is connected to this trycloudflare.com address. A quick tunnel\'s address works only while its tunnel window on the workshop PC stays open and connected, and it changes every time the tunnel starts. Check that window, then link this phone again with a new QR code.</string>
     <string name="error_tunnel_down">The tunnel to the workshop server is not connected (Cloudflare error 1033). Is cloudflared running on the workshop PC?</string>
     <string name="error_cloudflare_blocked">Cloudflare\'s bot check stopped the app. A mentor can turn off Bot Fight Mode for /api/ (see the README).</string>
     <string name="error_update_unsupervised">The server was not started by its launcher, so it cannot start again after an update. Run the installer again once.</string>

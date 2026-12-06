@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -68,6 +69,12 @@ public final class ApiException extends IOException {
         if (text.length() > 200_000) text = text.substring(0, 200_000);
         Matcher match = CLOUDFLARE_ERROR.matcher(text);
         String number = match.find() ? (match.group(1) != null ? match.group(1) : match.group(2)) : "";
+        // A quick tunnel's temporary address answers 530 with error 1033 or 1003 once nothing is
+        // connected to it: never an IP number there, so not "cloudflare_ip".
+        boolean quick = response.host.toLowerCase(Locale.ROOT).endsWith(".trycloudflare.com");
+        if (quick && (number.equals("1003") || number.equals("1033") || response.code == 530)) {
+            return "quick_tunnel_gone";
+        }
         if (number.equals("1003")) return "cloudflare_ip";
         if (number.equals("1033") || response.code == 530) return "tunnel_down";
         List<String> mitigated = response.header("cf-mitigated");

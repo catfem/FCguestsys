@@ -177,6 +177,91 @@ def test_explains_the_usual_tunnel_errors():
     html = {"content-type": "text/html"}
     assert "cannot reach the server" in tunnel.explain(tunnel.Answer(502, html, b"<html>"))
     assert "Is cloudflared running" in tunnel.explain(tunnel.Answer(530, html, b"<html>"))
+    named = "https://8806.example.org"
+    assert "Is cloudflared running" in tunnel.explain(tunnel.Answer(530, html, b"<html>"), named)
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "what"),
+    [
+        (530, b"<html>", "(530)"),
+        (530, b"<h1>Error 1033</h1>", "(error 1033)"),
+        # Cloudflare answers 530 with a 1xxx page; for a quick address it is never an IP number.
+        (530, b'<span class="cf-error-code">1003</span>', "(error 1003)"),
+        (403, b"error code: 1003", "(error 1003)"),
+    ],
+)
+def test_explains_a_quick_address_that_nothing_is_connected_to(status, body, what):
+    answer = tunnel.Answer(status, {"content-type": "text/html"}, body)
+    why = tunnel.explain(answer, "https://wise-otter-blue-lake.trycloudflare.com")
+    assert why.startswith(f"Nothing is connected to this quick address {what}")
+    assert "new one" in why and "QR code" in why and "7844" in why
+    assert "IP" not in why
+    # The same page from a named tunnel keeps its own explanation.
+    assert "Nothing is connected" not in tunnel.explain(answer, "https://8806.example.org")
+
+
+def test_quick_tunnels_connect_over_http2_unless_told_otherwise(monkeypatch):
+    monkeypatch.setenv("TUNNEL_TRANSPORT_PROTOCOL", "quic")  # left over in the shell
+    parser = tunnel.build_parser()
+    assert tunnel.tunnel_env(parser.parse_args([]))["TUNNEL_TRANSPORT_PROTOCOL"] == "http2"
+    args = parser.parse_args(["--protocol", "quic"])
+    assert tunnel.tunnel_env(args)["TUNNEL_TRANSPORT_PROTOCOL"] == "quic"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--protocol", "udp"])
+
+
+def test_reads_the_connection_from_cloudflareds_log():
+    line = (
+        "2026-12-06T01:02:03Z INF Registered tunnel connection connIndex=0 "
+        "connection=4b1e event=0 ip=198.41.200.13 location=tpe01 protocol=http2\n"
+    )
+    assert tunnel.REGISTERED.search(line)
+    assert tunnel.LOG_FIELD.findall(line) == [("location", "tpe01"), ("protocol", "http2")]
+    assert not tunnel.REGISTERED.search("ERR Failed to dial a quic connection error=timeout")
+
+
+class _Proc:
+    """cloudflared that keeps running for a number of watch rounds."""
+
+    def __init__(self, rounds: int):
+        self.rounds = rounds
+
+    def wait(self, timeout=None):
+        if self.rounds:
+            self.rounds -= 1
+            raise tunnel.subprocess.TimeoutExpired("cloudflared", timeout)
+        return 0
+
+
+def test_watch_says_when_the_address_stops_working_and_when_it_is_back(capsys):
+    answers = iter([200, 530, 530, 530, 200])
+
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status = next(answers)
+            ok = status == 200
+            body = b'{"ok": true}' if ok else b"<h1>Error 1033</h1>"
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json" if ok else "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Health)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        tunnel.watch(f"http://127.0.0.1:{server.server_port}", _Proc(5), every=0)
+    finally:
+        server.shutdown()
+    out = capsys.readouterr()
+    # One miss is not reported; the second in a row is, once (warnings go to stderr); then that
+    # it works again.
+    assert out.err.count("stopped reaching the server") == 1 and "error 1033" in out.err
+    assert out.out.count("reaches the server again") == 1
 
 
 def test_explains_cloudflare_error_numbers():
@@ -208,30 +293,77 @@ def test_ip_addresses_are_refused_with_the_reason(address):
 
 
 # ------------------------------------------------------------ quick tunnel
-def test_quick_tunnel_prints_its_address_and_checks_it(tmp_path, monkeypatch, capsys):
+def _fake_cloudflared(tmp_path: Path, *lines: str) -> Path:
+    """A cloudflared that prints a quick tunnel's address, then `lines`, then stops."""
     fake = tmp_path / "cloudflared"
     fake.write_text(
-        "import sys, time\n"
+        "import os, sys, time\n"
         "print('2026-12-03T15:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...')\n"
+        "print('protocol from env:', os.environ.get('TUNNEL_TRANSPORT_PROTOCOL'))\n"
         "print('2026-12-03T15:00:01Z INF |  https://brave-little-robot.trycloudflare.com   |')\n"
-        "sys.stdout.flush()\n"
+        + "".join(f"print({line!r})\n" for line in lines)
+        + "sys.stdout.flush()\n"
         "time.sleep(0.5)\n",
         encoding="utf-8",
     )
+    return fake
+
+
+@pytest.fixture
+def quick_setup(tmp_path, monkeypatch):
     monkeypatch.setattr(tunnel, "LOG", tmp_path / "tunnel.log")
+    monkeypatch.setattr(tunnel, "CONNECT_WAIT", 2)
+    monkeypatch.setattr(helper, "ENV", tmp_path / ".env")
+    monkeypatch.setenv("HOME", str(tmp_path))  # no ~/.cloudflared/config.yml of this machine
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     checked = []
     monkeypatch.setattr(tunnel, "check", lambda url, **_: checked.append(url) or True)
-    monkeypatch.setattr(tunnel.subprocess, "Popen", _python_popen(fake))
-    monkeypatch.setattr(helper, "ENV", tmp_path / ".env")
+    return checked
 
-    assert tunnel.quick(argparse.Namespace(), Path("cloudflared"), "http://localhost:8000") == 0
+
+def test_quick_tunnel_prints_its_address_and_checks_it(tmp_path, monkeypatch, capsys, quick_setup):
+    fake = _fake_cloudflared(
+        tmp_path,
+        "2026-12-03T15:00:02Z INF Registered tunnel connection connIndex=0 connection=4b1e "
+        "event=0 ip=198.41.200.13 location=tpe01 protocol=http2",
+    )
+    monkeypatch.setattr(tunnel.subprocess, "Popen", _python_popen(fake))
+    args = tunnel.build_parser().parse_args([])
+
+    assert tunnel.quick(args, Path("cloudflared"), "http://localhost:8000") == 0
     out = capsys.readouterr()
     assert "https://brave-little-robot.trycloudflare.com/admin" in out.out
-    assert checked == ["https://brave-little-robot.trycloudflare.com"]
+    assert "connected to Cloudflare (location tpe01 protocol http2)" in out.out
+    assert "7844" not in out.err
+    assert quick_setup == ["https://brave-little-robot.trycloudflare.com"]
     # A public address: kiosks need pairing, written to .env before the address is shown.
     assert helper.env_get("FC_KIOSK_ACCESS", tmp_path / ".env") == "paired"
     assert "FC_KIOSK_ACCESS=paired" in out.out
-    assert "trycloudflare" in (tmp_path / "tunnel.log").read_text(encoding="utf-8")
+    log = (tmp_path / "tunnel.log").read_text(encoding="utf-8")
+    assert "trycloudflare" in log and "protocol from env: http2" in log
+
+
+def test_quick_tunnel_says_when_cloudflared_cannot_connect(
+    tmp_path, monkeypatch, capsys, quick_setup
+):
+    fake = _fake_cloudflared(
+        tmp_path,
+        *[
+            f"2026-12-03T15:00:0{n}Z ERR Failed to dial a quic connection error=timeout"
+            for n in range(9)
+        ],
+    )
+    (tmp_path / ".cloudflared").mkdir()
+    (tmp_path / ".cloudflared" / "config.yml").write_text("tunnel: abc\n", encoding="utf-8")
+    monkeypatch.setattr(tunnel.subprocess, "Popen", _python_popen(fake))
+    args = tunnel.build_parser().parse_args(["--protocol", "quic"])
+
+    assert tunnel.quick(args, Path("cloudflared"), "http://localhost:8000") == 0
+    err = capsys.readouterr().err
+    assert "config.yml exists" in err and "Rename it" in err
+    assert err.count("Failed to dial") == 6 and "more in" in err  # not every retry
+    assert "has not connected to Cloudflare" in err and "port 7844 (UDP)" in err
+    assert "Or leave out --protocol" in err
 
 
 def _python_popen(script: Path):

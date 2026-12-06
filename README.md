@@ -827,9 +827,17 @@ not needed: it deploys Cloudflare Workers and Pages, not tunnels.
 ```
 
 On Windows, double-click `tunnel.cmd`. It prints a temporary address such as
-`https://brave-little-robot.trycloudflare.com`, which lasts until Ctrl+C (or until the window is
-closed) and changes every time. Add `--paired` and restart the server before you share it; otherwise
-anyone with the address can use the kiosk.
+`https://brave-little-robot.trycloudflare.com`, which works only while that window stays open and
+connected, and changes every time the tunnel starts; Cloudflare deletes old ones. So phones linked to
+an earlier address need a new QR code. The script writes `FC_KIOSK_ACCESS=paired` to `.env`: restart
+the server before you share the address, so that kiosk screens there need pairing.
+
+The window says when `cloudflared` has connected to Cloudflare, and keeps checking the address every
+minute while it runs. `cloudflared` connects out to port 7844: by default this script makes it use
+HTTP/2 over TCP (`--protocol http2`), because QUIC, `cloudflared`'s own default, goes over UDP, which
+many school and office networks block or drop without an error. If it still does not connect, the
+network blocks port 7844 altogether; try another network, such as a phone's hotspot. A
+`config.yml` in `~/.cloudflared` also stops quick tunnels (it is for a named tunnel): rename it.
 
 **Your own address.** You need a domain on Cloudflare; the free plan is enough.
 
@@ -865,7 +873,8 @@ To check the address again at any time: `./tunnel.sh --check https://8806.exampl
 | `403` from Cloudflare ("Just a moment…") | Cloudflare's bot check or a firewall rule stopped the request. Browsers get through; the Android app and scripts cannot | Turn off **Security → Bots → Bot Fight Mode** for the domain, or add a WAF custom rule that skips it when the URI path starts with `/api/` |
 | `502` or `504` | The tunnel runs but cannot reach the server | Start the server; check the public hostname's service (`http://localhost:8000`) |
 | `530`, error 1033 | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
-| Error 1003, "Direct IP access not allowed" | The address was an IP number (such as `104.21.x.x`, what `ping` shows for the name), not the name | Use the name, `https://8806.example.org`: in the browser, in the app's server address and in `FC_PUBLIC_URL`. The firewall is not the cause: `cloudflared` only connects out, so leave the firewall on |
+| `530`, error 1033 or 1003, on a `trycloudflare.com` address | Nothing is connected to this quick address: its window was closed, the tunnel started again with a new address, or `cloudflared` cannot reach Cloudflare | Use the address the window printed last, and link phones again. If the window says `cloudflared` has not connected, the network blocks port 7844 |
+| Error 1003, "Direct IP access not allowed", on your own name | The address was an IP number (such as `104.21.x.x`, what `ping` shows for the name), not the name | Use the name, `https://8806.example.org`: in the browser, in the app's server address and in `FC_PUBLIC_URL`. The firewall is not the cause: `cloudflared` only connects out, so leave the firewall on |
 | Error 1014 | The name's DNS record points at a tunnel of another Cloudflare account | Delete the record and add the public hostname in the tunnel itself |
 | Error 1016 | `cloudflared` cannot find the service | In the public hostname, the service is `http://localhost:8000` |
 

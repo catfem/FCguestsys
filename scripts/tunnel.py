@@ -65,6 +65,11 @@ TOOLS = ROOT / ".tools"
 LOG = ROOT / "data" / "tunnel.log"
 RELEASES = "https://github.com/cloudflare/cloudflared/releases"
 RELEASE_API = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest"
+# "INF Registered tunnel connection connIndex=0 connection=… ip=198.41.200.13 location=tpe01
+# protocol=http2": cloudflared reached Cloudflare and the address can work.
+CONNECT_WAIT = 30  # seconds for cloudflared to connect once it has an address
+REGISTERED = re.compile(r"Registered tunnel connection\b")
+LOG_FIELD = re.compile(r"\b(location|protocol)=(\S+)")
 QUICK_URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?$")
 USER_AGENT = "fcguestsys-tunnel-check/1"
@@ -302,10 +307,34 @@ def cloudflare_error(answer: Answer) -> int | None:
     return int(match.group(1) or match.group(2)) if match else None
 
 
-def explain(answer: Answer) -> str:
+QUICK_GONE = (
+    "Nothing is connected to this quick address ({what}). A trycloudflare.com address works "
+    "only while the cloudflared that got it stays connected to Cloudflare, and every start gets "
+    "a new one: use the address the tunnel window printed last, and link phones again with a new "
+    "QR code. If that window is still open, cloudflared could not connect or lost its connection: "
+    "it connects out to port 7844, which some school, office and router firewalls block. Try "
+    "another network, such as a phone's hotspot. The Windows firewall lets it out by default."
+)
+EDGE_BLOCKED = (
+    "cloudflared got an address but has not connected to Cloudflare, so the address answers 530. "
+    "It connects out to port 7844 ({transport}) of region1.v2.argotunnel.com and "
+    "region2.v2.argotunnel.com; a firewall on this network (school, office, router) that blocks "
+    "that port stops every tunnel. Try another network, such as a phone's hotspot, to see "
+    "whether it is the network.{hint} cloudflared's log: {log}"
+)
+
+
+def is_quick(url: str) -> bool:
+    """A quick tunnel's temporary address (https://<words>.trycloudflare.com)."""
+    return (urllib.parse.urlsplit(url).hostname or "").endswith(".trycloudflare.com")
+
+
+def explain(answer: Answer, url: str = "") -> str:
     """Why an answer came from Cloudflare instead of the server, and what to do."""
     status = answer.status
     code = cloudflare_error(answer)
+    if is_quick(url) and (code in {1003, 1033} or (status == 530 and not from_server(answer))):
+        return QUICK_GONE.format(what=f"error {code}" if code else f"{status}")
     if code in CLOUDFLARE_ERRORS:
         return CLOUDFLARE_ERRORS[code]
     challenged = answer.headers.get("cf-mitigated") == "challenge"
@@ -351,7 +380,7 @@ def check(url: str, attempts: int = 1, wait: float = 5, out: Callable[[str], Non
             if answer.status in expected and from_server(answer):
                 out(f"{label} {path} reaches the server ({answer.status})")
             else:
-                problems.append(f"{label} {path}: {explain(answer)}")
+                problems.append(f"{label} {path}: {explain(answer, url)}")
         if not problems:
             return True
         if attempt < attempts:
@@ -395,6 +424,40 @@ def restart_hint() -> None:
 
 
 # ----------------------------------------------------------------- modes
+def tunnel_env(args: argparse.Namespace) -> dict[str, str]:
+    """cloudflared's environment. Its own default is QUIC, over UDP port 7844, which many school
+    and office networks block or drop without an error: the window keeps running while the
+    address answers 530. HTTP/2 goes over TCP (port 7844 too), which more networks let out."""
+    return {**os.environ, "TUNNEL_TRANSPORT_PROTOCOL": args.protocol}
+
+
+def watch(url: str, proc: subprocess.Popen, every: float = 60) -> None:
+    """While the tunnel runs, say when its address stops reaching the server, and when it is
+    back: otherwise a dead quick address looks just like a working one in the window."""
+    working, failures = True, 0
+    while True:
+        try:
+            proc.wait(every)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            answer = _request(url + "/api/health", "GET", None)
+            reached = answer.status == 200 and from_server(answer)
+            why = "" if reached else explain(answer, url)
+        except (OSError, ValueError) as exc:
+            reached, why = False, str(getattr(exc, "reason", exc))
+        if reached:
+            if not working:
+                ok(f"{url} reaches the server again")
+            working, failures = True, 0
+            continue
+        failures += 1
+        if working and failures >= 2:  # one miss can be the network; two in a row are not
+            warn(f"{url} stopped reaching the server: {why} (cloudflared's log: {LOG})")
+            working = False
+
+
 def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
     step(3, "Quick tunnel")
     info("A temporary address, no account needed. It stops with this window (Ctrl+C).")
@@ -402,14 +465,27 @@ def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
     command = [str(cloudflared), "tunnel", "--no-autoupdate", "--url", local]
     if local.startswith("https:"):
         command.append("--no-tls-verify")  # our own self-signed certificate
+    for config in (Path.home() / ".cloudflared" / name for name in ("config.yml", "config.yaml")):
+        if config.exists():  # Cloudflare: quick tunnels do not work while one is there
+            warn(
+                f"{config} exists. cloudflared reads it, and quick tunnels do not work while it is "
+                "there (it is for a named tunnel). Rename it while you use a quick tunnel."
+            )
     LOG.parent.mkdir(exist_ok=True)
+    info(f"Connecting to Cloudflare over {args.protocol} (--protocol).")
     proc = subprocess.Popen(
-        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        env=tunnel_env(args),
     )
-    found = threading.Event()
+    found, connected = threading.Event(), threading.Event()
     address: list[str] = []
 
     def read_log() -> None:
+        shown = 0  # cloudflared retries every few seconds; show the first errors only
         with LOG.open("a", encoding="utf-8") as log:
             for line in proc.stdout or []:
                 log.write(line)
@@ -417,8 +493,13 @@ def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
                 if not found.is_set() and (match := QUICK_URL.search(line)):
                     address.append(match.group(0))
                     found.set()
-                elif " ERR " in line and not found.is_set():
-                    warn(line.strip()[-160:])
+                elif not connected.is_set() and REGISTERED.search(line):
+                    connected.set()
+                    fields = " ".join(f"{k} {v}" for k, v in LOG_FIELD.findall(line))
+                    ok(f"cloudflared is connected to Cloudflare ({fields or 'see its log'})")
+                elif " ERR " in line and not connected.is_set() and shown < 6:
+                    shown += 1
+                    warn(line.strip()[-160:] + (f"   (more in {LOG})" if shown == 6 else ""))
 
     threading.Thread(target=read_log, daemon=True).start()
     try:
@@ -433,11 +514,21 @@ def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
         info(_style("1", f"Admin:  {url}/admin"))
         info(f"API:    {url}/api/…   (log: {LOG})")
         info("A kiosk screen opened at this address needs pairing first: Admin -> System.")
+        if not connected.wait(CONNECT_WAIT):
+            transport = {"http2": "TCP", "quic": "UDP"}.get(args.protocol, "UDP, then TCP")
+            hint = (
+                ""
+                if args.protocol == "http2"
+                else " Or leave out --protocol: HTTP/2 over TCP gets through more networks."
+            )
+            warn(EDGE_BLOCKED.format(transport=transport, hint=hint, log=LOG))
         step(4, "Checking GET and POST through the tunnel")
         if not check(url, attempts=12):
             warn("The tunnel is running, but the checks failed (see above).")
         print()
-        info("Running. Press Ctrl+C to stop the tunnel.")
+        info("Running. Press Ctrl+C to stop the tunnel. This window says so if the address stops")
+        info("working; the address is new every time the tunnel starts.")
+        watch(url, proc)
         return proc.wait()
     except KeyboardInterrupt:
         print()
@@ -493,7 +584,7 @@ def named(args: argparse.Namespace, cloudflared: Path, local: str | None) -> int
     if args.foreground:
         info("Running the tunnel in this window. Press Ctrl+C to stop it.")
         env = {
-            **os.environ,
+            **tunnel_env(args),
             "TUNNEL_TOKEN": args.token,
         }  # not on the command line, where others see it
         proc = subprocess.Popen([str(cloudflared), "tunnel", "--no-autoupdate", "run"], env=env)
@@ -613,6 +704,13 @@ def build_parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     parser.add_argument(
         "--port", type=int, default=8000, help="the server's port here (default 8000)"
+    )
+    parser.add_argument(
+        "--protocol",
+        choices=["http2", "quic", "auto"],
+        default="http2",
+        help="how cloudflared connects to Cloudflare: http2 over TCP (the default here; works "
+        "where UDP is blocked), quic over UDP port 7844, or auto (cloudflared's own default)",
     )
     parser.add_argument("--no-install", action="store_true", help="never install cloudflared")
     return parser
