@@ -9,7 +9,7 @@ Mentors have agreed to the system's use, so there are deliberately **no consent 
 sign-in book and hours counter, not a door lock.
 
 Stack: Python 3.12+ (FastAPI, SQLAlchemy, OpenCV DNN with ONNX models), plain browser JavaScript, Java
-for Android. Everything user-facing is in English and Traditional Chinese (zh-Hant).
+for Android, SwiftUI for iOS. Everything user-facing is in English and Traditional Chinese (zh-Hant).
 
 ## Commands
 
@@ -30,6 +30,7 @@ node scripts/check_qr.mjs && node scripts/check_tracks.mjs
 git ls-files 'web/*.js' | xargs -n1 node --check
 shellcheck install.sh tunnel.sh android/build.sh android/ci_signing_key.sh android/ci_release.sh android/test/qr_test.sh
 android/test/qr_test.sh                            # the app's QR reader reads the admin panel's codes
+python3 ios/strings.py --check                     # iOS strings exist in both languages and are generated
 ```
 
 Android (JDK 17+, SDK platform 35 and build-tools 35, no Gradle):
@@ -38,9 +39,18 @@ Android (JDK 17+, SDK platform 35 and build-tools 35, no Gradle):
 ANDROID_HOME=~/Android/Sdk ./android/build.sh      # or set ANDROID_PLATFORM and ANDROID_BUILD_TOOLS directly
 ```
 
+iOS (macOS only: Xcode 26+, `brew install xcodegen`; there is no Swift toolchain on Linux, so a Linux
+session checks Swift only through `.github/workflows/ios.yml`):
+
+```bash
+ios/build.sh             # unsigned ios/build/8806-workshop.ipa;  ios/build.sh simulator for the Simulator
+ios/build.sh testflight  # the TestFlight copy, unsigned and checked (CI); TEAM_ID=… signs it, UPLOAD=1 uploads
+ios/screenshots.sh       # demo server + simulator, every screen in both languages
+```
+
 Other tools: `python -m app.backup save|restore FILE|list` (backups), `scripts/accounts.py` (accounts
-from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` / `install.cmd`
-(installers). The `pip-audit` dependency audit last found nothing; it is not in CI.
+from a shell), `python scripts/update.py check|apply|rollback|status` (server updates),
+`./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` / `install.cmd` (installers). The `pip-audit` dependency audit last found nothing; it is not in CI.
 
 ## What the system does
 
@@ -91,6 +101,10 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
   messages) with only the student's own hours, visits, points, classes and absences, how many are in
   (counts), and announcements. `LateNightJob` on their phone notifies sign-ins and sign-outs (under
   2 h old), announcements and mentors' answers; the first check after linking only takes note.
+- **Updates**: the server updates itself from GitHub (System → Updates, or at night when nobody is
+  in), backing up first and going back when the new version doesn't start. Downloads (models,
+  cloudflared) fall back past certificate errors (`scripts/fetch.py`: OS check, certifi, curl,
+  PowerShell/wget), always verifying.
 - **Data out**: daily ZIP of CSVs (`FC_AUTO_EXPORT_DAYS`=14 kept) and daily full backups
   (`FC_AUTO_BACKUP_DAYS`=7 kept) in `data/`. A backup holds everything (faces, embeddings, accounts)
   and can be restored on the same or a new server; installers back up before changing an install
@@ -102,8 +116,8 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
 every embedding into an in-memory index (`app/core/index.py`), and keeps per-process state on
 `app.state` (sightings, liveness and learning memory, login throttle). So the server is a single
 process: never multiple workers, and data changed behind its back (a CLI restore) needs a restart.
-`_closing_watch` runs every minute: late-night notes, auto sign-out, purging old captures, the daily
-export and the daily backup. A failure is logged and retried.
+`_closing_watch` runs every minute: the night update check, late-night notes, auto sign-out, purging
+old captures, the daily export and the daily backup. A failure is logged and retried.
 
 - `app/api/*` routers stay thin. Rules live in `app/services/*` and face code in `app/core/*`.
   Permissions come from dependencies in `app/api/deps.py` (`AccountDep`, `require_account` (viewers
@@ -138,6 +152,16 @@ export and the daily backup. A failure is logged and retried.
   `format_version` 1, app version, table counts) and `tables/<name>.jsonl`. Enums are encoded by value,
   bytes as base64, datetimes in ISO format. A restore runs in one transaction after saving a
   `before-restore` backup, resets Postgres sequences, and must keep reading older backups.
+- Self-update: the installers start `scripts/serve.py` (the launcher), which runs uvicorn with
+  `FC_SUPERVISED=1`. `app/services/updates.py` only asks: it writes `data/update/request.json` and
+  stops the server (`app.state.stop_server`, SIGINT); the launcher then runs `scripts/update.py apply`
+  (backup, `git merge --ff-only` or GitHub's zip, pip only if requirements changed, models, an import
+  check) and starts the new version, undoing it (`rollback`) if it exits or doesn't answer
+  `/api/health` within 120 s. Only commits on `FC_UPDATE_BRANCH` whose `ci.yml` run passed are
+  offered. At night (`FC_UPDATE_TIME`, 2 h window, nobody in, 20 min without events) it asks by
+  itself, never retrying a version that failed. State lives in `data/update/` (available, state,
+  settings, update.log). `update.py` and `fetch.py` use the standard library only, since they run
+  while the packages may be changing. Tests set `auto_update=False`.
 - Accounts: scrypt hashes, a dummy hash for unknown usernames, temporary passwords
   (`xxxx-xxxx-xxxx`) that must be changed. Changing a password, role or status bumps
   `session_version`, which ends other sessions. Sessions are a signed `fc_admin` cookie (8 h).
@@ -197,11 +221,36 @@ number. A push to `main` that changes `android/**` publishes a release `v<major.
 gitignored. The only in-repo Android test is the QR reader test. Screens have been checked with a
 Robolectric screenshot harness kept outside the repo.
 
+**iOS app (`ios/`).** SwiftUI, iOS 17+, Swift 5 language mode, no packages. The Xcode project is
+generated by XcodeGen from `ios/project.yml` (not in git). It mirrors the Android app screen for screen
+(`Workshop/Screens/*` mentor tabs, `Workshop/Student/*` student mode) over the same API (`Net/API.swift`,
+`HTTP.swift` with certificate pinning, cookies in the Keychain). Liquid Glass (`.glassEffect`,
+`.buttonStyle(.glass)`) sits behind `#if compiler(>=6.2)` and `#available(iOS 26)` with a material
+fallback (`UI/Theme.swift`). Strings: `L("name", args…)` / `P("name", count…)` read
+`Localizable.strings` made by `ios/strings.py` from the Android `strings.xml` files plus
+`ios/strings/{en,zh-Hant}.xml` (iOS-only names start with `ios_`); never build a key from pieces
+(`L("class_" + x)`), the `--check` can't see it. Toasts and confirmations go through `AppState`
+(an overlay window, so they show above sheets); inside a sheet show errors inline. Notifications
+(`Background/Alerts.swift`) port `LateNightJob`: a check when the app opens and a best-effort
+`BGAppRefreshTask`, no push. App updates (`Background/AppUpdates.swift`) find the newest `ios-v*`
+release; iOS can't install it itself, so the app links to AltStore/SideStore and the release page.
+The TestFlight configuration (scheme *Workshop TestFlight*, `APP_DISTRIBUTION=testflight`, no
+`UPDATE_REPO`) drops all of that, since App Review forbids naming other app stores (2.3.10); see
+`ios/TESTFLIGHT.md` (App Store Connect setup, a demo server for reviewers, review-notes drafts).
+Every build fails without `Workshop/PrivacyInfo.xcprivacy` (App Store Connect refuses uploads that
+use `UserDefaults` without a declared reason) or with `LSApplicationQueriesSchemes`. Both apps link
+to `PRIVACY.md` (English and zh-Hant), which must stay true to what the server stores.
+`ios.yml` builds the unsigned IPA, checks the TestFlight copy, and takes screenshots (`-screen <name>`, `-link <url>` and
+`-noPrompts YES` launch arguments); a push to `main` changing `ios/**` publishes `ios-v<VERSION>.<run>`,
+never marked latest (the Android updater reads releases/latest). The IPA is signed by whoever
+installs it (AltStore, SideStore, Sideloadly or a developer account).
+
 **Installers and deployment.** `install.sh` (Linux/macOS, systemd service) and `install.ps1` (Windows,
 scheduled task, launched by `install.cmd`) share `scripts/install_helper.py`. They create the venv,
 download models, write `.env` (mode 600, a generated `FC_SECRET_KEY`), optionally set up HTTPS with a
 self-signed certificate (`--https`), `--public-url` (sets `FC_PUBLIC_URL` and paired kiosks), and
-`--restore`. `install.ps1` is Authenticode-signed with `install-signing.cer`, and CI checks the
+`--restore`. Both start the server through `scripts/serve.py` (Windows: `data/run-server.cmd`, written
+by `install_helper.py`; `install.ps1 -Start` still runs uvicorn directly). `install.ps1` is Authenticode-signed with `install-signing.cer`, and CI checks the
 signature on Windows. Any edit breaks it until a maintainer signs it again (osslsigncode or
 `Set-AuthenticodeSignature`, see CONTRIBUTING.md). Keep it ASCII with CRLF (`.gitattributes`). Docker:
 `Dockerfile` and `compose.yaml`.
@@ -260,4 +309,7 @@ direction, `AccessEvent.camera`) and the rooms plan. #27, any number of kiosks o
 door, each paired screen keeping its cameras on the server (`KioskCamera`). #28, the shared-hub plan;
 classes on the calendar with attendance worked out from sign-ins, "I can't come" and announcements;
 the student app's four tabs and its sign-in and announcement notifications; classes on the mentor
-app's day screen. The latest app release was v2.3.48.
+app's day screen. The latest app release was v2.3.48. Then (one branch): model downloads past
+certificate errors, the Cloudflare 1003 diagnosis in `tunnel.py` (quick tunnels over HTTP/2, a
+watch on the address, a quick-address message in the apps), the server's self-update, and the
+iOS app.

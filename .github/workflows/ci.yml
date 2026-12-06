@@ -51,13 +51,15 @@ jobs:
         run: node scripts/check_tracks.mjs
       - name: Every script parses
         run: git ls-files 'web/*.js' | xargs -n1 node --check
+      - name: The iOS app's strings match the Android app's, in both languages
+        run: python3 ios/strings.py --check
 
   installers:
     name: Installers and Android build script
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck install.sh tunnel.sh android/build.sh android/ci_signing_key.sh android/ci_release.sh android/test/qr_test.sh
+      - run: shellcheck install.sh tunnel.sh android/build.sh android/ci_signing_key.sh android/ci_release.sh android/test/qr_test.sh ios/build.sh ios/screenshots.sh
       - name: The app's QR reader reads the admin panel's QR codes
         run: android/test/qr_test.sh
       - name: install.ps1 parses

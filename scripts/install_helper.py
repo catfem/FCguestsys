@@ -479,13 +479,17 @@ def _cryptography():
 
 # ------------------------------------------------------- run command / launcher
 def run_arguments(host: str, port: int, windows: bool = WINDOWS) -> list[str]:
-    """Arguments after the Python executable that start the server."""
+    """Arguments after the Python executable that start the server.
+
+    Through scripts/serve.py, which runs uvicorn and installs updates between runs (see
+    scripts/update.py); the server can update itself only when it was started this way.
+    """
     if not HOST.fullmatch(host):
         raise InstallError(f"'{host}' is not a host address.")
-    args = ["-m", "uvicorn", "app.main:create_app", "--factory"]
+    sep = "\\" if windows else "/"
+    args = [f"scripts{sep}serve.py", "app.main:create_app", "--factory"]
     args += ["--host", host, "--port", str(port), "--proxy-headers"]
     if has_tls():
-        sep = "\\" if windows else "/"
         args += ["--ssl-keyfile", f"data{sep}tls{sep}key.pem"]
         args += ["--ssl-certfile", f"data{sep}tls{sep}cert.pem"]
     return args
@@ -571,7 +575,7 @@ def summary(args: argparse.Namespace) -> None:
         info(f"  double-click {LAUNCHER}")
         info(f"  or in PowerShell: & '{LAUNCHER}'")
     else:
-        command = [".venv/bin/uvicorn", *run_arguments(args.host, args.port)[2:]]
+        command = [".venv/bin/python", *run_arguments(args.host, args.port)]
         info(f"  cd {shlex.quote(str(ROOT))} && {shlex.join(command)}")
 
 

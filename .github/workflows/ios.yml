@@ -1,0 +1,117 @@
+name: iOS app
+
+# Builds ios/ into an unsigned IPA on every change to it, takes screenshots of the app against a
+# demo server, and publishes the IPA as a GitHub release:
+#   - a push to main that changes the app publishes ios-v<VERSION>.<run>;
+#   - "Run workflow" on main with "release" ticked publishes one whatever changed.
+# iOS releases are never marked "latest": the Android app looks for its updates at
+# releases/latest, and the iOS app looks for the newest ios-v* release.
+#
+# The IPA is not signed: iOS installs only apps signed for the device. Sign it with your own
+# Apple ID (AltStore, SideStore, Sideloadly) or a developer account; see ios/README.md.
+# The TestFlight copy is built too, unsigned, to check it; it is signed and uploaded from a Mac
+# (ios/build.sh testflight with TEAM_ID, or Xcode; see ios/TESTFLIGHT.md).
+# The strings come from the Android app's (ios/strings.py), so a change to those builds too.
+
+on:
+  push:
+    paths: ["ios/**", "android/res/values/strings.xml", "android/res/values-b+zh+Hant/strings.xml", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", "android/res/values/strings.xml", "android/res/values-b+zh+Hant/strings.xml", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release from this build (main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  ipa:
+    name: IPA (unsigned)
+    runs-on: macos-26
+    permissions:
+      contents: write # only used to publish a release
+    steps:
+      - uses: actions/checkout@v7
+      - name: Xcode 26 or newer
+        run: |
+          xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+      - name: XcodeGen
+        run: brew install xcodegen
+      - name: Version
+        id: version
+        run: echo "version=$(cat ios/VERSION).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
+          UPDATE_REPO: ${{ github.repository }}
+        run: ios/build.sh
+      - name: TestFlight copy (unsigned; checks what App Review needs)
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: ios/build.sh testflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 8806-workshop-ios-${{ steps.version.outputs.version }}
+          path: ios/build/8806-workshop.ipa
+          if-no-files-found: error
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="iPhone and iPad app for mentors, admins and students (iOS 17 or newer; Liquid Glass on iOS 26). The IPA is not signed: sign and install it with AltStore, SideStore or Sideloadly, or with your own Apple developer account. See ios/README.md."
+          gh release create "ios-v$VERSION" ios/build/8806-workshop.ipa --target "$GITHUB_SHA" \
+            --title "8806 Workshop for iOS $VERSION" --notes "$notes" --latest=false
+
+  screenshots:
+    name: Screenshots (simulator, demo server)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Xcode 26 or newer
+        run: |
+          xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+      - name: XcodeGen
+        run: brew install xcodegen
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Face models (cached; checksums are verified)
+        uses: actions/cache@v6
+        with:
+          path: models/*.onnx
+          key: face-models-ios-${{ hashFiles('scripts/download_models.py') }}
+      - run: python scripts/download_models.py --no-mobilefacenet --no-liveness
+      - name: Build for the simulator
+        run: ios/build.sh simulator
+      - name: Screenshots
+        env:
+          PYTHON: python
+        run: ios/screenshots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: |
+            ios/build/screenshots/*.png
+            ios/build/screenshots/*.ips
+            ios/build/screenshots-server/server.log
+          if-no-files-found: warn

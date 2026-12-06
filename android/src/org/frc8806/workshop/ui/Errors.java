@@ -28,6 +28,14 @@ public final class Errors {
             case "password_change_required": return context.getString(R.string.error_password_change_required);
             case "placeholder_password_remote": return context.getString(R.string.error_placeholder_password_remote);
             case "kiosk_not_paired": return context.getString(R.string.error_kiosk_not_paired);
+            case "cloudflare_ip": return context.getString(R.string.error_cloudflare_ip);
+            case "tunnel_down": return context.getString(R.string.error_tunnel_down);
+            case "quick_tunnel_gone": return context.getString(R.string.error_quick_tunnel_gone);
+            case "cloudflare_blocked": return context.getString(R.string.error_cloudflare_blocked);
+            case "update_unsupervised": return context.getString(R.string.error_update_unsupervised);
+            case "update_blocked": return context.getString(R.string.error_update_blocked);
+            case "update_none": return context.getString(R.string.error_update_none);
+            case "update_pending": return context.getString(R.string.error_update_pending);
             case "username_taken": return context.getString(R.string.error_username_taken, e.params.optString("username"));
             case "invalid_username": return context.getString(R.string.error_invalid_username);
             case "last_admin": return context.getString(R.string.error_last_admin);

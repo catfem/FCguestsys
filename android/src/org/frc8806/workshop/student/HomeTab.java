@@ -4,6 +4,7 @@ import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.frc8806.workshop.PrivacyPanel;
 import org.frc8806.workshop.R;
 import org.frc8806.workshop.Screen;
 import org.frc8806.workshop.StudentActivity;
@@ -145,6 +146,8 @@ public final class HomeTab extends Screen<JSONObject> {
         // This phone.
         Ui.addRule(body, 32);
         add(student.updates().detached(), 20);
+        Ui.addRule(body, 28);
+        add(PrivacyPanel.view(activity), 20);
         Ui.addRule(body, 28);
         TextView unlink = Ui.button(activity, str(R.string.student_unlink), Ui.Tone.NEUTRAL);
         unlink.setOnClickListener(v -> student.unlink());

@@ -99,6 +99,14 @@
     <string name="error_password_change_required">請先設定你自己的密碼。</string>
     <string name="error_placeholder_password_remote">這個帳號還在用伺服器設定裡的初始密碼。請在工作室內網登入，先設定新密碼。</string>
     <string name="error_kiosk_not_paired">這個螢幕尚未設定為簽到機。</string>
+    <string name="error_cloudflare_ip">伺服器位址是 IP 數字，Cloudflare 拒絕連線（錯誤 1003）。請改用名稱，例如 https://8806.example.org。</string>
+    <string name="error_quick_tunnel_gone">這個 trycloudflare.com 位址目前沒有連上任何通道。快速通道的位址只在工作室電腦上的通道視窗開著、而且連線時有效，每次啟動通道都會換新位址。請檢查那個視窗，再用新的 QR 碼重新連結這支手機。</string>
+    <string name="error_tunnel_down">通往工作室伺服器的通道沒有連線（Cloudflare 錯誤 1033）。工作室電腦上的 cloudflared 有在執行嗎？</string>
+    <string name="error_cloudflare_blocked">Cloudflare 的機器人檢查擋下了 App。導師可以為 /api/ 關閉 Bot Fight Mode（見 README）。</string>
+    <string name="error_update_unsupervised">伺服器不是由啟動程式啟動的，更新後無法自行重新啟動。請重新執行一次安裝程式。</string>
+    <string name="error_update_blocked">這份伺服器程式無法自行更新（見管理介面的「系統 → 更新」）。</string>
+    <string name="error_update_none">沒有較新的版本可以安裝。</string>
+    <string name="error_update_pending">更新已經開始了。</string>
     <string name="error_username_taken">帳號 %1$s 已有人使用。</string>
     <string name="error_invalid_username">帳號須為 2–40 個小寫英文字母、數字、點、連字號或底線。</string>
     <string name="error_last_admin">至少要保留一位啟用中的管理員。</string>
@@ -730,6 +738,9 @@
     <string name="qr_linked">%1$s 已連結到 %2$s。</string>
 
     <!-- App 更新（設定、學生的手機、通知） -->
+    <string name="privacy_title">隱私權政策</string>
+    <string name="privacy_text">這個 App 和工作室伺服器保存哪些資料、誰能看到，以及如何刪除。所有資料都只存放在團隊自己的伺服器上。</string>
+    <string name="privacy_read">閱讀隱私權政策</string>
     <string name="update_title">App 更新</string>
     <string name="update_auto">自動安裝更新</string>
     <string name="update_auto_text">新版本來自隊伍的 GitHub 發行版。App 每 6 小時檢查一次，並在沒有人使用時自動安裝。</string>

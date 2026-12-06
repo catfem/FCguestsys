@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import tempfile
@@ -13,6 +14,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, Up
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.api.deps import (
@@ -61,6 +63,9 @@ from app.schemas import (
     SystemInfo,
     TeamDayIn,
     UnknownFaceOut,
+    UpdateInfo,
+    UpdateSettings,
+    UpdateStarted,
 )
 from app.services.access import LivenessMemory, Sightings
 from app.services.accounts import KEEP, AccountService
@@ -80,6 +85,7 @@ from app.services.learning import LearningMemory
 from app.services.ledger import Points, TeamCalendar
 from app.services.people import PeopleService
 from app.services.presence import Presence
+from app.services.updates import Updates, utcnow
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_account)])
 
@@ -424,6 +430,45 @@ def _restore(request: Request, db: Session, actor: Account, path: Path) -> Resto
         before=result["before"].name if result["before"] else None,
         signed_in=signed_in,
     )
+
+
+# ---------------------------------------------------------------------- updates
+@router.get("/update")
+def update_info(settings: SettingsDep, _: AdminDep) -> UpdateInfo:
+    """This copy's version, the newest that passed CI, and how updates are set up."""
+    updates = Updates(settings)
+    if updates.stale():
+        updates.check()  # the first look, or the version changed since: ask GitHub now
+    return updates.info()
+
+
+@router.post("/update/check")
+def check_for_update(settings: SettingsDep, _: AdminDep) -> UpdateInfo:
+    """Ask GitHub again (at most once a minute; otherwise the last answer)."""
+    updates = Updates(settings)
+    info = updates.info()
+    if info.checked_at is None or (utcnow() - info.checked_at).total_seconds() >= 60:
+        updates.check()
+    return updates.info()
+
+
+@router.patch("/update")
+def change_update_settings(body: UpdateSettings, settings: SettingsDep, _: AdminDep) -> UpdateInfo:
+    updates = Updates(settings)
+    updates.set_auto(body.auto)
+    return updates.info()
+
+
+@router.post("/update")
+async def start_update(request: Request, settings: SettingsDep, actor: AdminDep) -> UpdateStarted:
+    """Stop the server to install the newest version; scripts/serve.py starts it again.
+
+    A backup is saved first, and the old version comes back if the new one does not start.
+    """
+    await run_in_threadpool(Updates(settings).request, actor.username)
+    stop = request.app.state.stop_server
+    asyncio.get_running_loop().call_later(1.5, stop)  # once this answer has been sent
+    return UpdateStarted(restarting=True)
 
 
 # --------------------------------------------------------------------- accounts

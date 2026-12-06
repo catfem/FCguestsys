@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Screenshots of the iOS app against a real server with the demo team, in English and Chinese.
+# Used by .github/workflows/ios.yml on macOS; runs on a Mac with Xcode, XcodeGen and the
+# project's Python environment too. Writes ios/build/screenshots/*.png.
+#
+# It starts the server (port 8765, a throwaway database in ios/build/screenshots-server), links
+# the app with QR-code links made by the admin API, as an admin and then as a student, and opens
+# each screen with the app's -screen launch argument.
+#
+# It also checks what it can without looking at the pictures, and fails when one goes wrong: the
+# app still runs after each screen (no crash; crash reports are copied next to the pictures), both
+# QR links were used, every screen's data reached the server, and the server never answered 5xx.
+# Problems are printed as GitHub annotations.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(dirname "$here")"
+out="$here/build/screenshots"
+work="$here/build/screenshots-server"
+port=8765
+server="http://127.0.0.1:$port"
+password="screenshots-only-$RANDOM-$RANDOM"
+app_id="org.frc8806.workshop"
+python="${PYTHON:-python3}"
+
+rm -rf "$out" "$work"
+mkdir -p "$out" "$work"
+touch "$work/started" # crash reports older than this are from earlier runs
+
+# ------------------------------------------------------------------ server
+export FC_DATABASE_URL="sqlite:///$work/db.sqlite"
+export FC_ADMIN_USERNAME=admin FC_ADMIN_PASSWORD="$password" FC_SECRET_KEY="screenshots"
+export FC_FACE_MODELS="sface:1" FC_LIVENESS_MODELS="off" FC_AUTO_UPDATE=false
+export FC_EXPORT_DIR="$work/exports" FC_BACKUP_DIR="$work/backups" FC_UPDATE_DIR="$work/update"
+(cd "$root" && "$python" scripts/seed_demo.py --lang en)
+(cd "$root" && "$python" -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port "$port" \
+  > "$work/server.log" 2>&1) &
+server_pid=$!
+trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+for _ in $(seq 60); do
+  curl -sf "$server/api/health" > /dev/null && break
+  sleep 1
+done
+curl -sf "$server/api/health" > /dev/null || { cat "$work/server.log"; exit 1; }
+
+jar="$work/cookies.txt"
+curl -sf -c "$jar" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"admin\",\"password\":\"$password\"}" "$server/api/auth/login" > /dev/null
+api() { curl -sf -b "$jar" -c "$jar" -H 'Content-Type: application/json' "$@"; }
+field() { "$python" -c "import json,sys; print(json.load(sys.stdin)$1)"; }
+
+# Something to read in the messages and announcements.
+student_id="$(api "$server/api/admin/people?type=user&status=active" | "$python" -c '
+import json, sys
+people = json.load(sys.stdin)
+print(next(p["id"] for p in people if p.get("role") == "student"))')"
+api -d '{"body":"Build day on Saturday: bring safety glasses. The CNC is booked from 10:00.","subteams":[]}' \
+  "$server/api/admin/announcements" > /dev/null
+api -d '{"body":"See you at 7 tonight, the drivetrain parts arrived."}' \
+  "$server/api/admin/people/$student_id/messages" > /dev/null
+
+# ------------------------------------------------------------------ simulator
+device="$(xcrun simctl list devices available -j | "$python" -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+phones = [d for runtime, items in sorted(devices.items()) if "iOS" in runtime for d in items
+          if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]]
+print(phones[-1]["udid"])')"
+echo "Simulator: $device"
+xcrun simctl boot "$device" 2> /dev/null || true
+xcrun simctl bootstatus "$device" -b
+xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 \
+  --cellularBars 4 --wifiBars 3 || true
+xcrun simctl install "$device" "$here/build/simulator/Workshop.app"
+
+problems=()
+problem() {
+  problems+=("$1")
+  echo "::error::$1"
+}
+
+shoot() { # shoot NAME LANGUAGE [launch arguments...]
+  local name="$1" language="$2" pid
+  shift 2
+  local locale="en_US"
+  [[ "$language" == "zh-Hant" ]] && locale="zh_TW"
+  xcrun simctl terminate "$device" "$app_id" 2> /dev/null || true
+  # "org.frc8806.workshop: 12345": a simulator app is a process on the Mac itself.
+  pid="$(xcrun simctl launch "$device" "$app_id" -AppleLanguages "($language)" -AppleLocale "$locale" \
+    -noPrompts YES "$@" | awk '{print $NF}')"
+  sleep "${WAIT:-7}"
+  xcrun simctl io "$device" screenshot "$out/$language-$name.png" > /dev/null
+  if kill -0 "$pid" 2> /dev/null; then
+    echo "  $language-$name"
+  else
+    problem "iOS screenshots: the app was not running on $language-$name (it crashed or quit)"
+  fi
+}
+
+link_id="" link=""
+link_code() { # link_code PATH: a fresh one-time QR link from the admin API in link, its id in link_id
+  local answer
+  answer="$(api -X POST "$server$1")"
+  link_id="$(field "['id']" <<< "$answer")"
+  # The server puts this Mac's network address in the code (a phone cannot reach 127.0.0.1), but
+  # it listens on 127.0.0.1 only; the simulator shares the Mac's network, so point it there.
+  link="$(field "['payload']" <<< "$answer" | SERVER="$server" "$python" -c '
+import os, sys
+from urllib.parse import parse_qsl, urlencode, urlsplit
+link = urlsplit(sys.stdin.read().strip())
+query = [(k, os.environ["SERVER"] if k == "s" else v) for k, v in parse_qsl(link.query)]
+print(link._replace(query=urlencode(query)).geturl())')"
+}
+
+phones() { # how many phones are linked to the student
+  api "$server/api/admin/people/$student_id/phones" | "$python" -c 'import json, sys; print(len(json.load(sys.stdin)))'
+}
+
+today="$("$python" -c 'import datetime; print(datetime.date.today().isoformat())')"
+admin_screens=(overview presence people "person:$student_id" more messages hours calendar "day:$today" points log
+  captures accounts kiosks system announcements)
+student_screens=(home calendar hours messages)
+
+for language in en zh-Hant; do
+  link_code /api/auth/link-code
+  WAIT=9 shoot setup-linking "$language" -link "$link"
+  if [[ "$(api "$server/api/auth/link-code/$link_id" | field "['used']")" != "True" ]]; then
+    problem "iOS screenshots ($language): the app did not use the admin's QR link"
+  fi
+  for screen in "${admin_screens[@]}"; do
+    shoot "${screen//:*/}" "$language" -screen "$screen"
+  done
+  shoot settings "$language" -screen settings
+  before="$(phones)"
+  link_code "/api/admin/people/$student_id/link-code"
+  WAIT=9 shoot student-linking "$language" -link "$link"
+  if [[ "$(phones)" -le "$before" ]]; then
+    problem "iOS screenshots ($language): the student's QR link did not link the phone"
+  fi
+  for screen in "${student_screens[@]}"; do
+    shoot "student-$screen" "$language" -screen "$screen"
+  done
+  # Back to a fresh phone for the next language.
+  xcrun simctl uninstall "$device" "$app_id"
+  xcrun simctl install "$device" "$here/build/simulator/Workshop.app"
+  shoot setup "$language"
+done
+
+echo "Screenshots in $out"
+
+# ------------------------------------------------------------------ checks
+# What each screen loads, answered 200 at least once per language.
+log="$work/server.log"
+for path in /api/admin/stats /api/admin/presence /api/admin/people /api/admin/people/ /api/admin/messages \
+  /api/admin/hours /api/admin/calendar /api/admin/calendar/ /api/admin/points /api/admin/events \
+  /api/admin/captures /api/admin/accounts /api/admin/kiosk-devices /api/admin/system /api/admin/announcements \
+  /api/student/home /api/student/calendar /api/student/classes /api/student/hours /api/student/points \
+  /api/student/visits /api/student/messages /api/student/announcements /api/student/me; do
+  # "/api/admin/people" alone; "/api/admin/people/" with something after it; either with a query.
+  if [[ "$path" == */ ]]; then pattern="${path}[^ ?\"]+"; else pattern="$path"; fi
+  count="$(grep -cE "\"GET ${pattern}(\?[^ \"]*)? HTTP/[0-9.]+\" 200" "$log" || true)"
+  if (( count < 2 )); then
+    problem "iOS screenshots: GET $path answered 200 only $count times (expected once per language)"
+  fi
+done
+while IFS= read -r line; do
+  problem "iOS screenshots: the server answered ${line#*\" }: ${line#*\"}"
+done < <(grep -E 'HTTP/[0-9.]+" 5[0-9][0-9]' "$log" | head -20 || true)
+grep -E 'HTTP/[0-9.]+" 4[0-9][0-9]' "$log" | sed 's/^/::warning::iOS screenshots: /' | head -20 || true
+
+# Crash reports of the app, next to the pictures.
+for report in "$HOME"/Library/Logs/DiagnosticReports/Workshop*; do
+  [[ "$report" -nt "$work/started" ]] || continue
+  cp "$report" "$out/"
+  "$python" - "$report" <<'PY' || true
+import json, sys
+text = open(sys.argv[1]).read()
+body = json.loads(text[text.index("\n") + 1:]) if text.lstrip().startswith("{") else {}
+exception = body.get("exception", {})
+thread = next((t for t in body.get("threads", []) if t.get("triggered")), {})
+frames = [f.get("symbol", "?") for f in thread.get("frames", [])[:8]]
+print(f"::error::iOS crash: {exception.get('type', '?')} {exception.get('signal', '')}: {' < '.join(frames)}")
+PY
+done
+
+if (( ${#problems[@]} )); then
+  printf '%s\n' "${problems[@]}" >&2
+  exit 1
+fi

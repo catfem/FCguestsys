@@ -101,6 +101,8 @@ public class SetupActivity extends BaseActivity {
         column.addView(updates.view, Ui.top(this, 20));
         // From the "ready to install" notification: install now (Android asks to confirm).
         if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_INSTALL, false)) updates.install();
+        Ui.addRule(column, 28);
+        column.addView(PrivacyPanel.view(this), Ui.top(this, 20));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);

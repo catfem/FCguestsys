@@ -256,6 +256,15 @@ from **Link my phone** in the admin panel (or type the server address and sign i
 the app updates itself from the GitHub releases: on Android 12 and later without asking, while
 nobody is using it ([App updates](android/README.md#app-updates)).
 
+**iPhone and iPad app.** [`ios/`](ios/README.md) is the same app for iOS 17 and newer, written in
+SwiftUI, with Liquid Glass on iOS 26: every screen of the Android app, student mode and the
+notifications. CI builds `8806-workshop.ipa` and publishes it as an `ios-v*` release. The IPA is
+not signed, because iOS installs only apps signed for the device: install it with AltStore,
+SideStore or Sideloadly and your own Apple ID, or sign it with a developer account
+([Install](ios/README.md#install-the-ipa-has-to-be-signed)). With a developer account the team can
+also hand out a TestFlight link instead ([TESTFLIGHT.md](ios/TESTFLIGHT.md)). iOS checks for notifications only when
+it lets the app run in the background, so they can come late ([what iOS allows](ios/README.md#notifications-and-what-ios-allows)).
+
 **Phones by QR code.** No addresses or passwords to type on a phone:
 
 - *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
@@ -640,8 +649,65 @@ branch when they are not run from inside the project.
    the address changed (`FC_KIOSK_ACCESS=paired`), and link phones again if the server's address or
    certificate changed.
 
-Running the installer again in the same folder (to update) keeps the data; it saves a backup in
+Running the installer again in the same folder keeps the data; it saves a backup in
 `data/backups/` (`…-before-install.zip`) before changing anything, just in case.
+
+### Updating
+
+The server updates itself from GitHub, to the newest commit on `main` whose tests passed (CI). An admin
+sees it under *System → Updates*: the version running, the newest one, what changed, and **Update
+now**. With automatic updates on (the default), it updates at night instead: from `FC_UPDATE_TIME`
+(03:00) for two hours, once nobody is in and nobody has come or gone for 20 minutes. It asks GitHub
+every `FC_UPDATE_CHECK_HOURS` (6) and again when that window opens.
+
+An update:
+
+1. saves a backup, `data/backups/…-before-update.zip`;
+2. stops the server and updates the code: `git merge --ff-only` in a copy made with git, else that
+   version's files from GitHub's zip (the files it replaces are kept in `data/update/previous/`). The
+   data, the models, `.venv` and `.env` are never touched;
+3. installs the Python packages when `requirements.txt` changed, and downloads any new face models;
+4. starts the new version. The kiosk and the phones are without a server for about ten seconds.
+
+When a step fails, or the new version stops or does not answer within two minutes, the old version comes
+back by itself and the System page says why. The night update does not try that version again; it waits
+for a newer one (an admin can still start it). Updates change only the code: the database gains new
+tables and columns at start-up as always, and the old version still works with it.
+
+The server is started by its launcher, `scripts/serve.py`, which runs it and starts it again after an
+update. The installers set this up: on Windows the scheduled task and `data\run-server.cmd` (the
+installer's `-Start` still runs uvicorn directly, so that window does not update itself), on Linux and
+macOS the systemd service and `--start`. **A server installed before the launcher existed** starts
+uvicorn directly and cannot restart itself: run the installer again once. Until then the System page
+says so. By hand, start it the same way:
+
+```bash
+python scripts/serve.py app.main:create_app --factory --host 0.0.0.0 --port 8000 --proxy-headers
+```
+
+It does not update, and the System page says why, when the code was changed on the server, another
+branch is checked out, the copy has commits that are not on `main`, or git is missing for a copy made
+with git. In Docker, build the image again instead (`docker compose build` then `docker compose up -d`).
+
+From the server's shell (`apply` and `rollback` with the server stopped; the launcher does this itself):
+
+```bash
+python scripts/update.py check
+```
+
+```bash
+python scripts/update.py status
+```
+
+```bash
+python scripts/update.py apply
+```
+
+```bash
+python scripts/update.py rollback
+```
+
+Everything an update did is written to `data/update/update.log`.
 
 ### By hand
 
@@ -668,6 +734,13 @@ python scripts/download_models.py
 This fetches YuNet, SFace and MobileFaceNet into `models/`. MobileFaceNet's licence allows non-commercial
 research only; add `--no-mobilefacenet` to skip it, and faces are recognised with SFace alone.
 
+When Python cannot check a site's certificate (`certificate verify failed: unable to get local issuer
+certificate`, common on a new Windows PC, which fetches missing root certificates only for its own
+programs), the script tries again with the operating system's own certificate check, then with Mozilla's
+list of certificates, then with `curl`, and last with PowerShell on Windows or `wget` elsewhere.
+Certificates are always checked, and so is every file's SHA-256, whatever downloaded it. Files already
+there are kept, so running it again only fetches what is missing.
+
 ```bash
 cp .env.example .env   # then set FC_ADMIN_PASSWORD and FC_SECRET_KEY
 ```
@@ -687,6 +760,9 @@ Names are Chinese or English to match `FC_DEFAULT_LANGUAGE`; pass `--lang en` or
 ```bash
 uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
 ```
+
+To have it update itself, start it with `python scripts/serve.py` followed by the same arguments
+instead of `uvicorn` (see [Updating](#updating)).
 
 Open <http://localhost:8000> for the kiosk and <http://localhost:8000/admin> for the admin panel.
 Interactive API docs are at <http://localhost:8000/docs>, from the workshop network only (through a
@@ -752,9 +828,17 @@ not needed: it deploys Cloudflare Workers and Pages, not tunnels.
 ```
 
 On Windows, double-click `tunnel.cmd`. It prints a temporary address such as
-`https://brave-little-robot.trycloudflare.com`, which lasts until Ctrl+C (or until the window is
-closed) and changes every time. Add `--paired` and restart the server before you share it; otherwise
-anyone with the address can use the kiosk.
+`https://brave-little-robot.trycloudflare.com`, which works only while that window stays open and
+connected, and changes every time the tunnel starts; Cloudflare deletes old ones. So phones linked to
+an earlier address need a new QR code. The script writes `FC_KIOSK_ACCESS=paired` to `.env`: restart
+the server before you share the address, so that kiosk screens there need pairing.
+
+The window says when `cloudflared` has connected to Cloudflare, and keeps checking the address every
+minute while it runs. `cloudflared` connects out to port 7844: by default this script makes it use
+HTTP/2 over TCP (`--protocol http2`), because QUIC, `cloudflared`'s own default, goes over UDP, which
+many school and office networks block or drop without an error. If it still does not connect, the
+network blocks port 7844 altogether; try another network, such as a phone's hotspot. A
+`config.yml` in `~/.cloudflared` also stops quick tunnels (it is for a named tunnel): rename it.
 
 **Your own address.** You need a domain on Cloudflare; the free plan is enough.
 
@@ -789,7 +873,11 @@ To check the address again at any time: `./tunnel.sh --check https://8806.exampl
 | --- | --- | --- |
 | `403` from Cloudflare ("Just a moment…") | Cloudflare's bot check or a firewall rule stopped the request. Browsers get through; the Android app and scripts cannot | Turn off **Security → Bots → Bot Fight Mode** for the domain, or add a WAF custom rule that skips it when the URI path starts with `/api/` |
 | `502` or `504` | The tunnel runs but cannot reach the server | Start the server; check the public hostname's service (`http://localhost:8000`) |
-| `530` | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+| `530`, error 1033 | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+| `530`, error 1033 or 1003, on a `trycloudflare.com` address | Nothing is connected to this quick address: its window was closed, the tunnel started again with a new address, or `cloudflared` cannot reach Cloudflare | Use the address the window printed last, and link phones again. If the window says `cloudflared` has not connected, the network blocks port 7844 |
+| Error 1003, "Direct IP access not allowed", on your own name | The address was an IP number (such as `104.21.x.x`, what `ping` shows for the name), not the name | Use the name, `https://8806.example.org`: in the browser, in the app's server address and in `FC_PUBLIC_URL`. The firewall is not the cause: `cloudflared` only connects out, so leave the firewall on |
+| Error 1014 | The name's DNS record points at a tunnel of another Cloudflare account | Delete the record and add the public hostname in the tunnel itself |
+| Error 1016 | `cloudflared` cannot find the service | In the public hostname, the service is `http://localhost:8000` |
 
 **The API from another website.** Pages on another site, such as the team website showing how many
 people are in the workshop, can call the public API from the browser once their origin is listed:
@@ -861,6 +949,17 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_SESSION_MAX_AGE_SECONDS` | `28800` | How long an admin stays signed in (`.env.example`: a day, for the app's alerts) |
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
 | `FC_CLASS_GRACE_MINUTES` | `10` | Coming to a class more than this many minutes after it starts is *late*; leaving more than this before it ends is *left early* |
+
+**Updates** (see [Updating](#updating))
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `FC_AUTO_UPDATE` | `true` | Update at night when a new version passed its tests. The switch on the System page overrides it (saved in `data/update/settings.json`) |
+| `FC_UPDATE_TIME` | `03:00` | When the night's update may start (local time); it may start until two hours later, once nobody is in |
+| `FC_UPDATE_CHECK_HOURS` | `6` | How often the server asks GitHub for a new version (1 to 168) |
+| `FC_UPDATE_REPO` | `catfem/FCguestsys` | Where updates come from (`owner/name`), for a fork |
+| `FC_UPDATE_BRANCH` | `main` | The branch updates come from; the copy must be on it |
+| `FC_UPDATE_DIR` | `./data/update` | What the updater saves: what is available, the last update, its log |
 
 **Access and recognition**
 
@@ -958,6 +1057,10 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/admin/backup` | admin role | A backup of everything, faces and accounts included (ZIP) |
 | `GET` | `/api/admin/backups` · `/backups/{name}` | admin role | Backups kept on the server (daily, before a restore, before an install) |
 | `POST` | `/api/admin/backups/restore` · `/backups/{name}/restore` | admin role | Replace everything with an uploaded or a kept backup; what was there is saved first |
+| `GET` | `/api/admin/update` | admin role | The version running, the newest one that passed CI, what changed, the last update |
+| `POST` | `/api/admin/update/check` | admin role | Ask GitHub again now (at most once a minute) |
+| `PATCH` | `/api/admin/update` | admin role | `{"auto": true}`: update automatically at night, or not |
+| `POST` | `/api/admin/update` | admin role | Update now: the server saves a backup, stops, updates and starts again |
 | `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
@@ -1001,6 +1104,7 @@ app/
     ledger.py          Calendar (per-day attendance, team days) and points
     export.py          Everything as CSV files in a ZIP; the daily automatic export
     backup.py          Backups that can be restored (faces included); the daily backup
+    updates.py         The server updating itself: what is available, Update now, at night
     accounts.py        Admin-panel accounts and roles, scrypt password hashes, temporary passwords
     kiosk_devices.py   Paired kiosk screens (FC_KIOSK_ACCESS=paired) and each one's cameras
   api/                 ── HTTP routers
@@ -1023,14 +1127,18 @@ install-signing.cer          The certificate install.ps1 is signed with (public 
 tunnel.sh, tunnel.cmd        Publish through a Cloudflare Tunnel (installs cloudflared; scripts/tunnel.py)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Native Android admin app (Java, no libraries), build.sh, release scripts
+ios/                         iPhone and iPad app (SwiftUI), build.sh, screenshots.sh, strings.py
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
+scripts/fetch.py             Downloads that survive certificate problems (OS check, certifi, curl, ...)
+scripts/serve.py             The launcher: runs the server, installs updates between runs
+scripts/update.py            check | apply | rollback | status: updates from GitHub (CI must pass)
 scripts/minifasnet.py        Turn the anti-spoofing networks' PyTorch weights into ONNX (no PyTorch)
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
 scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
-.github/workflows/           CI (lint, tests, translations, installers) and the Android APK build
+.github/workflows/           CI (lint, tests, translations, installers), the Android APK and the iOS IPA
 docs/plans/                  Ideas written down for later: a map of the workshop, sign-ins by room
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
@@ -1054,6 +1162,10 @@ The API tests swap in a deterministic fake engine, so they run without the model
 models are not downloaded.
 
 ## Security & privacy notes
+
+The [privacy policy](PRIVACY.md), in English and 中文, says in plain words what the system keeps,
+who sees it, how long it stays and how to have it deleted; both apps link to it from Settings.
+Keep it true when the system changes what it stores.
 
 - Faces are stored as numeric embeddings plus a small face thumbnail. Both are kept only in your database.
   Thumbnails are visible only to logged-in admins.
@@ -1099,7 +1211,8 @@ models are not downloaded.
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). CI runs the linters, the tests with the
 real face models, the translation check and the installer checks on every pull request. Every change
 to the Android app that reaches main is published as a GitHub release with the APK
-([`.github/workflows/android.yml`](.github/workflows/android.yml)).
+([`.github/workflows/android.yml`](.github/workflows/android.yml)), and every change to the iOS app
+as an `ios-v*` release with the unsigned IPA ([`.github/workflows/ios.yml`](.github/workflows/ios.yml)).
 
 Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 

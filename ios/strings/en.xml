@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What only the iOS app says, in the Android resource format (ios/strings.py merges these with
+     android/res/values/strings.xml; a name here replaces the Android one). -->
+<resources>
+    <string name="ios_alerts_text">Mentors: someone still in after closing, and new messages from students. Students: your sign-ins and sign-outs, announcements and mentors\' answers. iOS checks now and then in the background, so a notice can come some minutes late; opening the app checks at once.</string>
+    <string name="ios_language">Language</string>
+    <string name="ios_language_text">The app follows your iPhone\'s language. To choose English or 中文 for this app only, open its page in the Settings app.</string>
+    <string name="ios_open_settings">Open Settings</string>
+
+    <!-- More -->
+    <string name="ios_more_team">Team</string>
+    <string name="ios_more_announcements">Notes in the students\' app, with a notification</string>
+    <string name="ios_more_link_phone">Sign another phone or iPad in as you</string>
+
+    <!-- Announcements -->
+    <string name="ios_announce_title">Announcements</string>
+    <string name="ios_announce_lede">Shown in the app of every student it is for, with a notification.</string>
+    <string name="ios_announce_write">Announce</string>
+    <string name="ios_announce_body">Text</string>
+    <string name="ios_announce_placeholder">e.g. No class on Friday: the workshop is closed for exams.</string>
+    <string name="ios_announce_to">For</string>
+    <string name="ios_announce_to_hint">Tick none for every student.</string>
+    <string name="ios_announce_send">Send</string>
+    <string name="ios_announce_sent">Announcement sent.</string>
+    <string name="ios_announce_none">No announcements yet.</string>
+    <string name="ios_announce_by">%1$s · %2$s</string>
+    <string name="ios_announce_delete_title">Delete the announcement?</string>
+    <string name="ios_announce_delete_text">Students no longer see it in the app.</string>
+
+    <!-- Link my phone -->
+    <string name="ios_link_title">Link my phone</string>
+    <string name="ios_link_step_open">Open the 8806 Workshop app on the other phone or iPad.</string>
+    <string name="ios_link_step_scan">Tap Scan QR code and point the camera at this code.</string>
+    <string name="ios_link_step_done">It signs in as %1$s. Anyone who scans the code gets your account, so show it only to your own devices.</string>
+    <string name="ios_link_done">The other device is signed in.</string>
+
+    <!-- Kiosk screens -->
+    <string name="ios_kiosk_rename">Rename</string>
+    <string name="ios_kiosk_rename_title">Rename “%1$s”</string>
+    <string name="ios_kiosk_name">Name</string>
+    <string name="ios_kiosk_this">this browser</string>
+    <string name="ios_camera_mode_kiosk">as the kiosk</string>
+    <string name="ios_camera_mode_in">entry only</string>
+    <string name="ios_camera_mode_out">exit only</string>
+    <string name="ios_camera_off">not used</string>
+
+    <!-- Server updates (System) -->
+    <string name="ios_update_title">Server updates</string>
+    <string name="ios_update_auto_on">Automatic, from %1$s on nights when nobody is in</string>
+    <string name="ios_update_auto_off">Automatic updates off</string>
+    <string name="ios_update_note">Updates come from GitHub (%1$s, %2$s), and only versions that passed the tests. A backup is saved first, then the server restarts: the kiosk and the app stop for about a minute. If the new version does not start, the old one comes back.</string>
+    <string name="ios_update_current">This version</string>
+    <string name="ios_update_latest">Newest tested version</string>
+    <string name="ios_update_checked">Last checked</string>
+    <string name="ios_update_never">Never</string>
+    <string name="ios_update_unknown">Not known</string>
+    <string name="ios_update_up_to_date">Up to date</string>
+    <plurals name="ios_update_available">
+        <item quantity="one">%1$d change to install</item>
+        <item quantity="other">%1$d changes to install</item>
+    </plurals>
+    <string name="ios_update_available_any">A newer version is ready to install</string>
+    <string name="ios_update_newer">This copy is newer than the newest tested version</string>
+    <string name="ios_update_diverged">This copy has changes that are not on GitHub</string>
+    <string name="ios_update_unknown_state">Not checked yet</string>
+    <string name="ios_update_changes">What changes</string>
+    <string name="ios_update_check">Check now</string>
+    <string name="ios_update_now">Update now</string>
+    <string name="ios_update_confirm_title">Update to %1$s?</string>
+    <string name="ios_update_confirm_text">The server saves a backup, installs the new version and restarts. The kiosk and the app stop for about a minute. If the new version does not start, the old one comes back.</string>
+    <string name="ios_update_confirm">Update and restart</string>
+    <string name="ios_update_restarting">Updating. The server restarts; pull down to refresh in a minute or two.</string>
+    <string name="ios_update_auto_toggle">Install updates automatically at night</string>
+    <string name="ios_update_auto_hint">From %1$s, for two hours, only while nobody is in and nobody has come or gone for 20 minutes.</string>
+    <string name="ios_update_check_error">Could not check: %1$s</string>
+    <string name="ios_update_unsupervised">The server was not started by its launcher, so it cannot start again after an update. Run the installer again once (it keeps the data); from then on it can update itself.</string>
+    <string name="ios_update_blocked_docker">This server runs in Docker: update it with a new image (docker compose pull, then docker compose up -d).</string>
+    <string name="ios_update_blocked_local_changes">Files of the code were changed on this computer, so it does not update itself. Undo the changes (git status lists them), or update by hand.</string>
+    <string name="ios_update_blocked_other_branch">This copy is not on the %1$s branch, so it does not update itself.</string>
+    <string name="ios_update_blocked_diverged">This copy has commits that are not on %1$s, so it does not update itself.</string>
+    <string name="ios_update_blocked_git_missing">This copy was made with git, but git is not installed, so it cannot update itself.</string>
+    <string name="ios_update_last_updated">Updated from %1$s to %2$s %3$s (%4$s).</string>
+    <string name="ios_update_last_rolled_back">The update to %1$s %2$s did not work, and the old version came back.</string>
+    <string name="ios_update_last_failed">An update %1$s did not happen: %2$s</string>
+    <string name="ios_update_automatically">automatically</string>
+    <string name="ios_update_by_name">by %1$s</string>
+    <string name="ios_update_reason_unreachable">GitHub could not be reached.</string>
+    <string name="ios_update_reason_none">there was nothing newer.</string>
+    <string name="ios_update_reason_backup">the backup could not be saved.</string>
+    <string name="ios_update_reason_code">the new version could not be downloaded.</string>
+
+    <!-- Backups (System) -->
+    <string name="ios_backup_title">Backups</string>
+    <plurals name="ios_backup_auto">
+        <item quantity="one">Saved every morning · the last %1$d day kept</item>
+        <item quantity="other">Saved every morning · the last %1$d days kept</item>
+    </plurals>
+    <string name="ios_backup_auto_off">Automatic daily backup is off (FC_AUTO_BACKUP_DAYS=0).</string>
+    <string name="ios_backup_none">No backups yet.</string>
+    <string name="ios_backup_note">A backup is everything in one file, face photos and accounts included. Keep it somewhere safe: whoever has it has every face photo. Restore one from the admin panel in a browser, or give it to the installer.</string>
+    <string name="ios_backup_download">Download a backup now</string>
+    <string name="ios_share_file">Save or share %1$s</string>
+
+    <!-- A class on a day -->
+    <string name="ios_class_cancel_day">Cancel this day</string>
+    <string name="ios_class_restore">Hold it this day</string>
+    <string name="ios_class_cancelled_toast">Cancelled this day.</string>
+    <string name="ios_class_restored">Back on this day.</string>
+    <string name="ios_class_members">The class\'s students</string>
+    <string name="ios_class_no_members">No active students in these teams.</string>
+    <string name="ios_class_others">From other teams</string>
+    <string name="ios_class_open">Who came</string>
+
+    <!-- Notifications and app updates -->
+    <string name="ios_alerts_off_title">Notifications are off for this app</string>
+    <string name="ios_alerts_off_text">Turn them on in the Settings app, under Notifications.</string>
+    <string name="ios_update_text">New versions come from the team\'s GitHub releases. iOS installs only apps signed for this phone, so install a new one the way you installed this one: AltStore, SideStore, Sideloadly or a developer account.</string>
+    <string name="ios_update_altstore">Install with AltStore</string>
+    <string name="ios_update_sidestore">Install with SideStore</string>
+    <string name="ios_update_testflight">This copy comes from TestFlight. The TestFlight app says when a new version is out and installs it.</string>
+    <string name="ios_update_no_store">%1$s is not on this phone. Open the release page and install the new version the way you installed this one.</string>
+</resources>

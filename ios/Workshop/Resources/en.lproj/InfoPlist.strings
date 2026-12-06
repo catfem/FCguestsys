@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "8806 Workshop";
+"NSCameraUsageDescription" = "The camera reads the admin panel's QR code and takes face photos for the kiosk.";
+"NSLocalNetworkUsageDescription" = "The app talks to the workshop's sign-in server on the school network.";
+"NSPhotoLibraryAddUsageDescription" = "Saves QR codes and exported files you choose to keep.";

@@ -907,6 +907,51 @@ class BackupInfo(BaseModel):
     archives: list[ExportArchive]
 
 
+class UpdateCommit(BaseModel):
+    commit: str
+    date: str | None = None  # the commit's date (ISO 8601)
+    title: str | None = None  # its first line
+
+
+class UpdateResult(BaseModel):
+    result: Literal["updated", "rolled_back", "failed"]
+    from_commit: str | None = None
+    to_commit: str | None = None
+    at: str | None = None  # when (UTC, ISO 8601)
+    by: str | None = None  # the admin who asked; None for an automatic update
+    automatic: bool = False
+    reason: str | None = None  # failed: why, as a code (unreachable, none, backup, code, ...)
+    message: str | None = None  # in English, for the log
+
+
+class UpdateInfo(BaseModel):
+    """Updating the server itself (System page): see services/updates.py."""
+
+    kind: Literal["git", "zip", "docker"]  # how this copy was installed
+    supervised: bool  # started by scripts/serve.py, so it can restart after an update
+    repo: str
+    branch: str
+    current: UpdateCommit | None  # None: not known (a ZIP install that never updated)
+    latest: UpdateCommit | None  # the newest commit whose CI passed
+    state: Literal["up_to_date", "available", "newer", "diverged", "unknown"]
+    changes: list[UpdateCommit]  # what an update brings, newest first (at most 30)
+    blocked: str | None  # why this copy cannot update itself (local_changes, other_branch, ...)
+    checked_at: datetime | None
+    check_error: str | None
+    auto: bool  # installs updates itself at night
+    auto_time: str  # from this time (HH:MM), for two hours, when nobody is in
+    pending: bool  # an update was asked for and is starting
+    last: UpdateResult | None
+
+
+class UpdateSettings(BaseModel):
+    auto: bool
+
+
+class UpdateStarted(BaseModel):
+    restarting: bool
+
+
 class RestoreResult(BaseModel):
     made_at: str | None  # when the backup was made (UTC, ISO 8601)
     app_version: str | None  # the version that made it

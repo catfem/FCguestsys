@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 專用的文字（ios/strings.py 會與 android/res/values-b+zh+Hant/strings.xml 合併）。 -->
+<resources>
+    <string name="ios_alerts_text">導師：打烊後仍有人在工作室，以及學生傳來的新訊息。學生：你的簽到與簽退、公告和導師的回覆。iOS 會在背景不定時檢查，所以通知可能晚幾分鐘；打開 App 會立刻檢查。</string>
+    <string name="ios_language">語言</string>
+    <string name="ios_language_text">App 跟隨 iPhone 的語言。若只想讓這個 App 使用 English 或中文，請在「設定」App 中打開它的頁面。</string>
+    <string name="ios_open_settings">打開設定</string>
+
+    <!-- 更多 -->
+    <string name="ios_more_team">團隊</string>
+    <string name="ios_more_announcements">顯示在學生 App 中的公告，並發出通知</string>
+    <string name="ios_more_link_phone">讓另一支手機或 iPad 以你的帳號登入</string>
+
+    <!-- 公告 -->
+    <string name="ios_announce_title">公告</string>
+    <string name="ios_announce_lede">會顯示在對象學生的 App 中，並發出通知。</string>
+    <string name="ios_announce_write">發布公告</string>
+    <string name="ios_announce_body">內容</string>
+    <string name="ios_announce_placeholder">例如：週五停課，工作室因考試關閉。</string>
+    <string name="ios_announce_to">對象</string>
+    <string name="ios_announce_to_hint">都不勾選表示所有學生。</string>
+    <string name="ios_announce_send">發布</string>
+    <string name="ios_announce_sent">已發布公告。</string>
+    <string name="ios_announce_none">還沒有公告。</string>
+    <string name="ios_announce_by">%1$s · %2$s</string>
+    <string name="ios_announce_delete_title">刪除這則公告？</string>
+    <string name="ios_announce_delete_text">學生將無法在 App 中看到它。</string>
+
+    <!-- 連結我的手機 -->
+    <string name="ios_link_title">連結我的手機</string>
+    <string name="ios_link_step_open">在另一支手機或 iPad 上打開 8806 工作室 App。</string>
+    <string name="ios_link_step_scan">點「掃描 QR 碼」，把相機對準這個碼。</string>
+    <string name="ios_link_step_done">它會以 %1$s 的身分登入。掃到這個碼的人就能使用你的帳號，所以只給你自己的裝置掃描。</string>
+    <string name="ios_link_done">另一台裝置已登入。</string>
+
+    <!-- 簽到螢幕 -->
+    <string name="ios_kiosk_rename">重新命名</string>
+    <string name="ios_kiosk_rename_title">重新命名「%1$s」</string>
+    <string name="ios_kiosk_name">名稱</string>
+    <string name="ios_kiosk_this">這個瀏覽器</string>
+    <string name="ios_camera_mode_kiosk">依照簽到機上的設定</string>
+    <string name="ios_camera_mode_in">僅記錄進入</string>
+    <string name="ios_camera_mode_out">僅記錄離開</string>
+    <string name="ios_camera_off">未使用</string>
+
+    <!-- 伺服器更新（系統） -->
+    <string name="ios_update_title">伺服器更新</string>
+    <string name="ios_update_auto_on">自動：沒有人在的夜裡，從 %1$s 開始</string>
+    <string name="ios_update_auto_off">自動更新已關閉</string>
+    <string name="ios_update_note">更新來自 GitHub（%1$s，%2$s），而且只安裝通過測試的版本。會先儲存備份，接著伺服器重新啟動：簽到機和 App 會停止約一分鐘。新版本無法啟動時，會換回舊版本。</string>
+    <string name="ios_update_current">目前版本</string>
+    <string name="ios_update_latest">最新的測試通過版本</string>
+    <string name="ios_update_checked">上次檢查</string>
+    <string name="ios_update_never">從未</string>
+    <string name="ios_update_unknown">不明</string>
+    <string name="ios_update_up_to_date">已是最新版本</string>
+    <plurals name="ios_update_available">
+        <item quantity="other">有 %1$d 項變更可以安裝</item>
+    </plurals>
+    <string name="ios_update_available_any">有較新的版本可以安裝</string>
+    <string name="ios_update_newer">這份程式比最新的測試通過版本還新</string>
+    <string name="ios_update_diverged">這份程式有 GitHub 上沒有的變更</string>
+    <string name="ios_update_unknown_state">尚未檢查</string>
+    <string name="ios_update_changes">變更內容</string>
+    <string name="ios_update_check">立即檢查</string>
+    <string name="ios_update_now">立即更新</string>
+    <string name="ios_update_confirm_title">更新到 %1$s？</string>
+    <string name="ios_update_confirm_text">伺服器會先儲存備份，再安裝新版本並重新啟動。簽到機和 App 會停止約一分鐘。新版本無法啟動時，會換回舊版本。</string>
+    <string name="ios_update_confirm">更新並重新啟動</string>
+    <string name="ios_update_restarting">更新中。伺服器正在重新啟動；一兩分鐘後往下拉重新整理。</string>
+    <string name="ios_update_auto_toggle">夜裡自動安裝更新</string>
+    <string name="ios_update_auto_hint">從 %1$s 起的兩小時內，只在沒有人在、而且 20 分鐘內沒有人進出時更新。</string>
+    <string name="ios_update_check_error">無法檢查：%1$s</string>
+    <string name="ios_update_unsupervised">伺服器不是由啟動程式啟動的，更新後無法自行重新啟動。請重新執行一次安裝程式（資料會保留），之後就能自行更新。</string>
+    <string name="ios_update_blocked_docker">這台伺服器在 Docker 中執行：請用新的映像檔更新（docker compose pull，再 docker compose up -d）。</string>
+    <string name="ios_update_blocked_local_changes">這台電腦上的程式檔案被修改過，所以不會自行更新。請復原這些修改（git status 會列出），或手動更新。</string>
+    <string name="ios_update_blocked_other_branch">這份程式不在 %1$s 分支上，所以不會自行更新。</string>
+    <string name="ios_update_blocked_diverged">這份程式有 %1$s 上沒有的提交，所以不會自行更新。</string>
+    <string name="ios_update_blocked_git_missing">這份程式是用 git 下載的，但這台電腦沒有安裝 git，所以無法自行更新。</string>
+    <string name="ios_update_last_updated">%3$s 從 %1$s 更新到 %2$s（%4$s）。</string>
+    <string name="ios_update_last_rolled_back">%2$s 更新到 %1$s 沒有成功，已換回舊版本。</string>
+    <string name="ios_update_last_failed">%1$s 的更新沒有進行：%2$s</string>
+    <string name="ios_update_automatically">自動</string>
+    <string name="ios_update_by_name">由 %1$s</string>
+    <string name="ios_update_reason_unreachable">無法連上 GitHub。</string>
+    <string name="ios_update_reason_none">沒有較新的版本。</string>
+    <string name="ios_update_reason_backup">無法儲存備份。</string>
+    <string name="ios_update_reason_code">無法下載新版本。</string>
+
+    <!-- 備份（系統） -->
+    <string name="ios_backup_title">備份</string>
+    <plurals name="ios_backup_auto">
+        <item quantity="other">每天早上自動儲存 · 保留最近 %1$d 天</item>
+    </plurals>
+    <string name="ios_backup_auto_off">每日自動備份已關閉（FC_AUTO_BACKUP_DAYS=0）。</string>
+    <string name="ios_backup_none">還沒有備份。</string>
+    <string name="ios_backup_note">備份是一個包含所有資料的檔案，包括臉部照片和帳號。請妥善保管：拿到它的人就有每一張臉部照片。要還原時，請在瀏覽器的管理面板中操作，或交給安裝程式。</string>
+    <string name="ios_backup_download">立即下載備份</string>
+    <string name="ios_share_file">儲存或分享 %1$s</string>
+
+    <!-- 某天的課程 -->
+    <string name="ios_class_cancel_day">這天停課</string>
+    <string name="ios_class_restore">這天照常上課</string>
+    <string name="ios_class_cancelled_toast">這天已停課。</string>
+    <string name="ios_class_restored">這天恢復上課。</string>
+    <string name="ios_class_members">這堂課的學生</string>
+    <string name="ios_class_no_members">這些小組沒有在籍的學生。</string>
+    <string name="ios_class_others">其他小組</string>
+    <string name="ios_class_open">出席情形</string>
+
+    <!-- 通知與 App 更新 -->
+    <string name="ios_alerts_off_title">這個 App 的通知已關閉</string>
+    <string name="ios_alerts_off_text">請在「設定」App 的「通知」中打開。</string>
+    <string name="ios_update_text">新版本來自團隊的 GitHub 發布頁面。iOS 只安裝為這支手機簽署的 App，所以請用安裝這個 App 的方式安裝新版本：AltStore、SideStore、Sideloadly 或開發者帳號。</string>
+    <string name="ios_update_altstore">用 AltStore 安裝</string>
+    <string name="ios_update_sidestore">用 SideStore 安裝</string>
+    <string name="ios_update_testflight">這份 App 來自 TestFlight。有新版本時，TestFlight App 會通知你並安裝。</string>
+    <string name="ios_update_no_store">這支手機上沒有 %1$s。請打開發布頁面，用安裝這個 App 的方式安裝新版本。</string>
+</resources>

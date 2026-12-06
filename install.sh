@@ -282,7 +282,8 @@ if (( WANT_DEMO )); then
 fi
 
 # Relative paths: the server always runs from the project folder (.env uses relative paths too).
-RUN_CMD=(.venv/bin/uvicorn app.main:create_app --factory --host "$HOST" --port "$PORT" --proxy-headers ${TLS_ARGS[@]+"${TLS_ARGS[@]}"})
+# scripts/serve.py runs uvicorn and installs updates between runs (scripts/update.py).
+RUN_CMD=(.venv/bin/python scripts/serve.py app.main:create_app --factory --host "$HOST" --port "$PORT" --proxy-headers ${TLS_ARGS[@]+"${TLS_ARGS[@]}"})
 
 if (( WANT_SERVICE )); then
   step "Installing the systemd service"
@@ -294,7 +295,7 @@ if (( WANT_SERVICE )); then
   unit="/etc/systemd/system/$SERVICE_NAME.service"
   # systemd quoting: every argument in double quotes, with \ " and % escaped.
   exec_line=""
-  for arg in "$VENV/bin/uvicorn" "${RUN_CMD[@]:1}"; do  # systemd needs an absolute program path
+  for arg in "$VENV/bin/python" "${RUN_CMD[@]:1}"; do  # systemd needs an absolute program path
     arg="${arg//\\/\\\\}"
     arg="${arg//\"/\\\"}"
     arg="${arg//%/%%}"

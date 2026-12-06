@@ -90,6 +90,8 @@ def settings(tmp_path) -> Settings:
         match_threshold=0.9,
         export_dir=tmp_path / "exports",
         backup_dir=tmp_path / "backups",
+        update_dir=tmp_path / "update",
+        auto_update=False,  # a test server never stops itself to update
     )
 
 
