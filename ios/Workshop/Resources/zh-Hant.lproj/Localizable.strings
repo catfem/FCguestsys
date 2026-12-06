@@ -272,6 +272,14 @@
 "ios_camera_mode_kiosk" = "依照簽到機上的設定";
 "ios_camera_mode_out" = "僅記錄離開";
 "ios_camera_off" = "未使用";
+"ios_class_cancel_day" = "這天停課";
+"ios_class_cancelled_toast" = "這天已停課。";
+"ios_class_members" = "這堂課的學生";
+"ios_class_no_members" = "這些小組沒有在籍的學生。";
+"ios_class_open" = "出席情形";
+"ios_class_others" = "其他小組";
+"ios_class_restore" = "這天照常上課";
+"ios_class_restored" = "這天恢復上課。";
 "ios_kiosk_name" = "名稱";
 "ios_kiosk_rename" = "重新命名";
 "ios_kiosk_rename_title" = "重新命名「%1$@」";

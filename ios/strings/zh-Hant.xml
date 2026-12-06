@@ -97,4 +97,14 @@
     <string name="ios_backup_note">備份是一個包含所有資料的檔案，包括臉部照片和帳號。請妥善保管：拿到它的人就有每一張臉部照片。要還原時，請在瀏覽器的管理面板中操作，或交給安裝程式。</string>
     <string name="ios_backup_download">立即下載備份</string>
     <string name="ios_share_file">儲存或分享 %1$s</string>
+
+    <!-- 某天的課程 -->
+    <string name="ios_class_cancel_day">這天停課</string>
+    <string name="ios_class_restore">這天照常上課</string>
+    <string name="ios_class_cancelled_toast">這天已停課。</string>
+    <string name="ios_class_restored">這天恢復上課。</string>
+    <string name="ios_class_members">這堂課的學生</string>
+    <string name="ios_class_no_members">這些小組沒有在籍的學生。</string>
+    <string name="ios_class_others">其他小組</string>
+    <string name="ios_class_open">出席情形</string>
 </resources>

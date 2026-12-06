@@ -11,7 +11,6 @@ struct AccountsScreen: View {
     @State private var newName = ""
     @State private var choosingRole: JSON?
     @State private var choosingProfile: JSON?
-    @State private var password: (who: String, value: String)?
 
     private static let roles = ["admin", "mentor", "viewer"]
 
@@ -68,18 +67,8 @@ struct AccountsScreen: View {
         .sheet(isPresented: $adding) {
             NewAccountSheet { who, result in
                 Task { await loader.load() }
-                password = (who, result["temporary_password"].text)
+                showPassword(who, result["temporary_password"].text)
             }
-        }
-        .alert(L("account_password_title"), isPresented: Binding(get: { password != nil }, set: { if !$0 { password = nil } }),
-               presenting: password) { shown in
-            Button(L("copy")) {
-                UIPasteboard.general.string = shown.value
-                state.toast(L("copied"))
-            }
-            Button(L("done"), role: .cancel) {}
-        } message: { shown in
-            Text(L("account_password_text", shown.who) + "\n\n" + shown.value)
         }
     }
 
@@ -130,7 +119,7 @@ struct AccountsScreen: View {
             Button(L("account_reset")) {
                 state.confirm(L("account_reset_title", who), message: L("account_reset_text"), yes: L("account_reset")) {
                     act({ try await API.shared.resetPassword(account["id"].intValue) }) { result in
-                        password = (who, result["temporary_password"].text)
+                        showPassword(who, result["temporary_password"].text)
                         Task { await loader.load() }
                     }
                 }
@@ -144,6 +133,19 @@ struct AccountsScreen: View {
             }
         }
         Button(L("cancel"), role: .cancel) {}
+    }
+
+    /// The temporary password, shown once: the person chooses their own when they first sign in.
+    private func showPassword(_ who: String, _ password: String) {
+        let alert = UIAlertController(title: L("account_password_title"),
+                                      message: L("account_password_text", who) + "\n\n" + password, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("copy"), style: .default) { _ in
+            UIPasteboard.general.string = password
+            AppState.shared.toast(L("copied"))
+        })
+        alert.addAction(UIAlertAction(title: L("done"), style: .cancel))
+        alert.view.tintColor = UIColor(Color.accentFg)
+        Overlay.present(alert)
     }
 
     private func roleHelp(_ role: String) -> String {

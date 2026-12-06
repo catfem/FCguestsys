@@ -284,6 +284,14 @@
 "ios_camera_mode_kiosk" = "as the kiosk";
 "ios_camera_mode_out" = "exit only";
 "ios_camera_off" = "not used";
+"ios_class_cancel_day" = "Cancel this day";
+"ios_class_cancelled_toast" = "Cancelled this day.";
+"ios_class_members" = "The class's students";
+"ios_class_no_members" = "No active students in these teams.";
+"ios_class_open" = "Who came";
+"ios_class_others" = "From other teams";
+"ios_class_restore" = "Hold it this day";
+"ios_class_restored" = "Back on this day.";
 "ios_kiosk_name" = "Name";
 "ios_kiosk_rename" = "Rename";
 "ios_kiosk_rename_title" = "Rename “%1$@”";

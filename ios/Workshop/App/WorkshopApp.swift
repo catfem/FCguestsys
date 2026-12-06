@@ -56,33 +56,11 @@ struct RootView: View {
     @EnvironmentObject private var state: AppState
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             Backdrop()
             content
-            if let text = state.toastText {
-                Text(text)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.fg)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                    .glassCard(radius: 22)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 96)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onTapGesture { state.toastText = nil }
-                    .accessibilityAddTraits(.isStaticText)
-            }
         }
         .task { await state.start() }
-        .alert(state.confirmation?.title ?? "", isPresented: Binding(
-            get: { state.confirmation != nil }, set: { if !$0 { state.confirmation = nil } }
-        ), presenting: state.confirmation) { confirmation in
-            Button(confirmation.yes, role: confirmation.destructive ? .destructive : nil) { confirmation.action() }
-            Button(L("cancel"), role: .cancel) {}
-        } message: { confirmation in
-            if let message = confirmation.message { Text(message) }
-        }
         .sheet(item: $state.link) { link in
             LinkView(link: link)
         }

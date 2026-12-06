@@ -32,16 +32,6 @@ enum MainTab: Hashable {
     case overview, presence, people, more
 }
 
-/// "Are you sure?" with what happens.
-struct Confirmation: Identifiable {
-    let id = UUID()
-    let title: String
-    var message: String?
-    let yes: String
-    var destructive = false
-    let action: () -> Void
-}
-
 /// Where the app is: setting up, signing in, the mentor tabs or a student's phone; plus the
 /// things any screen may show (a toast, a confirmation, a link being opened).
 @MainActor
@@ -62,7 +52,6 @@ final class AppState: ObservableObject {
     @Published var session: Session?
     @Published var tab: MainTab = .overview
     @Published var toastText: String?
-    @Published var confirmation: Confirmation?
     @Published var link: LinkCode?
     @Published var showSettings = false
     @Published var showScanner = false
@@ -196,7 +185,10 @@ final class AppState: ObservableObject {
 
     // MARK: - messages on screen
 
+    /// A short message at the bottom of the screen, above sheets too (Overlay.swift).
     func toast(_ text: String) {
+        ToastWindow.show()
+        UIAccessibility.post(notification: .announcement, argument: text)
         toastTask?.cancel()
         withAnimation(.spring(duration: 0.3)) { toastText = text }
         toastTask = Task {
@@ -206,9 +198,15 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// "Are you sure?" with what happens, over whatever is on screen (a sheet too), once any
+    /// sheet or dialog that is closing has gone.
     func confirm(_ title: String, message: String? = nil, yes: String, destructive: Bool = false,
                  action: @escaping () -> Void) {
-        confirmation = Confirmation(title: title, message: message, yes: yes, destructive: destructive, action: action)
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: yes, style: destructive ? .destructive : .default) { _ in action() })
+        alert.view.tintColor = UIColor(Color.accentFg)
+        Overlay.present(alert)
     }
 
     /// What the admin panel lists this phone as.

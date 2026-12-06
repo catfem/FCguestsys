@@ -100,4 +100,14 @@
     <string name="ios_backup_note">A backup is everything in one file, face photos and accounts included. Keep it somewhere safe: whoever has it has every face photo. Restore one from the admin panel in a browser, or give it to the installer.</string>
     <string name="ios_backup_download">Download a backup now</string>
     <string name="ios_share_file">Save or share %1$s</string>
+
+    <!-- A class on a day -->
+    <string name="ios_class_cancel_day">Cancel this day</string>
+    <string name="ios_class_restore">Hold it this day</string>
+    <string name="ios_class_cancelled_toast">Cancelled this day.</string>
+    <string name="ios_class_restored">Back on this day.</string>
+    <string name="ios_class_members">The class\'s students</string>
+    <string name="ios_class_no_members">No active students in these teams.</string>
+    <string name="ios_class_others">From other teams</string>
+    <string name="ios_class_open">Who came</string>
 </resources>

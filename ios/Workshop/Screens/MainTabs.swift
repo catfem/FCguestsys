@@ -8,6 +8,7 @@ enum Route: Hashable {
     case hours
     case calendar
     case day(String)
+    case classOn(Int, String, String)
     case points
     case log(Int?, String?)
     case captures
@@ -28,6 +29,7 @@ extension Route {
         case .hours: HoursScreen()
         case .calendar: CalendarScreen()
         case let .day(date): DayScreen(date: date)
+        case let .classOn(id, date, title): ClassDayScreen(id: id, date: date, title: title)
         case .points: PointsScreen()
         case let .log(personId, name): LogScreen(personId: personId, personName: name)
         case .captures: CapturesScreen()
