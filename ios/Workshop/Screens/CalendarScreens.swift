@@ -193,10 +193,10 @@ struct DayScreen: View {
                         ForEach(absent.indices, id: \.self) { index in
                             let member = absent[index]
                             let last = member["last_seen_at"].date
+                            let when = last == nil ? L("never_in") : L("last_in", Format.when(last))
+                            let role = Format.roleLine(member)
                             NavigationLink(value: Route.person(member["id"].intValue)) {
-                                PersonRow(person: member, size: 36) {
-                                    Mono(last == nil ? L("never_in") : L("last_in", Format.when(last)))
-                                }
+                                PersonRow(person: member, subtitle: role.isEmpty ? when : role + "\n" + when, size: 36)
                             }
                             .rowBackground()
                         }

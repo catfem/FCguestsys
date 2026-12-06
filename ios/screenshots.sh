@@ -156,9 +156,9 @@ for path in /api/admin/stats /api/admin/presence /api/admin/people /api/admin/pe
   /api/admin/captures /api/admin/accounts /api/admin/kiosk-devices /api/admin/system /api/admin/announcements \
   /api/student/home /api/student/calendar /api/student/classes /api/student/hours /api/student/points \
   /api/student/visits /api/student/messages /api/student/announcements /api/student/me; do
-  # "/api/admin/people" alone; "/api/admin/people/" with something after it.
-  if [[ "$path" == */ ]]; then pattern="\"GET ${path}[^ ?]+"; else pattern="\"GET ${path}[ ?]"; fi
-  count="$(grep -cE "${pattern}[^\"]* HTTP/[0-9.]+\" 200" "$log" || true)"
+  # "/api/admin/people" alone; "/api/admin/people/" with something after it; either with a query.
+  if [[ "$path" == */ ]]; then pattern="${path}[^ ?\"]+"; else pattern="$path"; fi
+  count="$(grep -cE "\"GET ${pattern}(\?[^ \"]*)? HTTP/[0-9.]+\" 200" "$log" || true)"
   if (( count < 2 )); then
     problem "iOS screenshots: GET $path answered 200 only $count times (expected once per language)"
   fi

@@ -83,9 +83,11 @@ struct Day: Hashable, Comparable, Sendable, Identifiable {
 /// and the names of roles, subteams and other codes the server sends.
 enum Format {
     private static let zoneLock = NSLock()
-    nonisolated(unsafe) private static var savedZone = TimeZone.current
+    nonisolated(unsafe) private static var savedZone =
+        UserDefaults.standard.string(forKey: "workshop.zone").flatMap(TimeZone.init(identifier:)) ?? .current
 
-    /// The workshop's time zone, from the server; the phone's own until then.
+    /// The workshop's time zone, from the server (kept for the next start); the phone's own until
+    /// the server first says.
     static var zone: TimeZone {
         zoneLock.lock()
         defer { zoneLock.unlock() }
@@ -97,6 +99,7 @@ enum Format {
         zoneLock.lock()
         savedZone = zone
         zoneLock.unlock()
+        UserDefaults.standard.set(id, forKey: "workshop.zone")
     }
 
     /// The language the app shows (English or Traditional Chinese), with the phone's region.

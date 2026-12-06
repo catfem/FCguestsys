@@ -258,7 +258,7 @@ struct Row<Lead: View, Trailing: View>: View {
         HStack(spacing: 12) {
             lead()
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.fg).lineLimit(1)
+                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.fg).lineLimit(2)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).font(.footnote).foregroundStyle(dimmed ? Color.dim : Color.muted).lineLimit(3)
                 }

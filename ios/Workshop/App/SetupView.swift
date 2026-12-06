@@ -80,7 +80,7 @@ struct SetupView: View {
                 Text(status).font(.footnote).foregroundStyle(statusIsError ? Color.dangerFg : Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 12) {
+            Flow(spacing: 12) {
                 Button {
                     startCheck()
                 } label: {

@@ -112,7 +112,7 @@ struct SystemScreen: View {
     private func fact(_ label: String, _ value: String?) -> some View {
         if let value, !value.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Eyebrow(text: label).frame(maxWidth: .infinity, alignment: .leading)
+                Eyebrow(text: label, lines: 2).frame(maxWidth: .infinity, alignment: .leading)
                 Text(value).font(.subheadline).foregroundStyle(Color.fg)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
