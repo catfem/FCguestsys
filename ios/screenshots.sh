@@ -25,6 +25,7 @@ python="${PYTHON:-python3}"
 
 rm -rf "$out" "$work"
 mkdir -p "$out" "$work"
+touch "$work/started" # crash reports older than this are from earlier runs
 
 # ------------------------------------------------------------------ server
 export FC_DATABASE_URL="sqlite:///$work/db.sqlite"
@@ -168,7 +169,7 @@ grep -E 'HTTP/[0-9.]+" 4[0-9][0-9]' "$log" | sed 's/^/::warning::iOS screenshots
 
 # Crash reports of the app, next to the pictures.
 for report in "$HOME"/Library/Logs/DiagnosticReports/Workshop*; do
-  [[ -e "$report" ]] || continue
+  [[ "$report" -nt "$work/started" ]] || continue
   cp "$report" "$out/"
   "$python" - "$report" <<'PY' || true
 import json, sys
