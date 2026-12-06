@@ -113,6 +113,8 @@ struct ChatView<Top: View, Compose: View>: View {
     let mine: (JSON) -> Bool
     let author: (JSON) -> String
     let empty: String
+    /// Open at the newest message; else at the top, scrolling down only for a new one.
+    var startAtEnd = true
     @ViewBuilder var header: () -> Top
     @ViewBuilder var compose: () -> Compose
 
@@ -135,7 +137,7 @@ struct ChatView<Top: View, Compose: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Backdrop())
             .safeAreaInset(edge: .bottom) { compose() }
-            .onAppear { reader.scrollTo("end", anchor: .bottom) }
+            .onAppear { if startAtEnd { reader.scrollTo("end", anchor: .bottom) } }
             .onChange(of: messages.last?["id"].int) { _, _ in
                 withAnimation { reader.scrollTo("end", anchor: .bottom) }
             }

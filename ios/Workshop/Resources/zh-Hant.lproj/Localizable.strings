@@ -248,6 +248,8 @@
 "in_now" = "在場中";
 "in_since" = "%1$@ 進入 · %2$@";
 "inside" = "在場";
+"ios_alerts_off_text" = "請在「設定」App 的「通知」中打開。";
+"ios_alerts_off_title" = "這個 App 的通知已關閉";
 "ios_alerts_text" = "導師：打烊後仍有人在工作室，以及學生傳來的新訊息。學生：你的簽到與簽退、公告和導師的回覆。iOS 會在背景不定時檢查，所以通知可能晚幾分鐘；打開 App 會立刻檢查。";
 "ios_announce_body" = "內容";
 "ios_announce_by" = "%1$@ · %2$@";
@@ -296,6 +298,7 @@
 "ios_more_team" = "團隊";
 "ios_open_settings" = "打開設定";
 "ios_share_file" = "儲存或分享 %1$@";
+"ios_update_altstore" = "用 AltStore 安裝";
 "ios_update_auto_hint" = "從 %1$@ 起的兩小時內，只在沒有人在、而且 20 分鐘內沒有人進出時更新。";
 "ios_update_auto_off" = "自動更新已關閉";
 "ios_update_auto_on" = "自動：沒有人在的夜裡，從 %1$@ 開始";
@@ -331,6 +334,8 @@
 "ios_update_reason_none" = "沒有較新的版本。";
 "ios_update_reason_unreachable" = "無法連上 GitHub。";
 "ios_update_restarting" = "更新中。伺服器正在重新啟動；一兩分鐘後往下拉重新整理。";
+"ios_update_sidestore" = "用 SideStore 安裝";
+"ios_update_text" = "新版本來自團隊的 GitHub 發布頁面。iOS 只安裝為這支手機簽署的 App，所以請用安裝這個 App 的方式安裝新版本：AltStore、SideStore、Sideloadly 或開發者帳號。";
 "ios_update_title" = "伺服器更新";
 "ios_update_unknown" = "不明";
 "ios_update_unknown_state" = "尚未檢查";

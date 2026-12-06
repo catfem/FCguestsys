@@ -259,6 +259,8 @@
 "in_now" = "In now";
 "in_since" = "In since %1$@ · %2$@";
 "inside" = "Inside";
+"ios_alerts_off_text" = "Turn them on in the Settings app, under Notifications.";
+"ios_alerts_off_title" = "Notifications are off for this app";
 "ios_alerts_text" = "Mentors: someone still in after closing, and new messages from students. Students: your sign-ins and sign-outs, announcements and mentors' answers. iOS checks now and then in the background, so a notice can come some minutes late; opening the app checks at once.";
 "ios_announce_body" = "Text";
 "ios_announce_by" = "%1$@ · %2$@";
@@ -308,6 +310,7 @@
 "ios_more_team" = "Team";
 "ios_open_settings" = "Open Settings";
 "ios_share_file" = "Save or share %1$@";
+"ios_update_altstore" = "Install with AltStore";
 "ios_update_auto_hint" = "From %1$@, for two hours, only while nobody is in and nobody has come or gone for 20 minutes.";
 "ios_update_auto_off" = "Automatic updates off";
 "ios_update_auto_on" = "Automatic, from %1$@ on nights when nobody is in";
@@ -344,6 +347,8 @@
 "ios_update_reason_none" = "there was nothing newer.";
 "ios_update_reason_unreachable" = "GitHub could not be reached.";
 "ios_update_restarting" = "Updating. The server restarts; pull down to refresh in a minute or two.";
+"ios_update_sidestore" = "Install with SideStore";
+"ios_update_text" = "New versions come from the team's GitHub releases. iOS installs only apps signed for this phone, so install a new one the way you installed this one: AltStore, SideStore, Sideloadly or a developer account.";
 "ios_update_title" = "Server updates";
 "ios_update_unknown" = "Not known";
 "ios_update_unknown_state" = "Not checked yet";

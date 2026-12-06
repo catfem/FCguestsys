@@ -48,6 +48,10 @@ enum Store {
 
     static func setStudent(_ student: JSON?) {
         if let student, student.isObject {
+            // Another student on this phone: what the last one was told about means nothing.
+            if let old = self.student, old["id"].int != student["id"].int {
+                for key in [Key.lastPassage, Key.lastAnnouncement, Key.lastMessage] { defaults.removeObject(forKey: key) }
+            }
             defaults.set(student.data, forKey: Key.student)
         } else {
             for key in [Key.student, Key.lastPassage, Key.lastAnnouncement] { defaults.removeObject(forKey: key) }

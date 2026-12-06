@@ -24,6 +24,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.frc8806.workshop
         PRODUCT_NAME: Workshop
+        # The GitHub repository whose ios-v* releases the app offers as updates (build.sh sets it).
+        UPDATE_REPO: catfem/FCguestsys
         INFOPLIST_FILE: Workshop/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

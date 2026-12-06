@@ -92,6 +92,8 @@ struct RootView: View {
             MainTabs()
         case .student:
             StudentTabs()
+        case .studentGone:
+            StudentGoneView()
         }
     }
 }

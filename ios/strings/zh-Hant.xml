@@ -107,4 +107,11 @@
     <string name="ios_class_no_members">這些小組沒有在籍的學生。</string>
     <string name="ios_class_others">其他小組</string>
     <string name="ios_class_open">出席情形</string>
+
+    <!-- 通知與 App 更新 -->
+    <string name="ios_alerts_off_title">這個 App 的通知已關閉</string>
+    <string name="ios_alerts_off_text">請在「設定」App 的「通知」中打開。</string>
+    <string name="ios_update_text">新版本來自團隊的 GitHub 發布頁面。iOS 只安裝為這支手機簽署的 App，所以請用安裝這個 App 的方式安裝新版本：AltStore、SideStore、Sideloadly 或開發者帳號。</string>
+    <string name="ios_update_altstore">用 AltStore 安裝</string>
+    <string name="ios_update_sidestore">用 SideStore 安裝</string>
 </resources>

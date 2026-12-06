@@ -62,7 +62,9 @@ struct MainTabs: View {
                 .tabItem { Label(L("tab_more"), systemImage: "ellipsis.circle.fill") }
                 .tag(MainTab.more)
         }
+        .minimizingTabBar()
         .task { openFromLaunch() }
+        .onChange(of: state.screenRequest) { _, _ in openRequested() }
     }
 
     private func stack<Content: View>(_ tab: MainTab, @ViewBuilder content: () -> Content) -> some View {
@@ -74,6 +76,14 @@ struct MainTabs: View {
     /// For screenshots and notifications: `-screen people`, `-screen hours`, `-screen person:3`.
     private func openFromLaunch() {
         if let screen = state.launchScreen() { open(screen) }
+        openRequested()
+    }
+
+    /// A notification's page: `presence`, `thread:<person id>`.
+    private func openRequested() {
+        guard let screen = state.screenRequest else { return }
+        state.screenRequest = nil
+        open(screen)
     }
 
     func open(_ screen: String) {
@@ -86,6 +96,7 @@ struct MainTabs: View {
         case "more": state.tab = .more
         case "person": push(.people, id.map(Route.person))
         case "messages": push(.more, .messages)
+        case "thread": push(.more, id.map { .thread($0, "") })
         case "hours": push(.more, .hours)
         case "calendar": push(.more, .calendar)
         case "day": push(.more, parts.count > 1 ? .day(parts[1]) : nil)

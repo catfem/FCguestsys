@@ -46,6 +46,8 @@ final class AppState: ObservableObject {
         case offline(String)
         case main
         case student
+        /// A mentor unlinked this student's phone.
+        case studentGone
     }
 
     @Published var phase: Phase = .starting
@@ -55,16 +57,19 @@ final class AppState: ObservableObject {
     @Published var link: LinkCode?
     @Published var showSettings = false
     @Published var showScanner = false
-    /// A newer version of this app on GitHub, while it is newer.
-    @Published var release: AppRelease?
+    /// A page to open, from a notification: the tabs on screen take it (MainTabs, StudentTabs).
+    @Published var screenRequest: String?
 
     private var toastTask: Task<Void, Never>?
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
     private init() {
-        observer = NotificationCenter.default.addObserver(forName: .signedOut, object: nil, queue: .main) { _ in
+        observers.append(NotificationCenter.default.addObserver(forName: .signedOut, object: nil, queue: .main) { _ in
             Task { @MainActor in AppState.shared.sessionEnded() }
-        }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: .studentGone, object: nil, queue: .main) { _ in
+            Task { @MainActor in AppState.shared.studentGone() }
+        })
     }
 
     var canEdit: Bool { session?.canEdit ?? false }
@@ -100,6 +105,7 @@ final class AppState: ObservableObject {
         }
         if Store.student != nil {
             phase = .student
+            Alerts.schedule()
             return
         }
         if let session = API.shared.session, !session.mustChangePassword {
@@ -134,6 +140,24 @@ final class AppState: ObservableObject {
         case .main, .choosePassword, .offline: phase = .login(notice: L("notice_expired"))
         default: break
         }
+    }
+
+    /// A mentor unlinked this phone, or the student was deleted: no page can load any more.
+    func studentGone() {
+        guard phase == .student else { return }
+        Store.setStudent(nil)
+        Cookies.shared.clear(Cookies.student)
+        Alerts.schedule()
+        phase = .studentGone
+    }
+
+    /// The student unlinked this phone themselves: back to the start (the sign-in).
+    func studentUnlinked() {
+        Store.setStudent(nil)
+        Cookies.shared.clear(Cookies.student)
+        Alerts.schedule()
+        phase = .starting
+        Task { await start() }
     }
 
     func signedIn(_ session: Session) {

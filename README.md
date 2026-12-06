@@ -256,6 +256,14 @@ from **Link my phone** in the admin panel (or type the server address and sign i
 the app updates itself from the GitHub releases: on Android 12 and later without asking, while
 nobody is using it ([App updates](android/README.md#app-updates)).
 
+**iPhone and iPad app.** [`ios/`](ios/README.md) is the same app for iOS 17 and newer, written in
+SwiftUI, with Liquid Glass on iOS 26: every screen of the Android app, student mode and the
+notifications. CI builds `8806-workshop.ipa` and publishes it as an `ios-v*` release. The IPA is
+not signed, because iOS installs only apps signed for the device: install it with AltStore,
+SideStore or Sideloadly and your own Apple ID, or sign it with a developer account
+([Install](ios/README.md#install-the-ipa-has-to-be-signed)). iOS checks for notifications only when
+it lets the app run in the background, so they can come late ([what iOS allows](ios/README.md#notifications-and-what-ios-allows)).
+
 **Phones by QR code.** No addresses or passwords to type on a phone:
 
 - *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
@@ -1109,6 +1117,7 @@ install-signing.cer          The certificate install.ps1 is signed with (public 
 tunnel.sh, tunnel.cmd        Publish through a Cloudflare Tunnel (installs cloudflared; scripts/tunnel.py)
 compose.yaml                 Docker: the server plus a Cloudflare Tunnel
 android/                     Native Android admin app (Java, no libraries), build.sh, release scripts
+ios/                         iPhone and iPad app (SwiftUI), build.sh, screenshots.sh, strings.py
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
@@ -1119,7 +1128,7 @@ scripts/minifasnet.py        Turn the anti-spoofing networks' PyTorch weights in
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
 scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
-.github/workflows/           CI (lint, tests, translations, installers) and the Android APK build
+.github/workflows/           CI (lint, tests, translations, installers), the Android APK and the iOS IPA
 docs/plans/                  Ideas written down for later: a map of the workshop, sign-ins by room
 tests/                 API tests run against a fake engine; integration tests use the real models
 ```
@@ -1188,7 +1197,8 @@ models are not downloaded.
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). CI runs the linters, the tests with the
 real face models, the translation check and the installer checks on every pull request. Every change
 to the Android app that reaches main is published as a GitHub release with the APK
-([`.github/workflows/android.yml`](.github/workflows/android.yml)).
+([`.github/workflows/android.yml`](.github/workflows/android.yml)), and every change to the iOS app
+as an `ios-v*` release with the unsigned IPA ([`.github/workflows/ios.yml`](.github/workflows/ios.yml)).
 
 Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 

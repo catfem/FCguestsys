@@ -97,6 +97,20 @@ extension View {
         #endif
     }
 
+    /// iOS 26: the Liquid Glass tab bar shrinks while a page scrolls down.
+    @ViewBuilder
+    func minimizingTabBar() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// A list or form on the app's backdrop instead of the system's grey.
     func onBackdrop() -> some View {
         scrollContentBackground(.hidden).background(Backdrop())

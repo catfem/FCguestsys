@@ -52,6 +52,7 @@ jobs:
         env:
           VERSION_NAME: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ github.run_number }}
+          UPDATE_REPO: ${{ github.repository }}
         run: ios/build.sh
       - uses: actions/upload-artifact@v4
         with:

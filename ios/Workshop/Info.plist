@@ -55,6 +55,13 @@
 	<string>The app talks to the workshop's sign-in server on the school network.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Saves QR codes and exported files you choose to keep.</string>
+	<key>UpdateRepo</key>
+	<string>$(UPDATE_REPO)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>altstore</string>
+		<string>sidestore</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

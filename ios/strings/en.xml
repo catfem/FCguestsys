@@ -110,4 +110,11 @@
     <string name="ios_class_no_members">No active students in these teams.</string>
     <string name="ios_class_others">From other teams</string>
     <string name="ios_class_open">Who came</string>
+
+    <!-- Notifications and app updates -->
+    <string name="ios_alerts_off_title">Notifications are off for this app</string>
+    <string name="ios_alerts_off_text">Turn them on in the Settings app, under Notifications.</string>
+    <string name="ios_update_text">New versions come from the team\'s GitHub releases. iOS installs only apps signed for this phone, so install a new one the way you installed this one: AltStore, SideStore, Sideloadly or a developer account.</string>
+    <string name="ios_update_altstore">Install with AltStore</string>
+    <string name="ios_update_sidestore">Install with SideStore</string>
 </resources>

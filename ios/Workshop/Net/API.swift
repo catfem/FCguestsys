@@ -3,6 +3,8 @@ import Foundation
 extension Notification.Name {
     /// A call found the sign-in gone (401): the app shows the sign-in screen.
     static let signedOut = Notification.Name("org.frc8806.workshop.signedOut")
+    /// A student's phone found its link gone (a mentor unlinked it, or the student was deleted).
+    static let studentGone = Notification.Name("org.frc8806.workshop.studentGone")
 }
 
 /// The signed-in account.
@@ -78,6 +80,10 @@ final class API: @unchecked Sendable {
                 Cookies.shared.clearSession()
                 setSession(nil)
                 await MainActor.run { NotificationCenter.default.post(name: .signedOut, object: nil) }
+            }
+            if error.code == "phone_not_linked" && path.hasPrefix("/api/student/") {
+                Cookies.shared.clear(Cookies.student)
+                await MainActor.run { NotificationCenter.default.post(name: .studentGone, object: nil) }
             }
             throw error
         }
