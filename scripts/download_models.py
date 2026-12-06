@@ -22,9 +22,12 @@ import argparse
 import hashlib
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Next to this script: HTTPS with fallbacks for computers where Python cannot check certificates.
+import fetch
 
 ZOO = "opencv/opencv_zoo/main/models"
 MODELS = {
@@ -78,6 +81,16 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def fetch_into(name: str, url: str, target: Path) -> bool:
+    """Download `url` as `target`. False, after saying why, if it could not be downloaded."""
+    print(f"↓ {name} from {url}")
+    try:
+        fetch.download(url, target)
+    except fetch.DownloadError:
+        return False  # each way that failed has been printed
+    return True
+
+
 def candidate_urls(path: str) -> list[str]:
     owner_repo, rest = path.split("/main/", 1)
     return [
@@ -94,11 +107,7 @@ def download(name: str, path: str, expected: str, dest: Path) -> None:
 
     for url in candidate_urls(path):
         tmp = target.with_suffix(".part")
-        try:
-            print(f"↓ {name} from {url}")
-            urllib.request.urlretrieve(url, tmp)
-        except OSError as exc:
-            print(f"  failed: {exc}")
+        if not fetch_into(name, url, tmp):
             continue
         if sha256(tmp) != expected:
             print("  checksum mismatch, discarding")
@@ -118,11 +127,7 @@ def download_mobilefacenet(dest: Path) -> bool:
         return True
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         pack = Path(tmp) / "buffalo_sc.zip"
-        try:
-            print(f"↓ {MOBILEFACENET} from {BUFFALO_SC}")
-            urllib.request.urlretrieve(BUFFALO_SC, pack)
-        except OSError as exc:
-            print(f"  failed: {exc}")
+        if not fetch_into(MOBILEFACENET, BUFFALO_SC, pack):
             return False
         if sha256(pack) != BUFFALO_SC_SHA256:
             print("  checksum mismatch, discarding")
@@ -151,11 +156,7 @@ def download_liveness(dest: Path) -> bool:
             continue
         with tempfile.TemporaryDirectory(dir=dest) as tmp:
             pth = Path(tmp) / weights
-            try:
-                print(f"↓ {onnx} from {SILENT_FACE}{weights}")
-                urllib.request.urlretrieve(SILENT_FACE + weights, pth)
-            except OSError as exc:
-                print(f"  failed: {exc}")
+            if not fetch_into(onnx, SILENT_FACE + weights, pth):
                 ok = False
                 continue
             if sha256(pth) != weights_sha256:
@@ -190,6 +191,8 @@ def main() -> int:
         help="skip the anti-spoofing models; the kiosk then cannot tell photos from faces",
     )
     args = parser.parse_args()
+    # Each line as it is printed, also through a pipe (install.sh), so the progress shows.
+    sys.stdout.reconfigure(line_buffering=True)
 
     args.dest.mkdir(parents=True, exist_ok=True)
     for name, (path, checksum) in MODELS.items():

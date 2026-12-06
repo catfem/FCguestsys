@@ -668,6 +668,13 @@ python scripts/download_models.py
 This fetches YuNet, SFace and MobileFaceNet into `models/`. MobileFaceNet's licence allows non-commercial
 research only; add `--no-mobilefacenet` to skip it, and faces are recognised with SFace alone.
 
+When Python cannot check a site's certificate (`certificate verify failed: unable to get local issuer
+certificate`, common on a new Windows PC, which fetches missing root certificates only for its own
+programs), the script tries again with the operating system's own certificate check, then with Mozilla's
+list of certificates, then with `curl`, and last with PowerShell on Windows or `wget` elsewhere.
+Certificates are always checked, and so is every file's SHA-256, whatever downloaded it. Files already
+there are kept, so running it again only fetches what is missing.
+
 ```bash
 cp .env.example .env   # then set FC_ADMIN_PASSWORD and FC_SECRET_KEY
 ```
