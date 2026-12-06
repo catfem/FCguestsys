@@ -136,10 +136,12 @@ def test_windows_launcher(project):
     text = raw.decode("ascii")
     assert text.count("\r\n") == text.count("\n")  # CRLF throughout, as cmd.exe expects
     expected = (
-        r".venv\Scripts\python.exe -m uvicorn app.main:create_app --factory "
+        r".venv\Scripts\python.exe scripts\serve.py app.main:create_app --factory "
         r"--host 0.0.0.0 --port 8123 --proxy-headers >> data\server.log 2>&1"
     )
     assert expected in text and 'cd /d "%~dp0.."' in text
+    # install.ps1 stops a running server by matching its command line, launcher included.
+    assert "app.main:create_app" in expected and "--port 8123" in expected
 
     helper.TLS.mkdir(parents=True)
     (helper.TLS / "cert.pem").write_text("x")

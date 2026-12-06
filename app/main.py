@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import signal
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -38,6 +41,7 @@ from app.services.export import DataExport
 from app.services.learning import LearningMemory
 from app.services.people import PeopleService
 from app.services.presence import Presence
+from app.services.updates import Updates
 
 logger = logging.getLogger("fcguestsys")
 
@@ -184,6 +188,8 @@ def create_app(
         app.state.liveness_memory = LivenessMemory()
         app.state.learning = LearningMemory()
         app.state.login_throttle = LoginThrottle()
+        app.state.stop_server = stop_server
+        Updates(settings).clear_stale_request()
 
         if settings.kiosk_access == "open" and settings.public_url:
             logger.warning(
@@ -197,7 +203,11 @@ def create_app(
                 faces.liveness_description,
                 settings.liveness_threshold,
             )
-        watcher = asyncio.create_task(_closing_watch(db_engine, session_factory, faces, settings))
+        watcher = asyncio.create_task(
+            _closing_watch(
+                db_engine, session_factory, faces, settings, lambda: app.state.stop_server()
+            )
+        )
         yield
         watcher.cancel()
         db_engine.dispose()
@@ -297,12 +307,23 @@ class _Sessions:
         await (self.secure if secure else self.plain)(scope, receive, send)
 
 
+def stop_server() -> None:
+    """Stop this process as Ctrl+C would, so uvicorn shuts down cleanly; scripts/serve.py then
+    installs the update that was asked for and starts the server again."""
+    signal.raise_signal(signal.SIGINT)
+    # Should a connection keep the server from finishing, end it anyway.
+    force = threading.Timer(30, os._exit, args=(0,))
+    force.daemon = True
+    force.start()
+
+
 async def _closing_watch(
-    db_engine, session_factory, faces: FaceService, settings: Settings
+    db_engine, session_factory, faces: FaceService, settings: Settings, stop=stop_server
 ) -> None:
     """Every minute: note who is still in after midnight, sign out who never signed out (at the
-    end of the night), delete unregistered faces past their retention period, and save the
-    daily data export and backup once the night is over.
+    end of the night), delete unregistered faces past their retention period, save the daily
+    data export and backup once the night is over, and update the server at night when that
+    is on and nobody is in.
 
     Runs once at start-up (catches a server that was off at the time), then every minute.
     A failure is logged and retried next round; it never stops the server.
@@ -318,7 +339,18 @@ async def _closing_watch(
         backed_up = Backups(db_engine, settings).auto_backup()
         return late, signed_out, purged, exported, backed_up
 
+    def update_due() -> bool:
+        with session_factory() as db:
+            return Updates(settings).due(db)
+
     while True:
+        try:
+            if await run_in_threadpool(update_due):
+                await asyncio.sleep(1)
+                stop()
+                return
+        except Exception:
+            logger.exception("Checking for an update failed; will retry")
         try:
             late, signed_out, purged, exported, backed_up = await run_in_threadpool(run_once)
             if late:

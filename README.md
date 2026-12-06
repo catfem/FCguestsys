@@ -640,8 +640,65 @@ branch when they are not run from inside the project.
    the address changed (`FC_KIOSK_ACCESS=paired`), and link phones again if the server's address or
    certificate changed.
 
-Running the installer again in the same folder (to update) keeps the data; it saves a backup in
+Running the installer again in the same folder keeps the data; it saves a backup in
 `data/backups/` (`…-before-install.zip`) before changing anything, just in case.
+
+### Updating
+
+The server updates itself from GitHub, to the newest commit on `main` whose tests passed (CI). An admin
+sees it under *System → Updates*: the version running, the newest one, what changed, and **Update
+now**. With automatic updates on (the default), it updates at night instead: from `FC_UPDATE_TIME`
+(03:00) for two hours, once nobody is in and nobody has come or gone for 20 minutes. It asks GitHub
+every `FC_UPDATE_CHECK_HOURS` (6) and again when that window opens.
+
+An update:
+
+1. saves a backup, `data/backups/…-before-update.zip`;
+2. stops the server and updates the code: `git merge --ff-only` in a copy made with git, else that
+   version's files from GitHub's zip (the files it replaces are kept in `data/update/previous/`). The
+   data, the models, `.venv` and `.env` are never touched;
+3. installs the Python packages when `requirements.txt` changed, and downloads any new face models;
+4. starts the new version. The kiosk and the phones are without a server for about ten seconds.
+
+When a step fails, or the new version stops or does not answer within two minutes, the old version comes
+back by itself and the System page says why. The night update does not try that version again; it waits
+for a newer one (an admin can still start it). Updates change only the code: the database gains new
+tables and columns at start-up as always, and the old version still works with it.
+
+The server is started by its launcher, `scripts/serve.py`, which runs it and starts it again after an
+update. The installers set this up: on Windows the scheduled task and `data\run-server.cmd` (the
+installer's `-Start` still runs uvicorn directly, so that window does not update itself), on Linux and
+macOS the systemd service and `--start`. **A server installed before the launcher existed** starts
+uvicorn directly and cannot restart itself: run the installer again once. Until then the System page
+says so. By hand, start it the same way:
+
+```bash
+python scripts/serve.py app.main:create_app --factory --host 0.0.0.0 --port 8000 --proxy-headers
+```
+
+It does not update, and the System page says why, when the code was changed on the server, another
+branch is checked out, the copy has commits that are not on `main`, or git is missing for a copy made
+with git. In Docker, build the image again instead (`docker compose build` then `docker compose up -d`).
+
+From the server's shell (`apply` and `rollback` with the server stopped; the launcher does this itself):
+
+```bash
+python scripts/update.py check
+```
+
+```bash
+python scripts/update.py status
+```
+
+```bash
+python scripts/update.py apply
+```
+
+```bash
+python scripts/update.py rollback
+```
+
+Everything an update did is written to `data/update/update.log`.
 
 ### By hand
 
@@ -694,6 +751,9 @@ Names are Chinese or English to match `FC_DEFAULT_LANGUAGE`; pass `--lang en` or
 ```bash
 uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
 ```
+
+To have it update itself, start it with `python scripts/serve.py` followed by the same arguments
+instead of `uvicorn` (see [Updating](#updating)).
 
 Open <http://localhost:8000> for the kiosk and <http://localhost:8000/admin> for the admin panel.
 Interactive API docs are at <http://localhost:8000/docs>, from the workshop network only (through a
@@ -872,6 +932,17 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_SEASON_START` | empty | First day of "season" hours, e.g. `2026-09-01`. Empty means 1 September of the school year |
 | `FC_CLASS_GRACE_MINUTES` | `10` | Coming to a class more than this many minutes after it starts is *late*; leaving more than this before it ends is *left early* |
 
+**Updates** (see [Updating](#updating))
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `FC_AUTO_UPDATE` | `true` | Update at night when a new version passed its tests. The switch on the System page overrides it (saved in `data/update/settings.json`) |
+| `FC_UPDATE_TIME` | `03:00` | When the night's update may start (local time); it may start until two hours later, once nobody is in |
+| `FC_UPDATE_CHECK_HOURS` | `6` | How often the server asks GitHub for a new version (1 to 168) |
+| `FC_UPDATE_REPO` | `catfem/FCguestsys` | Where updates come from (`owner/name`), for a fork |
+| `FC_UPDATE_BRANCH` | `main` | The branch updates come from; the copy must be on it |
+| `FC_UPDATE_DIR` | `./data/update` | What the updater saves: what is available, the last update, its log |
+
 **Access and recognition**
 
 | Variable | Default | Description |
@@ -968,6 +1039,10 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/admin/backup` | admin role | A backup of everything, faces and accounts included (ZIP) |
 | `GET` | `/api/admin/backups` · `/backups/{name}` | admin role | Backups kept on the server (daily, before a restore, before an install) |
 | `POST` | `/api/admin/backups/restore` · `/backups/{name}/restore` | admin role | Replace everything with an uploaded or a kept backup; what was there is saved first |
+| `GET` | `/api/admin/update` | admin role | The version running, the newest one that passed CI, what changed, the last update |
+| `POST` | `/api/admin/update/check` | admin role | Ask GitHub again now (at most once a minute) |
+| `PATCH` | `/api/admin/update` | admin role | `{"auto": true}`: update automatically at night, or not |
+| `POST` | `/api/admin/update` | admin role | Update now: the server saves a backup, stops, updates and starts again |
 | `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
@@ -1011,6 +1086,7 @@ app/
     ledger.py          Calendar (per-day attendance, team days) and points
     export.py          Everything as CSV files in a ZIP; the daily automatic export
     backup.py          Backups that can be restored (faces included); the daily backup
+    updates.py         The server updating itself: what is available, Update now, at night
     accounts.py        Admin-panel accounts and roles, scrypt password hashes, temporary passwords
     kiosk_devices.py   Paired kiosk screens (FC_KIOSK_ACCESS=paired) and each one's cameras
   api/                 ── HTTP routers
@@ -1036,6 +1112,9 @@ android/                     Native Android admin app (Java, no libraries), buil
 scripts/install_helper.py    Install steps both installers share (.env, self-check, HTTPS, summary)
 scripts/accounts.py          List accounts, or reset a password, from the server's terminal
 scripts/download_models.py   Fetch the ONNX models
+scripts/fetch.py             Downloads that survive certificate problems (OS check, certifi, curl, ...)
+scripts/serve.py             The launcher: runs the server, installs updates between runs
+scripts/update.py            check | apply | rollback | status: updates from GitHub (CI must pass)
 scripts/minifasnet.py        Turn the anti-spoofing networks' PyTorch weights into ONNX (no PyTorch)
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code

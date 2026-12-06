@@ -528,3 +528,15 @@ body:not([data-role="admin"]) [data-requires="admin"] { display: none !important
   .thread-break { display: block; flex-basis: 100%; height: 0; } /* back on its own line, the name keeps its room */
   .thread-head { flex-wrap: wrap; }
 }
+
+/* System → Updates */
+.update-status { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s4) 0; border-bottom: 1px solid var(--rule); }
+.update-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.update-note { margin: var(--s3) 0 0; padding: var(--s3) var(--s4); border-left: 3px solid var(--accent); background: var(--accent-wash); }
+.update-restarting { margin: var(--s3) 0 0; font-weight: 600; }
+.update-changes-title { margin: var(--s4) 0 var(--s2); }
+.update-changes li { display: grid; grid-template-columns: 7ch minmax(0, 1fr); gap: var(--s3); padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.update-changes li span:last-child { overflow-wrap: anywhere; }
+.update-last { margin: var(--s4) 0 0; }
+.update-auto { margin-top: var(--s4); }
+.update-auto .field-hint { margin: var(--s2) 0 0; }

@@ -64,6 +64,16 @@ class Settings(BaseSettings):
     # backup_dir, this many kept (0 turns them off; the download on the System page always works).
     auto_backup_days: int = Field(7, ge=0, le=365)
     backup_dir: Path = PROJECT_ROOT / "data" / "backups"
+    # Updates (scripts/update.py, run by scripts/serve.py): the newest commit on update_branch of
+    # update_repo (GitHub) whose CI passed. With auto_update the server installs it itself, from
+    # update_time for two hours, on a night when nobody is in. The admin panel can turn that off
+    # (its choice is kept in update_dir) and start an update at any time.
+    auto_update: bool = True
+    update_time: time = time(3, 0)
+    update_repo: str = "catfem/FCguestsys"
+    update_branch: str = "main"
+    update_check_hours: int = Field(6, ge=1, le=168)
+    update_dir: Path = PROJECT_ROOT / "data" / "update"
     # First day counted in "season" hours. Empty means 1 September of the current school year
     # (the FRC season runs from fall planning through the spring regionals).
     season_start: date | None = None
@@ -170,6 +180,20 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"FC_LIVENESS_MODELS: {exc}. Example: {DEFAULT_LIVENESS} (or off)"
             ) from exc
+        return value
+
+    @field_validator("update_repo")
+    @classmethod
+    def _repo_name(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", value):
+            raise ValueError("FC_UPDATE_REPO: use owner/name, e.g. catfem/FCguestsys")
+        return value
+
+    @field_validator("update_branch")
+    @classmethod
+    def _branch_name(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_./-]+", value) or value.startswith(("-", "/")):
+            raise ValueError("FC_UPDATE_BRANCH: a branch name such as main")
         return value
 
     @field_validator("timezone")

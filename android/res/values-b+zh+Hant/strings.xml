@@ -102,6 +102,10 @@
     <string name="error_cloudflare_ip">伺服器位址是 IP 數字，Cloudflare 拒絕連線（錯誤 1003）。請改用名稱，例如 https://8806.example.org。</string>
     <string name="error_tunnel_down">通往工作室伺服器的通道沒有連線（Cloudflare 錯誤 1033）。工作室電腦上的 cloudflared 有在執行嗎？</string>
     <string name="error_cloudflare_blocked">Cloudflare 的機器人檢查擋下了 App。導師可以為 /api/ 關閉 Bot Fight Mode（見 README）。</string>
+    <string name="error_update_unsupervised">伺服器不是由啟動程式啟動的，更新後無法自行重新啟動。請重新執行一次安裝程式。</string>
+    <string name="error_update_blocked">這份伺服器程式無法自行更新（見管理介面的「系統 → 更新」）。</string>
+    <string name="error_update_none">沒有較新的版本可以安裝。</string>
+    <string name="error_update_pending">更新已經開始了。</string>
     <string name="error_username_taken">帳號 %1$s 已有人使用。</string>
     <string name="error_invalid_username">帳號須為 2–40 個小寫英文字母、數字、點、連字號或底線。</string>
     <string name="error_last_admin">至少要保留一位啟用中的管理員。</string>

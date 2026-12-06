@@ -106,6 +106,128 @@ function backupSection(info, backups, reload) {
       : emptyLine(backups.keep_days ? t('admin.backup.none', { time: info.auto_sign_out_time }) : t('admin.backup.autoOff')));
 }
 
+const shortCommit = (commit) => (commit ? commit.slice(0, 7) : '—');
+const versionText = (version) => (version
+  ? [shortCommit(version.commit), version.date && formatStamp(version.date)].filter(Boolean).join(' · ')
+  : t('admin.update.unknown'));
+const blockedText = (update, reason) => t(`admin.update.blocked.${reason}`, { branch: update.branch });
+const BLOCKED = ['docker', 'local_changes', 'other_branch', 'diverged', 'git_missing'];
+
+/** What the last update did: "Updated from a1b2c3d to e4f5a6b today 03:12 (automatically)." */
+function lastUpdateText(update) {
+  const last = update.last;
+  if (!last) return null;
+  const when = last.at ? formatStamp(last.at) : '';
+  if (last.result === 'updated') {
+    const how = last.automatic ? t('admin.update.automatically') : t('admin.update.byName', { name: last.by ?? '—' });
+    return t('admin.update.lastUpdated', { from: shortCommit(last.from_commit), to: shortCommit(last.to_commit), when, how });
+  }
+  if (last.result === 'rolled_back') return t('admin.update.lastRolledBack', { to: shortCommit(last.to_commit), when });
+  const why = BLOCKED.includes(last.reason)
+    ? blockedText(update, last.reason)
+    : (['unreachable', 'none', 'backup', 'code'].includes(last.reason) ? t(`admin.update.reason.${last.reason}`) : last.message ?? '');
+  return t('admin.update.lastFailed', { when, why });
+}
+
+/** After "Update now": wait until the server has gone down and come back, then reload. */
+async function reloadWhenBack() {
+  const started = Date.now();
+  let wentDown = false;
+  while (Date.now() - started < 15 * 60 * 1000) {
+    await new Promise((resolve) => { setTimeout(resolve, 3000); });
+    let up = false;
+    try { up = (await fetch('/api/health', { cache: 'no-store' })).ok; } catch { up = false; }
+    if (!up) wentDown = true;
+    if (up && (wentDown || Date.now() - started > 90 * 1000)) break;
+  }
+  window.location.reload();
+}
+
+/**
+ * Updating the server itself from GitHub (scripts/update.py): what is installed, what is new,
+ * "Update now" and automatic updates at night. Admins only; null `update`: no section.
+ */
+function updateSection(update, reload) {
+  if (!update) return null;
+  const blocked = update.kind === 'docker' ? 'docker' : update.blocked;
+  const notes = [];
+  if (!update.supervised && update.kind !== 'docker') notes.push(t('admin.update.unsupervised'));
+  if (blocked) notes.push(blockedText(update, blocked));
+  if (update.check_error) notes.push(t('admin.update.checkError', { error: update.check_error }));
+
+  const stateText = update.state === 'available'
+    ? t('admin.update.available', { count: update.changes.length })
+    : t({ up_to_date: 'admin.update.upToDate', newer: 'admin.update.newer', diverged: 'admin.update.diverged' }[update.state] ?? 'admin.update.unknownState');
+
+  const check = h('button', { class: 'btn btn-sm btn-quiet', type: 'button' }, t('admin.update.checkButton'));
+  check.addEventListener('click', () => withBusy(check, async () => {
+    try { await reload(await api.post('/api/admin/update/check')); } catch (err) { toast(errorText(err), 'error'); }
+  }));
+
+  const canUpdate = update.state === 'available' && !blocked && update.supervised && !update.pending;
+  const start = canUpdate && h('button', { class: 'btn btn-sm btn-primary', type: 'button' }, t('admin.update.updateButton'));
+  const restarting = h('p', { class: 'update-restarting', role: 'status', hidden: !update.pending }, t('admin.update.restarting'));
+  if (start) {
+    start.addEventListener('click', async () => {
+      const yes = await confirmDialog({
+        title: t('admin.update.confirmTitle', { commit: shortCommit(update.latest?.commit) }),
+        message: t('admin.update.confirmText'),
+        confirmText: t('admin.update.confirm'),
+      });
+      if (!yes) return;
+      await withBusy(start, async () => {
+        try {
+          await api.post('/api/admin/update');
+          restarting.hidden = false;
+          start.disabled = true;
+          check.disabled = true;
+          reloadWhenBack();
+        } catch (err) { toast(errorText(err), 'error', 10000); }
+      });
+    });
+  }
+  if (update.pending) reloadWhenBack();
+
+  const auto = h('input', { type: 'checkbox', id: 'update-auto', checked: update.auto });
+  auto.addEventListener('change', async () => {
+    auto.disabled = true;
+    try {
+      await reload(await api.patch('/api/admin/update', { auto: auto.checked }));
+      toast(t('admin.update.autoSaved'), 'success');
+    } catch (err) {
+      auto.checked = !auto.checked;
+      toast(errorText(err), 'error');
+    } finally { auto.disabled = false; }
+  });
+
+  const last = lastUpdateText(update);
+  return h('section', {},
+    sectionHead(t('admin.update.title'), h('span', { class: 'eyebrow' }, update.auto
+      ? t('admin.update.autoOn', { time: update.auto_time })
+      : t('admin.update.autoOff'))),
+    h('p', { class: 'muted small section-note' }, t('admin.update.note', { repo: update.repo, branch: update.branch })),
+    facts([
+      [t('admin.update.current'), null, versionText(update.current)],
+      [t('admin.update.latest'), null, versionText(update.latest)],
+      [t('admin.update.checked'), null, update.checked_at ? formatStamp(update.checked_at) : t('admin.update.never')],
+    ]),
+    h('div', { class: 'update-status' },
+      h('strong', {}, stateText),
+      h('div', { class: 'update-buttons' }, check, start)),
+    restarting,
+    notes.map((note) => h('p', { class: 'update-note small' }, note)),
+    update.state === 'available' && update.changes.length > 0 && h('div', {},
+      h('h4', { class: 'eyebrow update-changes-title' }, t('admin.update.changes')),
+      h('ul', { class: 'update-changes' }, update.changes.map((change) => h('li', {},
+        h('span', { class: 'mono small muted' }, shortCommit(change.commit)),
+        h('span', {}, change.title))))),
+    last && h('p', { class: 'muted small update-last' }, last,
+      update.last?.result === 'rolled_back' && update.last.message ? ` ${update.last.message}` : ''),
+    h('div', { class: 'update-auto' },
+      h('label', { class: 'toggle', for: 'update-auto' }, auto, t('admin.update.autoToggle')),
+      h('p', { class: 'field-hint' }, t('admin.update.autoHint', { time: update.auto_time }))));
+}
+
 const facts = (rows) => h('dl', { class: 'facts-list' },
   rows.filter(Boolean).map(([label, env, value]) => h('div', {},
     h('dt', {}, label, env && h('code', {}, env)),
@@ -327,6 +449,14 @@ export default {
       api.get('/api/admin/exports', null, { signal }),
     ]);
     let backups = await listBackups();
+    let update = await api.get('/api/admin/update', null, { signal }).catch((err) => {
+      if (err?.code === 'admin_only') return null; // mentors and viewers: no updates
+      throw err;
+    });
+    const reloadUpdate = async (latest) => {
+      update = latest;
+      render();
+    };
     let devices = await api.get('/api/admin/kiosk-devices', null, { signal });
     const reloadDevices = async () => {
       devices = await api.get('/api/admin/kiosk-devices', null, { signal });
@@ -396,6 +526,7 @@ export default {
             h('span', { class: 'mono small muted' }, fileSize(a.size)))))
           : emptyLine(exports.keep_days ? t('admin.system.exportNone', { time: info.auto_sign_out_time }) : t('admin.system.exportAutoOff'))),
       backupSection(info, backups, reloadBackups),
+      updateSection(update, reloadUpdate),
       h('section', {},
         sectionHead(t('admin.system.maintenance')),
         h('ul', { class: 'actions-list' },

@@ -39,8 +39,8 @@ ANDROID_HOME=~/Android/Sdk ./android/build.sh      # or set ANDROID_PLATFORM and
 ```
 
 Other tools: `python -m app.backup save|restore FILE|list` (backups), `scripts/accounts.py` (accounts
-from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` / `install.cmd`
-(installers). The `pip-audit` dependency audit last found nothing; it is not in CI.
+from a shell), `python scripts/update.py check|apply|rollback|status` (server updates),
+`./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` / `install.cmd` (installers). The `pip-audit` dependency audit last found nothing; it is not in CI.
 
 ## What the system does
 
@@ -91,6 +91,10 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
   messages) with only the student's own hours, visits, points, classes and absences, how many are in
   (counts), and announcements. `LateNightJob` on their phone notifies sign-ins and sign-outs (under
   2 h old), announcements and mentors' answers; the first check after linking only takes note.
+- **Updates**: the server updates itself from GitHub (System → Updates, or at night when nobody is
+  in), backing up first and going back when the new version doesn't start. Downloads (models,
+  cloudflared) fall back past certificate errors (`scripts/fetch.py`: OS check, certifi, curl,
+  PowerShell/wget), always verifying.
 - **Data out**: daily ZIP of CSVs (`FC_AUTO_EXPORT_DAYS`=14 kept) and daily full backups
   (`FC_AUTO_BACKUP_DAYS`=7 kept) in `data/`. A backup holds everything (faces, embeddings, accounts)
   and can be restored on the same or a new server; installers back up before changing an install
@@ -102,8 +106,8 @@ from a shell), `./tunnel.sh` / `tunnel.cmd` (Cloudflare Tunnel), `./install.sh` 
 every embedding into an in-memory index (`app/core/index.py`), and keeps per-process state on
 `app.state` (sightings, liveness and learning memory, login throttle). So the server is a single
 process: never multiple workers, and data changed behind its back (a CLI restore) needs a restart.
-`_closing_watch` runs every minute: late-night notes, auto sign-out, purging old captures, the daily
-export and the daily backup. A failure is logged and retried.
+`_closing_watch` runs every minute: the night update check, late-night notes, auto sign-out, purging
+old captures, the daily export and the daily backup. A failure is logged and retried.
 
 - `app/api/*` routers stay thin. Rules live in `app/services/*` and face code in `app/core/*`.
   Permissions come from dependencies in `app/api/deps.py` (`AccountDep`, `require_account` (viewers
@@ -138,6 +142,16 @@ export and the daily backup. A failure is logged and retried.
   `format_version` 1, app version, table counts) and `tables/<name>.jsonl`. Enums are encoded by value,
   bytes as base64, datetimes in ISO format. A restore runs in one transaction after saving a
   `before-restore` backup, resets Postgres sequences, and must keep reading older backups.
+- Self-update: the installers start `scripts/serve.py` (the launcher), which runs uvicorn with
+  `FC_SUPERVISED=1`. `app/services/updates.py` only asks: it writes `data/update/request.json` and
+  stops the server (`app.state.stop_server`, SIGINT); the launcher then runs `scripts/update.py apply`
+  (backup, `git merge --ff-only` or GitHub's zip, pip only if requirements changed, models, an import
+  check) and starts the new version, undoing it (`rollback`) if it exits or doesn't answer
+  `/api/health` within 120 s. Only commits on `FC_UPDATE_BRANCH` whose `ci.yml` run passed are
+  offered. At night (`FC_UPDATE_TIME`, 2 h window, nobody in, 20 min without events) it asks by
+  itself, never retrying a version that failed. State lives in `data/update/` (available, state,
+  settings, update.log). `update.py` and `fetch.py` use the standard library only, since they run
+  while the packages may be changing. Tests set `auto_update=False`.
 - Accounts: scrypt hashes, a dummy hash for unknown usernames, temporary passwords
   (`xxxx-xxxx-xxxx`) that must be changed. Changing a password, role or status bumps
   `session_version`, which ends other sessions. Sessions are a signed `fc_admin` cookie (8 h).
@@ -201,7 +215,8 @@ Robolectric screenshot harness kept outside the repo.
 scheduled task, launched by `install.cmd`) share `scripts/install_helper.py`. They create the venv,
 download models, write `.env` (mode 600, a generated `FC_SECRET_KEY`), optionally set up HTTPS with a
 self-signed certificate (`--https`), `--public-url` (sets `FC_PUBLIC_URL` and paired kiosks), and
-`--restore`. `install.ps1` is Authenticode-signed with `install-signing.cer`, and CI checks the
+`--restore`. Both start the server through `scripts/serve.py` (Windows: `data/run-server.cmd`, written
+by `install_helper.py`; `install.ps1 -Start` still runs uvicorn directly). `install.ps1` is Authenticode-signed with `install-signing.cer`, and CI checks the
 signature on Windows. Any edit breaks it until a maintainer signs it again (osslsigncode or
 `Set-AuthenticodeSignature`, see CONTRIBUTING.md). Keep it ASCII with CRLF (`.gitattributes`). Docker:
 `Dockerfile` and `compose.yaml`.

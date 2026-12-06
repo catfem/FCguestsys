@@ -105,6 +105,10 @@
     <string name="error_cloudflare_ip">Cloudflare refused the address because it is an IP number (error 1003). Set the server to its name, such as https://8806.example.org.</string>
     <string name="error_tunnel_down">The tunnel to the workshop server is not connected (Cloudflare error 1033). Is cloudflared running on the workshop PC?</string>
     <string name="error_cloudflare_blocked">Cloudflare\'s bot check stopped the app. A mentor can turn off Bot Fight Mode for /api/ (see the README).</string>
+    <string name="error_update_unsupervised">The server was not started by its launcher, so it cannot start again after an update. Run the installer again once.</string>
+    <string name="error_update_blocked">This copy of the server cannot update itself (see System, Updates, in the admin panel).</string>
+    <string name="error_update_none">There is no newer version to install.</string>
+    <string name="error_update_pending">An update is already starting.</string>
     <string name="error_username_taken">The username %1$s is taken.</string>
     <string name="error_invalid_username">Usernames are 2–40 lowercase letters, digits, dots, dashes or underscores.</string>
     <string name="error_last_admin">There must always be at least one active admin.</string>
