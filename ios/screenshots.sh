@@ -11,7 +11,9 @@
 # app still runs after each screen (no crash; crash reports are copied next to the pictures), both
 # QR links were used, every screen's data reached the server, and the server never answered 5xx.
 # Each picture is taken once the server has answered what its screen loads (at most 60 s).
-# Problems are printed as GitHub annotations.
+# Problems are printed as GitHub annotations. When a screen does not load, it says what the server
+# answered during that launch and saves the app's own log (NAME.log next to the pictures); after any
+# problem, it prints the server's log split by launch, so the job log shows what each screen asked.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -82,6 +84,9 @@ problem() {
 
 log="$work/server.log"
 lines() { wc -l < "$log" | tr -d ' '; }
+since() { # since LINE: what the server answered after line LINE, one "GET /path 200" a line
+  tail -n "+$(($1 + 1))" "$log" | sed -nE 's/.*"([A-Z]+ [^ ]+) HTTP\/[0-9.]+" ([0-9]{3}).*/\1 \2/p'
+}
 answered() { # answered FROM REQUEST: the server answered GET REQUEST (a regex) with 200 after line FROM
   tail -n "+$(($1 + 1))" "$log" | grep -qE "\"GET $2 HTTP/[0-9.]+\" 200"
 }
@@ -100,22 +105,38 @@ quiet() { # wait until the server has answered nothing new for 2 s (photos, the 
   return 0
 }
 
+launch_names=() launch_starts=() launch_ends=() # each launch and its lines of the server's log
+
+app_log() { # app_log NAME SINCE: the app's own log since SINCE (the Mac's clock) into $out/NAME.log
+  xcrun simctl spawn "$device" log show --start "$2" --style compact \
+    --predicate 'process == "Workshop"' > "$out/$1.log" 2>&1 || true
+  echo "::group::The app's log on $1 (last 40 lines; all of it in $1.log with the pictures)"
+  tail -n 40 "$out/$1.log"
+  echo "::endgroup::"
+}
+
 # A fixed wait is not enough: on a busy CI Mac the app sometimes takes far longer to start, and a
 # picture taken (and the app stopped) before its data came shows a half-loaded screen.
 shoot() { # shoot NAME LANGUAGE [launch arguments...]; with LOADS=<request regex>, waits for its answer
-  local name="$1" language="$2" pid start waited=0
+  local name="$1" language="$2" pid start started_at seen waited=0
   shift 2
   local locale="en_US"
   [[ "$language" == "zh-Hant" ]] && locale="zh_TW"
   xcrun simctl terminate "$device" "$app_id" 2> /dev/null || true
   start="$(lines)"
+  started_at="$(date '+%Y-%m-%d %H:%M:%S')"
+  launch_names+=("$language-$name")
+  launch_starts+=("$start")
   # "org.frc8806.workshop: 12345": a simulator app is a process on the Mac itself.
   pid="$(xcrun simctl launch "$device" "$app_id" -AppleLanguages "($language)" -AppleLocale "$locale" \
     -noPrompts YES "$@" | awk '{print $NF}')"
   if [[ -n "${LOADS:-}" ]]; then
     until answered "$start" "$LOADS"; do
       if ((waited >= 120)); then
-        problem "iOS screenshots: $language-$name did not load (no answer to GET $LOADS within 60 s)"
+        # What the app did ask for: nothing at all, 401s (signed out), or other screens' requests.
+        seen="$(since "$start" | awk 'NR <= 8 { printf "%s%s", (NR > 1 ? ", " : ""), $0 } END { if (NR > 8) printf ", and %d more", NR - 8 }')"
+        problem "iOS screenshots: $language-$name did not load (no answer to GET $LOADS within 60 s; the server answered: ${seen:-nothing})"
+        app_log "$language-$name" "$started_at"
         break
       fi
       sleep 0.5
@@ -127,6 +148,7 @@ shoot() { # shoot NAME LANGUAGE [launch arguments...]; with LOADS=<request regex
     sleep 7 # screens that load nothing from the server
   fi
   xcrun simctl io "$device" screenshot "$out/$language-$name.png" > /dev/null
+  launch_ends+=("$(lines)")
   if kill -0 "$pid" 2> /dev/null; then
     echo "  $language-$name"
   else
@@ -236,6 +258,23 @@ PY
 done
 
 if (( ${#problems[@]} )); then
+  # Which requests came during each launch, and which after its picture (the app until the next
+  # launch stopped it, and this script's own: QR links, linked phones).
+  echo "::group::The server's log, by launch"
+  for i in "${!launch_names[@]}"; do
+    next="${launch_starts[$((i + 1))]:-$(lines)}"
+    echo "--- ${launch_names[$i]}"
+    if ((launch_ends[i] > launch_starts[i])); then
+      sed -n "$((launch_starts[i] + 1)),${launch_ends[i]}p" "$log"
+    else
+      echo "(nothing)"
+    fi
+    if ((next > launch_ends[i])); then
+      echo "--- after the picture of ${launch_names[$i]}"
+      sed -n "$((launch_ends[i] + 1)),${next}p" "$log"
+    fi
+  done
+  echo "::endgroup::"
   printf '%s\n' "${problems[@]}" >&2
   exit 1
 fi
