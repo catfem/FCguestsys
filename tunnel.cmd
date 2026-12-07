@@ -2,11 +2,13 @@
 rem Publish the workshop server on the internet through a Cloudflare Tunnel (Windows).
 rem Run install.cmd first. See README.md, "Deploying".
 rem
-rem   tunnel.cmd                    a temporary https://<words>.trycloudflare.com address, until
-rem                                 this window closes (double-click to start it)
 rem   tunnel.cmd --token TOKEN --url https://8806.example.org
 rem                                 your own address, as a service that starts at boot (run the
 rem                                 Command Prompt as administrator)
+rem   tunnel.cmd                    check that tunnel; with none yet, ask for the token and address
+rem                                 and set it up. With FC_ALLOW_QUICK_TUNNEL=true in .env (for a
+rem                                 demonstration): a temporary https://<words>.trycloudflare.com
+rem                                 address instead, until this window closes
 rem   tunnel.cmd --check https://8806.example.org
 rem                                 check that API GET and POST reach the server through it
 rem   tunnel.cmd --help             everything else

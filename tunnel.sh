@@ -2,9 +2,12 @@
 # Publish the workshop server on the internet through a Cloudflare Tunnel (Linux, macOS).
 # Run ./install.sh first. See README.md, "Deploying".
 #
-#   ./tunnel.sh                     a temporary https://<words>.trycloudflare.com address, until Ctrl+C
 #   ./tunnel.sh --token TOKEN --url https://8806.example.org
 #                                   your own address, as a service that starts at boot
+#   ./tunnel.sh                     check that tunnel; with none yet, ask for the token and address
+#                                   and set it up. With FC_ALLOW_QUICK_TUNNEL=true in .env (for a
+#                                   demonstration): a temporary https://<words>.trycloudflare.com
+#                                   address instead, until Ctrl+C
 #   ./tunnel.sh --check https://8806.example.org
 #                                   check that API GET and POST reach the server through it
 #   ./tunnel.sh --help              everything else

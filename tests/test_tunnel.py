@@ -8,6 +8,7 @@ import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -48,8 +49,8 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-@pytest.fixture
-def live_server(settings):
+@contextmanager
+def serve(settings):
     """The real app on a real port, as cloudflared would reach it."""
     port = free_port()
     server = uvicorn.Server(
@@ -63,9 +64,17 @@ def live_server(settings):
     while not server.started:
         assert time.monotonic() < deadline, "the server did not start"
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
-    thread.join(10)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
+
+
+@pytest.fixture
+def live_server(settings):
+    with serve(settings) as url:
+        yield url
 
 
 # ------------------------------------------------------------- cloudflared
@@ -316,6 +325,7 @@ def quick_setup(tmp_path, monkeypatch):
     monkeypatch.setattr(helper, "ENV", tmp_path / ".env")
     monkeypatch.setenv("HOME", str(tmp_path))  # no ~/.cloudflared/config.yml of this machine
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(tunnel, "server_takes_quick", lambda local: True)
     checked = []
     monkeypatch.setattr(tunnel, "check", lambda url, **_: checked.append(url) or True)
     return checked
@@ -414,3 +424,127 @@ def test_cors_origins_must_be_origins():
     with pytest.raises(ValidationError, match="FC_CORS_ORIGINS"):
         Settings(cors_origins="https://example.org/api")
     assert Settings(cors_origins="https://a.org, *").cors_origin_list == ["https://a.org", "*"]
+
+
+# ------------------------------------------------- the server's own tunnel first
+TOKEN = "eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJhYmNkZWYiLCJzIjoiWldGemRHVnlJR1ZuWnc9PSJ9"
+
+
+@pytest.fixture
+def no_tunnel_yet(tmp_path, monkeypatch):
+    """A fresh install: an empty .env, cloudflared and the server pretended (nothing installed)."""
+    env = tmp_path / ".env"
+    monkeypatch.setattr(helper, "ENV", env)
+    monkeypatch.delenv("FC_ALLOW_QUICK_TUNNEL", raising=False)
+    monkeypatch.setattr(tunnel, "ensure_cloudflared", lambda allow_install: Path("cloudflared"))
+    monkeypatch.setattr(tunnel, "local_server", lambda port: "http://localhost:8000")
+    ran = {}
+    monkeypatch.setattr(tunnel, "named", lambda args, *_: ran.setdefault("named", args) and 0)
+    monkeypatch.setattr(tunnel, "quick", lambda args, *_: ran.setdefault("quick", args) and 0)
+    return env, ran
+
+
+@pytest.mark.parametrize(
+    ("environ", "dotenv", "allowed"),
+    [
+        (None, None, False),
+        (None, "true", True),
+        (None, "yes", True),
+        (None, "1", True),
+        (None, "false", False),
+        ("false", "true", False),  # the environment comes first, as for the server
+        ("on", None, True),
+    ],
+)
+def test_quick_tunnels_are_off_unless_the_setting_says_so(
+    no_tunnel_yet, monkeypatch, environ, dotenv, allowed
+):
+    env, _ = no_tunnel_yet
+    if dotenv is not None:
+        env.write_text(f"FC_ALLOW_QUICK_TUNNEL={dotenv}\n", encoding="utf-8")
+    if environ is not None:
+        monkeypatch.setenv("FC_ALLOW_QUICK_TUNNEL", environ)
+    assert tunnel.quick_allowed() is allowed
+    assert Settings(_env_file=env).allow_quick_tunnel is allowed
+
+
+def test_without_a_token_it_checks_the_servers_own_tunnel(no_tunnel_yet, monkeypatch, capsys):
+    env, ran = no_tunnel_yet
+    env.write_text("FC_PUBLIC_URL='https://8806.example.org'\n", encoding="utf-8")
+    monkeypatch.setattr(tunnel, "ensure_cloudflared", lambda **_: pytest.fail("no install"))
+    checked = []
+    monkeypatch.setattr(tunnel, "check", lambda url, **_: checked.append(url) or True)
+    assert tunnel.main([]) == 0
+    assert checked == ["https://8806.example.org"] and not ran
+    assert "The tunnel works." in capsys.readouterr().out
+
+    monkeypatch.setattr(tunnel, "check", lambda url, **_: False)
+    assert tunnel.main([]) == 1
+    assert "--token <TOKEN> --url https://8806.example.org" in capsys.readouterr().out
+
+
+def test_without_a_tunnel_or_a_terminal_it_says_how_to_make_one(no_tunnel_yet, monkeypatch, capsys):
+    _, ran = no_tunnel_yet
+    monkeypatch.setattr(tunnel, "interactive", lambda: False)
+    assert tunnel.main([]) == 1
+    err = capsys.readouterr().err
+    assert "no tunnel of its own" in err and "--token <TOKEN>" in err
+    assert "FC_ALLOW_QUICK_TUNNEL=true" in err and not ran
+
+
+def test_without_a_tunnel_it_asks_for_one_and_sets_it_up(no_tunnel_yet, monkeypatch, capsys):
+    _, ran = no_tunnel_yet
+    monkeypatch.setattr(tunnel, "interactive", lambda: True)
+    secrets = iter(["not a token", f"sudo cloudflared service install {TOKEN}"])
+    monkeypatch.setattr(tunnel, "read_secret", lambda prompt: next(secrets))
+    monkeypatch.setattr(tunnel, "read_line", lambda prompt: "8806.example.org")
+    assert tunnel.main([]) == 0
+    assert "quick" not in ran
+    assert ran["named"].token == TOKEN and ran["named"].url == "https://8806.example.org"
+    captured = capsys.readouterr()
+    assert "Create a tunnel" in captured.out and "not a tunnel token" in captured.err
+
+
+def _end_of_input(prompt):
+    raise EOFError
+
+
+@pytest.mark.parametrize("read", [lambda prompt: "", _end_of_input], ids=["empty", "ctrl-d"])
+def test_asking_stops_without_an_answer(no_tunnel_yet, monkeypatch, capsys, read):
+    _, ran = no_tunnel_yet
+    monkeypatch.setattr(tunnel, "interactive", lambda: True)
+    monkeypatch.setattr(tunnel, "read_secret", read)
+    assert tunnel.main([]) == 1
+    assert not ran and "no tunnel of its own" in capsys.readouterr().err
+
+
+def test_a_quick_tunnel_only_when_turned_on(no_tunnel_yet):
+    env, ran = no_tunnel_yet
+    env.write_text("FC_ALLOW_QUICK_TUNNEL=true\n", encoding="utf-8")
+    assert tunnel.main([]) == 0
+    assert "quick" in ran and "named" not in ran
+
+
+def test_a_quick_tunnel_stops_while_the_server_still_refuses_it(
+    tmp_path, monkeypatch, capsys, quick_setup
+):
+    monkeypatch.setattr(tunnel, "server_takes_quick", lambda local: False)
+    monkeypatch.setattr(tunnel.subprocess, "Popen", lambda *a, **k: pytest.fail("no cloudflared"))
+    args = tunnel.build_parser().parse_args([])
+    assert tunnel.quick(args, Path("cloudflared"), "http://localhost:8000") == 1
+    captured = capsys.readouterr()
+    assert "reads .env only when it starts" in captured.err and "Restart" in captured.out
+
+
+def test_asks_the_running_server_whether_it_takes_quick_tunnels(settings):
+    with serve(settings) as url:
+        assert tunnel.server_takes_quick(url) is False
+    with serve(settings.model_copy(update={"allow_quick_tunnel": True})) as url:
+        assert tunnel.server_takes_quick(url) is True
+    assert tunnel.server_takes_quick(f"http://127.0.0.1:{free_port()}") is True  # cannot tell
+
+
+def test_check_explains_the_servers_refusal():
+    body = b'{"detail": "Quick tunnels are off", "code": "quick_tunnel_off", "params": {}}'
+    answer = tunnel.Answer(403, {"content-type": "application/json"}, body)
+    assert tunnel.explain(answer, "https://brave-robot.trycloudflare.com") == tunnel.QUICK_OFF

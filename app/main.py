@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import cv2
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
@@ -30,7 +30,7 @@ from app.core.liveness import load_checker
 from app.core.recognizers import MODELS, SFACE
 from app.core.service import LivenessScorer
 from app.database import create_db_engine, create_session_factory, upgrade_schema
-from app.security import LoginThrottle, on_local_network
+from app.security import LoginThrottle, on_local_network, through_quick_tunnel
 from app.services.access import LivenessMemory, Sightings
 from app.services.accounts import AccountService
 from app.services.attendance import Attendance
@@ -62,6 +62,25 @@ SECURITY_HEADERS = {
 HSTS = "max-age=31536000"
 API_DOCS = ("/docs", "/redoc", "/openapi.json")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+QUICK_TUNNEL_OFF = (
+    "Quick tunnels (temporary trycloudflare.com addresses) are turned off on this server. Use its "
+    "own address. Whoever runs the server can turn them on for a demonstration with "
+    "FC_ALLOW_QUICK_TUNNEL=true in .env."
+)
+# A browser opening a page at the quick address: no scripts or styles (they would be refused too).
+QUICK_TUNNEL_OFF_PAGE = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick tunnels are off</title></head>
+<body>
+<h1>Quick tunnels are off</h1>
+<p>{QUICK_TUNNEL_OFF}</p>
+<h1 lang="zh-Hant">快速通道已關閉</h1>
+<p lang="zh-Hant">這台伺服器不接受快速通道（trycloudflare.com 的臨時位址）。\
+請使用伺服器自己的位址。\
+管理伺服器的人可以在 .env 設定 FC_ALLOW_QUICK_TUNNEL=true，暫時開啟它來展示。</p>
+</body></html>
+"""
 
 
 def cross_site(request: Request, settings: Settings) -> bool:
@@ -231,6 +250,16 @@ def create_app(
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         api_docs = request.url.path.startswith(API_DOCS)
+        if not settings.allow_quick_tunnel and through_quick_tunnel(request):
+            # A quick tunnel's address changes every start: publish with a named tunnel instead.
+            if request.url.path.startswith("/api/"):
+                body = {"detail": QUICK_TUNNEL_OFF, "code": "quick_tunnel_off", "params": {}}
+                response = JSONResponse(body, status_code=403)
+            else:
+                response = HTMLResponse(QUICK_TUNNEL_OFF_PAGE, status_code=403)
+            for header, value in SECURITY_HEADERS.items():
+                response.headers.setdefault(header, value)
+            return response
         if api_docs and not on_local_network(request):
             # The full list of endpoints is for whoever runs the server, not for the internet.
             return JSONResponse({"detail": "Not Found"}, status_code=404)

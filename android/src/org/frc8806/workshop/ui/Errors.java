@@ -31,6 +31,7 @@ public final class Errors {
             case "cloudflare_ip": return context.getString(R.string.error_cloudflare_ip);
             case "tunnel_down": return context.getString(R.string.error_tunnel_down);
             case "quick_tunnel_gone": return context.getString(R.string.error_quick_tunnel_gone);
+            case "quick_tunnel_off": return context.getString(R.string.error_quick_tunnel_off);
             case "cloudflare_blocked": return context.getString(R.string.error_cloudflare_blocked);
             case "update_unsupervised": return context.getString(R.string.error_update_unsupervised);
             case "update_blocked": return context.getString(R.string.error_update_blocked);
