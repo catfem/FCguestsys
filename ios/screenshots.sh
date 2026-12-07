@@ -10,6 +10,7 @@
 # It also checks what it can without looking at the pictures, and fails when one goes wrong: the
 # app still runs after each screen (no crash; crash reports are copied next to the pictures), both
 # QR links were used, every screen's data reached the server, and the server never answered 5xx.
+# Each picture is taken once the server has answered what its screen loads (at most 60 s).
 # Problems are printed as GitHub annotations.
 set -euo pipefail
 
@@ -79,16 +80,52 @@ problem() {
   echo "::error::$1"
 }
 
-shoot() { # shoot NAME LANGUAGE [launch arguments...]
-  local name="$1" language="$2" pid
+log="$work/server.log"
+lines() { wc -l < "$log" | tr -d ' '; }
+answered() { # answered FROM REQUEST: the server answered GET REQUEST (a regex) with 200 after line FROM
+  tail -n "+$(($1 + 1))" "$log" | grep -qE "\"GET $2 HTTP/[0-9.]+\" 200"
+}
+quiet() { # wait until the server has answered nothing new for 2 s (photos, the rest of a page), at most 15 s
+  local last now same=0
+  last="$(lines)"
+  for _ in $(seq 30); do
+    sleep 0.5
+    now="$(lines)"
+    if [[ "$now" != "$last" ]]; then
+      last="$now" same=0
+    elif ((++same >= 4)); then
+      return 0
+    fi
+  done
+  return 0
+}
+
+# A fixed wait is not enough: on a busy CI Mac the app sometimes takes far longer to start, and a
+# picture taken (and the app stopped) before its data came shows a half-loaded screen.
+shoot() { # shoot NAME LANGUAGE [launch arguments...]; with LOADS=<request regex>, waits for its answer
+  local name="$1" language="$2" pid start waited=0
   shift 2
   local locale="en_US"
   [[ "$language" == "zh-Hant" ]] && locale="zh_TW"
   xcrun simctl terminate "$device" "$app_id" 2> /dev/null || true
+  start="$(lines)"
   # "org.frc8806.workshop: 12345": a simulator app is a process on the Mac itself.
   pid="$(xcrun simctl launch "$device" "$app_id" -AppleLanguages "($language)" -AppleLocale "$locale" \
     -noPrompts YES "$@" | awk '{print $NF}')"
-  sleep "${WAIT:-7}"
+  if [[ -n "${LOADS:-}" ]]; then
+    until answered "$start" "$LOADS"; do
+      if ((waited >= 120)); then
+        problem "iOS screenshots: $language-$name did not load (no answer to GET $LOADS within 60 s)"
+        break
+      fi
+      sleep 0.5
+      waited=$((waited + 1))
+    done
+    quiet
+    sleep 1 # time to draw it
+  else
+    sleep 7 # screens that load nothing from the server
+  fi
   xcrun simctl io "$device" screenshot "$out/$language-$name.png" > /dev/null
   if kill -0 "$pid" 2> /dev/null; then
     echo "  $language-$name"
@@ -117,28 +154,44 @@ phones() { # how many phones are linked to the student
 }
 
 today="$("$python" -c 'import datetime; print(datetime.date.today().isoformat())')"
-admin_screens=(overview presence people "person:$student_id" more messages hours calendar "day:$today" points log
-  captures accounts kiosks system announcements)
-student_screens=(home calendar hours messages)
+# Each screen (-screen argument) and the request only it makes: the picture is taken once the server
+# has answered it. A launch of the mentor tabs can load the overview first (stats, people?inside=,
+# events?limit=8, system), so the others name a request the overview does not make.
+admin_screens=(
+  "overview /api/admin/stats" "presence /api/admin/presence" "people /api/admin/people"
+  "person:$student_id /api/admin/people/$student_id" "more" "messages /api/admin/messages"
+  "hours /api/admin/hours" "calendar /api/admin/calendar(\?month=[^ ]*)?"
+  "day:$today /api/admin/calendar/$today" "points /api/admin/points\?period=[^ ]*"
+  "log /api/admin/events\?limit=50&[^ ]*" "captures /api/admin/captures" "accounts /api/admin/accounts"
+  "kiosks /api/admin/kiosk-devices" "system /api/admin/exports" "announcements /api/admin/announcements"
+)
+student_screens=(
+  "home /api/student/home" "calendar /api/student/calendar(\?month=[^ ]*)?" "hours /api/student/hours"
+  "messages /api/student/messages"
+)
 
 for language in en zh-Hant; do
   link_code /api/auth/link-code
-  WAIT=9 shoot setup-linking "$language" -link "$link"
+  LOADS=/api/admin/stats shoot setup-linking "$language" -link "$link" # signed in: the overview
   if [[ "$(api "$server/api/auth/link-code/$link_id" | field "['used']")" != "True" ]]; then
     problem "iOS screenshots ($language): the app did not use the admin's QR link"
   fi
-  for screen in "${admin_screens[@]}"; do
-    shoot "${screen//:*/}" "$language" -screen "$screen"
+  for entry in "${admin_screens[@]}"; do
+    screen="${entry%% *}" request=""
+    [[ "$entry" == *" "* ]] && request="${entry#* }"
+    LOADS="$request" shoot "${screen//:*/}" "$language" -screen "$screen"
   done
   shoot settings "$language" -screen settings
   before="$(phones)"
   link_code "/api/admin/people/$student_id/link-code"
-  WAIT=9 shoot student-linking "$language" -link "$link"
+  # The link ends the admin's sign-in, so the overview still loading behind it may get 401s.
+  LOADS=/api/student/home shoot student-linking "$language" -link "$link"
   if [[ "$(phones)" -le "$before" ]]; then
     problem "iOS screenshots ($language): the student's QR link did not link the phone"
   fi
-  for screen in "${student_screens[@]}"; do
-    shoot "student-$screen" "$language" -screen "$screen"
+  for entry in "${student_screens[@]}"; do
+    screen="${entry%% *}"
+    LOADS="${entry#* }" shoot "student-$screen" "$language" -screen "$screen"
   done
   # Back to a fresh phone for the next language.
   xcrun simctl uninstall "$device" "$app_id"
@@ -150,7 +203,6 @@ echo "Screenshots in $out"
 
 # ------------------------------------------------------------------ checks
 # What each screen loads, answered 200 at least once per language.
-log="$work/server.log"
 for path in /api/admin/stats /api/admin/presence /api/admin/people /api/admin/people/ /api/admin/messages \
   /api/admin/hours /api/admin/calendar /api/admin/calendar/ /api/admin/points /api/admin/events \
   /api/admin/captures /api/admin/accounts /api/admin/kiosk-devices /api/admin/system /api/admin/announcements \
