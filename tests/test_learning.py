@@ -9,6 +9,7 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
+from app.config import Settings
 from app.core.engine import DetectedFace, l2_normalize
 from app.models import FaceSample, Person, utcnow
 from app.services.learning import KioskLearning, LearningMemory
@@ -87,10 +88,12 @@ def _face(color) -> DetectedFace:
 
 
 def test_one_sample_an_hour_and_a_few_per_person(client):
-    """At most one learned sample per person an hour, and FC_KIOSK_LEARNED_SAMPLES in all:
-    then a new look replaces the learned sample most like it. Registered photos stay."""
+    """At most one learned sample per person every FC_KIOSK_LEARN_MINUTES (an hour here), and
+    FC_KIOSK_LEARNED_SAMPLES in all: then a new look replaces the learned sample most like it.
+    Registered photos stay."""
     settings = client.app.state.settings
     settings.kiosk_learned_samples = 2
+    settings.kiosk_learn_minutes = 60
     faces = client.app.state.faces
     red = _person(client, RED, "Amy Lin")
     _person(client, GREEN, "Ben Wu")
@@ -124,3 +127,16 @@ def test_one_sample_an_hour_and_a_few_per_person(client):
     restarted = LearningMemory()
     assert learn(restarted, look_b, t0 + timedelta(minutes=150)) is None
     assert learn(restarted, look_b, t0 + timedelta(minutes=190)) is not None
+
+
+def test_by_default_it_learns_every_few_minutes_and_keeps_a_hundred():
+    """The defaults: one sample a person every 5 minutes, up to 100 a person."""
+    fields = Settings.model_fields
+    assert fields["kiosk_learn_minutes"].default == 5
+    assert fields["kiosk_learned_samples"].default == 100
+    memory = LearningMemory()
+    t0 = utcnow()
+    assert memory.claim(1, t0, lambda: None, timedelta(minutes=5))
+    assert not memory.claim(1, t0 + timedelta(minutes=4), lambda: None, timedelta(minutes=5))
+    assert memory.claim(2, t0 + timedelta(minutes=4), lambda: None, timedelta(minutes=5))
+    assert memory.claim(1, t0 + timedelta(minutes=5), lambda: None, timedelta(minutes=5))

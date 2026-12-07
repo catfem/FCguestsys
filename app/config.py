@@ -108,8 +108,11 @@ class Settings(BaseSettings):
         5, ge=1, le=10, description="Faces the kiosk recognises in one frame, largest first"
     )
     # Learn up to this many extra samples per person from confident matches at the kiosk, so
-    # recognition improves in the room's own light (see services/learning.py). 0 turns it off.
-    kiosk_learned_samples: int = Field(5, ge=0, le=20)
+    # recognition keeps up with the room's own light, angles and changes (services/learning.py),
+    # at most one per person every kiosk_learn_minutes. 0 turns learning off. A sample is about
+    # 8 KB (a small photo and its embeddings): 100 people with 100 each is about 80 MB.
+    kiosk_learned_samples: int = Field(100, ge=0, le=2000)
+    kiosk_learn_minutes: int = Field(5, ge=0, le=1440)
     max_upload_bytes: int = 8 * 1024 * 1024
 
     # Access policy

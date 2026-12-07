@@ -92,6 +92,12 @@ class FaceIndex:
                 self._entries[sample_id] = (person_id, vector, bool(learned and learned[0]))
             self._invalidate()
 
+    def vector(self, sample_id: int) -> np.ndarray | None:
+        """A sample's embedding, if it is in the index."""
+        with self._lock:
+            entry = self._entries.get(sample_id)
+            return entry[1] if entry else None
+
     def remove_sample(self, sample_id: int) -> None:
         with self._lock:
             if self._entries.pop(sample_id, None) is not None:

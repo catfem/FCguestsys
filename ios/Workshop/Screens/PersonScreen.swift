@@ -9,6 +9,7 @@ struct PersonScreen: View {
     @State private var editing = false
     @State private var linking = false
     @State private var uploading = false
+    @State private var allLearned = false  // every learned photo shown, not only the newest
 
     struct Page {
         var person: JSON
@@ -191,21 +192,33 @@ struct PersonScreen: View {
 
     // MARK: photos
 
+    /// The newest learned photos shown before "Show all".
+    private static let learnedShown = 12
+
     private func photos(_ person: JSON, name: String) -> some View {
         let samples = person["samples"].array
-        let learned = samples.filter { $0["source"].string == "kiosk" }.count
+        // Photos learned from the kiosk camera (app/services/learning.py) go apart, newest
+        // first. There can be a hundred: the newest few show until "Show all" is tapped.
+        let registered = samples.filter { $0["source"].string != "kiosk" }
+        let learned = Array(samples.filter { $0["source"].string == "kiosk" }.reversed())
+        let shown = allLearned ? learned : Array(learned.prefix(Self.learnedShown))
         return Section {
             if samples.isEmpty {
                 Text(L("no_photos_text")).font(.subheadline).foregroundStyle(Color.dangerFg).rowBackground()
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(samples.indices, id: \.self) { index in
-                        photo(samples[index], number: index + 1, count: samples.count, name: name)
-                    }
+                if !registered.isEmpty {
+                    photoGrid(registered, count: samples.count, name: name)
                 }
-                .padding(.vertical, 6)
-                .rowBackground()
-                if learned > 0 { Text(P("photos_learned", learned)).font(.footnote).foregroundStyle(Color.muted).rowBackground() }
+                if !learned.isEmpty {
+                    Text(P("photos_learned_count", learned.count)).font(.subheadline.weight(.medium)).rowBackground()
+                    photoGrid(shown, count: samples.count, name: name)
+                    if shown.count < learned.count {
+                        Button(L("photos_learned_all", learned.count)) { allLearned = true }
+                            .secondaryButton()
+                            .listRowBackground(Color.clear)
+                    }
+                    Text(L("photos_learned_note")).font(.footnote).foregroundStyle(Color.muted).rowBackground()
+                }
             }
             Text(L("photos_help")).font(.footnote).foregroundStyle(Color.muted).rowBackground()
             if state.canEdit {
@@ -216,6 +229,16 @@ struct PersonScreen: View {
         } header: {
             Header(L("face_photos"), note: "\(samples.count)")
         }
+    }
+
+    private func photoGrid(_ samples: [JSON], count: Int, name: String) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            ForEach(samples.indices, id: \.self) { index in
+                photo(samples[index], number: index + 1, count: count, name: name)
+            }
+        }
+        .padding(.vertical, 6)
+        .rowBackground()
     }
 
     private func photo(_ sample: JSON, number: Int, count: Int, name: String) -> some View {

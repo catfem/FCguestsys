@@ -120,8 +120,11 @@ class FaceSample(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
-    embedding: Mapped[bytes] = mapped_column(LargeBinary)
-    thumbnail: Mapped[bytes] = mapped_column(LargeBinary)
+    # The embeddings and the photo load only when read: listing people, counting their photos
+    # and choosing a portrait need neither, and the kiosk can learn a hundred photos of everyone.
+    # PeopleService.reload_index loads every face's embeddings at once (undefer_group).
+    embedding: Mapped[bytes] = mapped_column(LargeBinary, deferred=True, deferred_group="vectors")
+    thumbnail: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     detection_score: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # "kiosk": learned from the kiosk camera (see services/learning.py). None: a photo someone
@@ -129,7 +132,9 @@ class FaceSample(Base):
     source: Mapped[str | None] = mapped_column(String(20))
     # `embedding` is SFace's. The other recognition models' (FC_FACE_MODELS) follow here, named
     # in `extra_models` ("mobilefacenet"); see FaceService.columns.
-    extra_embeddings: Mapped[bytes | None] = mapped_column(LargeBinary)
+    extra_embeddings: Mapped[bytes | None] = mapped_column(
+        LargeBinary, deferred=True, deferred_group="vectors"
+    )
     extra_models: Mapped[str | None] = mapped_column(String(80))
 
     person: Mapped[Person] = relationship(back_populates="samples")

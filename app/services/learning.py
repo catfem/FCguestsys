@@ -15,10 +15,12 @@ come from a little further out. A few rules keep it from learning a wrong face:
   could otherwise carry a mistake forward: once one person's face is kept as someone else's, it
   matches that face best ever after, and the kiosk keeps calling them by the other name;
 * only a new look: a frame almost the same as a sample they have (ALREADY_KNOWN) adds nothing;
-* at most one sample per person every LEARN_EVERY, and at most FC_KIOSK_LEARNED_SAMPLES per
-  person (0 turns learning off). With those full, a new look replaces the learned sample most
-  like it, so they follow someone's changes (a haircut, new glasses) and keep covering
-  different conditions (day and night).
+* at most one sample per person every FC_KIOSK_LEARN_MINUTES (5), and at most
+  FC_KIOSK_LEARNED_SAMPLES (100) per person (0 turns learning off). As a new look must differ
+  from every sample they have, learning slows down by itself once their usual looks are
+  covered. With those full, a new look replaces the learned sample most like it, so they
+  follow someone's changes (a haircut, new glasses) and keep covering different conditions
+  (day and night).
 
 Photos people or admins registered are never replaced. Admins see learned samples marked as
 from the kiosk, and can remove any. A learned sample that looks more like someone else's
@@ -45,7 +47,6 @@ SOURCE = "kiosk"  # FaceSample.source of a learned sample
 LEARN_MARGIN = 0.15
 RUNNER_UP_MARGIN = 0.15
 ALREADY_KNOWN = 0.85
-LEARN_EVERY = timedelta(hours=1)
 
 
 class LearningMemory:
@@ -57,13 +58,18 @@ class LearningMemory:
         self._last: dict[int, datetime] = {}
 
     def claim(
-        self, person_id: int, now: datetime, last_learned: Callable[[], datetime | None]
+        self,
+        person_id: int,
+        now: datetime,
+        last_learned: Callable[[], datetime | None],
+        every: timedelta = timedelta(0),
     ) -> bool:
-        """Whether a sample may be learned for this person now; if so, the slot is taken."""
+        """Whether a sample may be learned for this person now, the last one being at least
+        `every` ago; if so, the slot is taken."""
         with self._lock:
             if person_id not in self._last:
                 self._last[person_id] = last_learned() or datetime.min
-            if now - self._last[person_id] < LEARN_EVERY:
+            if now - self._last[person_id] < every:
                 return False
             self._last[person_id] = now
             return True
@@ -109,7 +115,8 @@ class KioskLearning:
         if not self.worth_learning(person.id, face, similarity):
             return None
         now = now or utcnow()
-        if not self.memory.claim(person.id, now, lambda: self._last_learned(person.id)):
+        every = timedelta(minutes=self.settings.kiosk_learn_minutes)
+        if not self.memory.claim(person.id, now, lambda: self._last_learned(person.id), every):
             return None
 
         learned = [sample for sample in person.samples if sample.source == SOURCE]
@@ -117,9 +124,13 @@ class KioskLearning:
         replaced: list[FaceSample] = []
         if surplus > 0:
             # The learned samples most like this one: the same conditions, seen again.
-            learned.sort(
-                key=lambda s: self.faces.similarity(self.faces.sample_vector(s), face.embedding)
-            )
+            def likeness(sample: FaceSample) -> float:
+                vector = self.faces.index.vector(sample.id)
+                if vector is None:  # not indexed (never, unless removed meanwhile)
+                    vector = self.faces.sample_vector(sample)
+                return self.faces.similarity(vector, face.embedding)
+
+            learned.sort(key=likeness)
             replaced = learned[-surplus:]
             for sample in replaced:
                 person.samples.remove(sample)

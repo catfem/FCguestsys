@@ -296,6 +296,8 @@
     <string name="photo_n">Photo %1$d</string>
     <string name="photo_n_learned">Photo %1$d, learned from the kiosk camera</string>
     <string name="photo_learned_tag">KIOSK</string>
+    <string name="photos_learned_all">Show all %1$d</string>
+    <string name="photos_learned_note">The kiosk keeps a photo of this person when it is sure who they are and their own photos agree, at most one every few minutes, so it recognises them in the workshop\'s own light. Once it has enough, a new photo replaces the one most like it. Tap one to remove it if it is not this person.</string>
     <string name="take_photos">Take photos</string>
     <string name="take_photo">Take a photo</string>
     <string name="choose_photos">Choose photos</string>
@@ -789,9 +791,9 @@
         <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
         <item quantity="other">The %1$d saved photos are added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
     </plurals>
-    <plurals name="photos_learned">
-        <item quantity="one">The photo marked KIOSK was learned from the kiosk camera when it was sure who this was, so it recognises them in the workshop\'s own light. Tap it to remove it if it is not this person.</item>
-        <item quantity="other">The %d photos marked KIOSK were learned from the kiosk camera when it was sure who this was, so it recognises them in the workshop\'s own light. It keeps a few and replaces them over time. Tap one to remove it if it is not this person.</item>
+    <plurals name="photos_learned_count">
+        <item quantity="one">1 photo learned at the kiosk</item>
+        <item quantity="other">%d photos learned at the kiosk</item>
     </plurals>
     <plurals name="messages_unread">
         <item quantity="one">%d new message</item>

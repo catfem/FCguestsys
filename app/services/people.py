@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, defer, selectinload
+from sqlalchemy.orm import Session, selectinload, undefer_group
 
 from app.config import Settings
 from app.core import DetectedFace, FaceService
@@ -320,8 +320,9 @@ class PeopleService:
         return len(expired)
 
     def reload_index(self) -> None:
-        # Photos load only for faces saved before a recognition model was turned on.
-        samples = list(self.db.scalars(select(FaceSample).options(defer(FaceSample.thumbnail))))
+        # Every face's embeddings in one query; photos load only for faces saved before a
+        # recognition model was turned on.
+        samples = list(self.db.scalars(select(FaceSample).options(undefer_group("vectors"))))
         vectors = self.faces.sample_vectors(samples)
         self.db.commit()  # keeps the embeddings just computed for them, if any
         self.faces.index.bulk_load(

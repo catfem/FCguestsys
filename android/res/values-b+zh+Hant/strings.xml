@@ -293,6 +293,8 @@
     <string name="photo_n">照片 %1$d</string>
     <string name="photo_n_learned">照片 %1$d，由簽到機鏡頭學到</string>
     <string name="photo_learned_tag">簽到機</string>
+    <string name="photos_learned_all">顯示全部 %1$d 張</string>
+    <string name="photos_learned_note">簽到機在確定是本人、且與本人登錄的照片相符時，會留下一張照片（每隔幾分鐘最多一張），讓系統在工作室實際的光線下更容易認出此人。張數到上限後，新照片會取代最相似的那一張。若有不是本人的照片，點一下即可移除。</string>
     <string name="take_photos">拍照</string>
     <string name="take_photo">拍一張照片</string>
     <string name="choose_photos">選擇照片</string>
@@ -785,8 +787,8 @@
     <plurals name="face_assign_text">
         <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出對方，這張臉孔的紀錄也會轉到對方名下。</item>
     </plurals>
-    <plurals name="photos_learned">
-        <item quantity="other">標示「簽到機」的 %d 張照片，是簽到機在確定是本人時從鏡頭學到的，讓系統在工作室實際的光線下更容易認出此人。系統只保留幾張，並會隨時間更新。若有不是本人的照片，點一下即可移除。</item>
+    <plurals name="photos_learned_count">
+        <item quantity="other">簽到機學到的 %d 張照片</item>
     </plurals>
     <plurals name="messages_unread">
         <item quantity="other">%d 則新訊息</item>

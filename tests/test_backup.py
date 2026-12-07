@@ -8,6 +8,7 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import undefer
 
 from app import backup as backup_cli
 from app.config import Settings
@@ -59,7 +60,8 @@ def upload(client, data: bytes):
 
 def rows(client, model):
     with client.app.state.session_factory() as db:
-        return db.query(model).order_by(model.id).all()
+        # Every column, the deferred ones (a face's embeddings and photo) included.
+        return db.query(model).options(undefer("*")).order_by(model.id).all()
 
 
 def rewrite(data: bytes, change) -> bytes:

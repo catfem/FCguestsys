@@ -77,9 +77,11 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   token, visible to the kiosk for 30 min, deleted after `FC_UNKNOWN_RETENTION_DAYS`=30 unless
   registered). Admins can register one or assign it to an existing person.
 - **Learning**: confident kiosk matches (0.15 above the threshold and 0.15 ahead of the runner-up)
-  become extra samples, at most one per person per hour, up to `FC_KIOSK_LEARNED_SAMPLES`=5, and only
-  when the person's registered photos agree (`FaceIndex.search(registered_only=True)`). They are
-  marked "Kiosk" in the admin panel and the app. A learned sample that looks more like another person's
+  become extra samples, at most one per person every `FC_KIOSK_LEARN_MINUTES`=5, up to
+  `FC_KIOSK_LEARNED_SAMPLES`=100 (then a new one replaces the most similar), and only when the
+  person's registered photos agree (`FaceIndex.search(registered_only=True)`). They are listed apart,
+  marked "Kiosk", in the admin panel and the apps. `FaceSample`'s embeddings and photo are deferred
+  columns, so listing people doesn't load every face (`undefer_group("vectors")` loads them). A learned sample that looks more like another person's
   registered photos is removed (`PeopleService.prune_learned`, at start-up and after photos are added).
 - **Look-alikes**: adding photos to a person, or assigning a saved face, refuses a face that matches
   someone else (409 `face_registered`) unless `anyway`; the admin panel and both apps ask and resend.
