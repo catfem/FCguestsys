@@ -209,7 +209,7 @@ struct PersonScreen: View {
             }
             Text(L("photos_help")).font(.footnote).foregroundStyle(Color.muted).rowBackground()
             if state.canEdit {
-                PhotoButtons { upload($0) }
+                PhotoButtons { upload($0, name: name) }
                     .disabled(uploading)
                     .listRowBackground(Color.clear)
             }
@@ -249,17 +249,24 @@ struct PersonScreen: View {
         }
     }
 
-    private func upload(_ photos: [Data]) {
+    /// `anyway`: the mentor confirmed photos that look like someone else are this person.
+    private func upload(_ photos: [Data], name: String, anyway: Bool = false) {
         guard !photos.isEmpty else { return }
         uploading = true
         state.toast(L("uploading"))
-        act({ try await API.shared.addSamples(id, photos: photos) }, done: { added in
-            uploading = false
-            let saved = added.array.count
-            state.toast(saved == photos.count ? P("photos_added", saved)
-                        : L("photos_partly", P("photos_added", saved), photos.count - saved))
-            Task { await loader.load() }
-        }, failed: { uploading = false })
+        Task {
+            do {
+                let added = try await API.shared.addSamples(id, photos: photos, anyway: anyway)
+                uploading = false
+                let saved = added.array.count
+                state.toast(saved == photos.count ? P("photos_added", saved)
+                            : L("photos_partly", P("photos_added", saved), photos.count - saved))
+                await loader.load()
+            } catch {
+                uploading = false
+                state.lookAlike(error, person: name) { upload(photos, name: name, anyway: true) }
+            }
+        }
     }
 
     // MARK: phones, scans, delete

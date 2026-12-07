@@ -733,6 +733,8 @@ class CaptureAssign(BaseModel):
     """This unregistered face is someone already registered: add its photos to them."""
 
     person_id: int
+    # The mentor confirmed it is them although the face looks like someone else on file.
+    anyway: bool = False
 
 
 # ------------------------------------------------------------------- presence

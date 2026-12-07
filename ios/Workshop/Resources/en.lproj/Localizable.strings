@@ -415,6 +415,9 @@
 "login_sign_in" = "Sign in";
 "login_title" = "Sign in";
 "login_username" = "Username";
+"look_alike_confirm" = "Add anyway";
+"look_alike_text" = "The kiosk would take them for %1$@, who is already on file. If they really are %2$@, add them anyway: with more photos of their own, the kiosk can tell the two apart. Photos of %1$@ added by mistake would mix the two up instead.";
+"look_alike_title" = "These photos look like %1$@";
 "maintenance_title" = "Maintenance";
 "member_id_hint" = "Leave empty to number it automatically";
 "members_count#one" = "%ld member";

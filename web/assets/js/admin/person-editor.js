@@ -11,7 +11,7 @@ import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/form
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { studentPhones } from './phone-link.js';
-import { captureUrl, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
+import { captureUrl, confirmLookAlike, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
 const ROLES = {
@@ -206,13 +206,29 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     }
     let added = 0;
     const problems = [];
+    const lookAlikes = []; // [blob, error]: refused as looking like someone else on file
+    const post = async (blob, anyway) => {
+      const form = buildForm(anyway ? { anyway: 'true' } : {}, [blob]);
+      added += (await api.postForm(`/api/admin/people/${current.id}/samples`, form)).length;
+    };
     for (const blob of blobs) {
       try {
-        const result = await api.postForm(`/api/admin/people/${current.id}/samples`, buildForm({}, [blob]));
-        added += result.length;
+        await post(blob, false);
       } catch (err) {
-        problems.push(errorText(err));
+        if (err.code === 'face_registered') lookAlikes.push([blob, err]);
+        else problems.push(errorText(err));
       }
+    }
+    if (lookAlikes.length && await confirmLookAlike(lookAlikes[0][1].params.name, current.full_name)) {
+      for (const [blob] of lookAlikes) {
+        try {
+          await post(blob, true);
+        } catch (err) {
+          problems.push(errorText(err));
+        }
+      }
+    } else {
+      problems.push(...lookAlikes.map(([, err]) => errorText(err)));
     }
     if (added) {
       changed = true;

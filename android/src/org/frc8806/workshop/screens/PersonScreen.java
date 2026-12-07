@@ -9,6 +9,7 @@ import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.frc8806.workshop.Async;
 import org.frc8806.workshop.BaseActivity;
 import org.frc8806.workshop.R;
 import org.frc8806.workshop.Screen;
@@ -322,14 +323,19 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
     }
 
     private void upload(List<byte[]> photos) {
+        send(photos, false);
+    }
+
+    /** {@code anyway}: the mentor confirmed photos that look like someone else are this person. */
+    private void send(List<byte[]> photos, boolean anyway) {
         if (photos.isEmpty()) return;
         activity.toast(str(R.string.uploading));
-        activity.act(() -> activity.api().addSamples(id, photos), added -> {
+        Async.run(activity, () -> activity.api().addSamples(id, photos, anyway), added -> {
             int saved = added.length();
             activity.toast(saved == photos.size() ? plural(R.plurals.photos_added, saved)
                     : str(R.string.photos_partly, plural(R.plurals.photos_added, saved), photos.size() - saved));
             reload();
-        });
+        }, error -> activity.lookAlike(error, Json.str(person, "full_name"), () -> send(photos, true)));
     }
 
     private void recent(List<JSONObject> events) {

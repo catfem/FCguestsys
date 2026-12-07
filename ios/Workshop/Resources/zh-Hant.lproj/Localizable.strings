@@ -399,6 +399,9 @@
 "login_sign_in" = "登入";
 "login_title" = "登入";
 "login_username" = "使用者名稱";
+"look_alike_confirm" = "仍要加入";
+"look_alike_text" = "簽到機會把這些照片當成已登錄的 %1$@。如果照片中確實是 %2$@，仍可加入：有了更多本人的照片，簽到機就能分辨兩人。若誤加的是 %1$@ 的照片，反而會讓簽到機把兩人搞混。";
+"look_alike_title" = "這些照片看起來像 %1$@";
 "maintenance_title" = "維護";
 "member_id_hint" = "留空將自動編號";
 "members_count#other" = "%ld 位隊員";

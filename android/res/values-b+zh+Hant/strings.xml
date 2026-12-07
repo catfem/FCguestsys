@@ -302,6 +302,9 @@
     <string name="no_camera_app">這支手機沒有可拍照的相機 App。</string>
     <string name="no_gallery_app">這支手機沒有可選擇照片的 App。</string>
     <string name="remove_photo">移除</string>
+    <string name="look_alike_title">這些照片看起來像 %1$s</string>
+    <string name="look_alike_text">簽到機會把這些照片當成已登錄的 %1$s。如果照片中確實是 %2$s，仍可加入：有了更多本人的照片，簽到機就能分辨兩人。若誤加的是 %1$s 的照片，反而會讓簽到機把兩人搞混。</string>
+    <string name="look_alike_confirm">仍要加入</string>
     <string name="remove_photo_title">要移除這張照片嗎？</string>
     <string name="remove_photo_text">簽到機將不再用它來辨識此人。</string>
     <string name="remove_only_photo_title">要移除唯一的照片嗎？</string>

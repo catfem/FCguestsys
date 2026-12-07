@@ -174,18 +174,29 @@ class PeopleService:
         self._index_samples(samples)
         return person, len(samples)
 
-    def add_samples(self, person_id: int, images: Sequence[bytes]) -> list[FaceSample]:
+    def add_samples(
+        self, person_id: int, images: Sequence[bytes], anyway: bool = False
+    ) -> list[FaceSample]:
+        """More photos of someone. A photo that looks more like someone else on file is refused
+        (`face_registered`) unless `anyway`: a mentor has seen the warning and says it is this
+        person. That is exactly the case of someone the kiosk keeps calling by another name (their
+        own photos too few or too unlike them), and their new photos are what fixes it."""
         person = self.get(person_id)
         detected = self._extract_faces(images)
-        self._ensure_not_registered(detected, allow_person_id=person.id)
+        if not anyway:
+            self._ensure_not_registered(detected, allow_person_id=person.id)
         samples = self._create_samples(person, detected)
         self.db.commit()
         self._index_samples(samples)
         return samples
 
-    def add_detected(self, person: Person, detected: Sequence[DetectedFace]) -> list[FaceSample]:
-        """Add faces already found (e.g. a face saved at the kiosk) as samples of `person`."""
-        self._ensure_not_registered(detected, allow_person_id=person.id)
+    def add_detected(
+        self, person: Person, detected: Sequence[DetectedFace], anyway: bool = False
+    ) -> list[FaceSample]:
+        """Add faces already found (e.g. a face saved at the kiosk) as samples of `person`
+        (`anyway`: as in add_samples)."""
+        if not anyway:
+            self._ensure_not_registered(detected, allow_person_id=person.id)
         samples = self._create_samples(person, detected)
         self.db.flush()
         return samples

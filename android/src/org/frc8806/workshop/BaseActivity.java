@@ -176,6 +176,22 @@ public abstract class BaseActivity extends Activity {
         toast(Errors.message(this, error));
     }
 
+    /**
+     * Photos added to {@code person} that the server took for someone else on file (409
+     * face_registered): ask whether they really are {@code person}, and if so run {@code again}
+     * (the same request with "anyway"). Someone the kiosk keeps calling by another name needs
+     * exactly such photos of their own. Any other error shows as usual.
+     */
+    public void lookAlike(Exception error, String person, Runnable again) {
+        if (!(error instanceof ApiException) || !"face_registered".equals(((ApiException) error).code)) {
+            showError(error);
+            return;
+        }
+        String name = ((ApiException) error).params.optString("name");
+        confirm(getString(R.string.look_alike_title, name), getString(R.string.look_alike_text, name, person),
+                getString(R.string.look_alike_confirm), again);
+    }
+
     /** Back to the sign-in screen, closing everything else. */
     public void signIn(int notice) {
         Intent intent = new Intent(this, LoginActivity.class)

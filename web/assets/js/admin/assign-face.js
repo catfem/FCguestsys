@@ -6,7 +6,7 @@ import { h } from '../lib/dom.js';
 import { t } from '../lib/i18n.js';
 import { toast } from '../lib/ui.js';
 import { pickPerson } from './person-picker.js';
-import { captureUrl } from './shared.js';
+import { captureUrl, confirmLookAlike } from './shared.js';
 
 /**
  * Pick who `face` (from GET /api/admin/captures) is, then add its photos to them. The face's
@@ -21,7 +21,15 @@ export async function assignFace(face) {
     saveLabel: t('admin.captures.assignSave'),
     choiceText: (p) => t('admin.captures.assignChoice', { name: p.full_name, count: face.sample_count }),
     suggestion: face.suggestion ? { id: face.suggestion.person_id, note: t('admin.captures.looksLike') } : null,
-    onSave: (p) => api.post(`/api/admin/captures/${face.id}/assign`, { person_id: p.id }),
+    onSave: async (p) => {
+      const url = `/api/admin/captures/${face.id}/assign`;
+      try {
+        return await api.post(url, { person_id: p.id });
+      } catch (err) {
+        if (err.code !== 'face_registered' || !(await confirmLookAlike(err.params.name, p.full_name))) throw err;
+        return api.post(url, { person_id: p.id, anyway: true });
+      }
+    },
   });
   if (person) toast(t('admin.captures.assigned', { name: person.full_name, count: face.sample_count }), 'success');
   return person;

@@ -305,6 +305,9 @@
     <string name="no_camera_app">This phone has no camera app to take photos with.</string>
     <string name="no_gallery_app">This phone has no app to choose photos with.</string>
     <string name="remove_photo">Remove</string>
+    <string name="look_alike_title">These photos look like %1$s</string>
+    <string name="look_alike_text">The kiosk would take them for %1$s, who is already on file. If they really are %2$s, add them anyway: with more photos of their own, the kiosk can tell the two apart. Photos of %1$s added by mistake would mix the two up instead.</string>
+    <string name="look_alike_confirm">Add anyway</string>
     <string name="remove_photo_title">Remove this photo?</string>
     <string name="remove_photo_text">The kiosk stops using it to recognise this person.</string>
     <string name="remove_only_photo_title">Remove the only photo?</string>

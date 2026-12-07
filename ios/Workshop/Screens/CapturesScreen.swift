@@ -87,11 +87,19 @@ struct FaceRow: View {
         let name = person["full_name"].text("?")
         let photos = max(1, face["sample_count"].intValue)
         state.confirm(L("face_assign_title", name), message: P("face_assign_text", photos, photos, name),
-                      yes: L("face_assign")) {
-            act({ try await API.shared.assignCapture(id, personId: personId) }) { _ in
+                      yes: L("face_assign")) { send(personId, name: name) }
+    }
+
+    /// `anyway`: the mentor confirmed the face is them although it looks like someone else.
+    private func send(_ personId: Int, name: String, anyway: Bool = false) {
+        Task {
+            do {
+                _ = try await API.shared.assignCapture(id, personId: personId, anyway: anyway)
                 Photos.shared.forget(.capture(id))
                 state.toast(L("face_assigned", name))
                 changed()
+            } catch {
+                state.lookAlike(error, person: name) { send(personId, name: name, anyway: true) }
             }
         }
     }
