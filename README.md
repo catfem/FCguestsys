@@ -821,17 +821,54 @@ Windows, Homebrew on macOS, otherwise Cloudflare's own build into `.tools/`, no 
 start the tunnel, and check that API `GET` and `POST` requests reach the server through it. Wrangler is
 not needed: it deploys Cloudflare Workers and Pages, not tunnels.
 
-**Try it now, without an account.** With the server running:
+**Your own address.** This is how the server is published: the address stays the same, so phones
+and kiosk screens keep finding it. You need a domain on Cloudflare; the free plan is enough.
+
+1. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
+   *Cloudflared*, and copy the install command it shows. It ends with the tunnel's token, `eyJ…`.
+2. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
+   `localhost:8000`. If you installed with `--https`, use **HTTPS** → `localhost:8000` and turn on
+   *No TLS Verify* (the local certificate is self-signed).
+3. On the workshop PC, with the server running, run `./tunnel.sh` (on Windows, `tunnel.cmd` in a
+   Command Prompt run as administrator). It asks for the token (paste the whole install command from
+   step 1; it is not shown as you paste) and the address. Or give both at once:
+
+   ```bash
+   ./tunnel.sh --token eyJ... --url https://8806.example.org
+   ```
+
+   This installs `cloudflared` as a service that starts at boot (with `sudo` on Linux and macOS), sets
+   `FC_PUBLIC_URL` and `FC_KIOSK_ACCESS=paired` in `.env`, and checks `GET` and `POST` through the
+   address. Restart the server so it reads `.env` (kiosks reached through the tunnel need pairing even
+   before that). `--foreground` runs the tunnel in the window instead of as a service, `--reinstall`
+   replaces a tunnel installed before, and `--uninstall` removes it. (The installer's `--public-url`
+   sets the same two settings.)
+4. Open `https://8806.example.org/admin`, sign in, and add an account for every mentor under
+   **Accounts**.
+5. On each kiosk tablet, open `https://8806.example.org/admin`, sign in as an admin, and pair it under
+   **System → Kiosk screens**. Then open `https://8806.example.org/`. The certificate is a real one, so
+   the camera works without warnings. A screen that is not paired explains how to pair it instead of
+   starting the camera.
+
+From then on, `./tunnel.sh` on its own checks the server's tunnel (`FC_PUBLIC_URL`) and says how to
+set it up again when it does not answer. To check any address: `./tunnel.sh --check
+https://8806.example.org`.
+
+**A quick tunnel, for a demonstration.** Without an account, `cloudflared` can give the server a
+temporary address such as `https://brave-little-robot.trycloudflare.com`. It works only while its
+window stays open and connected, and changes every time the tunnel starts (Cloudflare deletes old
+ones), so phones linked to an earlier address need a new QR code and kiosk screens lose the server.
+So quick tunnels are off: the server refuses requests to a `trycloudflare.com` address, with a page
+that says so, and `tunnel.sh` does not start one, unless `.env` has
 
 ```bash
-./tunnel.sh
+FC_ALLOW_QUICK_TUNNEL=true
 ```
 
-On Windows, double-click `tunnel.cmd`. It prints a temporary address such as
-`https://brave-little-robot.trycloudflare.com`, which works only while that window stays open and
-connected, and changes every time the tunnel starts; Cloudflare deletes old ones. So phones linked to
-an earlier address need a new QR code. The script writes `FC_KIOSK_ACCESS=paired` to `.env`: restart
-the server before you share the address, so that kiosk screens there need pairing.
+Restart the server so it reads `.env`, then run `./tunnel.sh` (on Windows, double-click
+`tunnel.cmd`). It prints the address. It also writes `FC_KIOSK_ACCESS=paired` to `.env`: restart the
+server before you share the address, so that kiosk screens there need pairing. When the
+demonstration is over, take the line out of `.env` and restart the server again.
 
 The window says when `cloudflared` has connected to Cloudflare, and keeps checking the address every
 minute while it runs. `cloudflared` connects out to port 7844: by default this script makes it use
@@ -840,40 +877,12 @@ many school and office networks block or drop without an error. If it still does
 network blocks port 7844 altogether; try another network, such as a phone's hotspot. A
 `config.yml` in `~/.cloudflared` also stops quick tunnels (it is for a named tunnel): rename it.
 
-**Your own address.** You need a domain on Cloudflare; the free plan is enough.
-
-1. In the Cloudflare dashboard, open **Zero Trust → Networks → Tunnels**, create a tunnel of type
-   *Cloudflared*, and copy the install command it shows. It ends with the tunnel's token, `eyJ…`.
-2. In the tunnel, add a **public hostname**: subdomain `8806`, your domain, service **HTTP** →
-   `localhost:8000`. If you installed with `--https`, use **HTTPS** → `localhost:8000` and turn on
-   *No TLS Verify* (the local certificate is self-signed).
-3. On the workshop PC (the whole install command from step 1 also works in place of the token):
-
-   ```bash
-   ./tunnel.sh --token eyJ... --url https://8806.example.org
-   ```
-
-   On Windows, in a Command Prompt run as administrator:
-   `tunnel.cmd --token eyJ... --url https://8806.example.org`. This installs `cloudflared` as a service
-   that starts at boot (with `sudo` on Linux and macOS), sets `FC_PUBLIC_URL` and
-   `FC_KIOSK_ACCESS=paired` in `.env`, and checks `GET` and `POST` through the address. Restart the
-   server so it reads `.env` (kiosks reached through the tunnel need pairing even before that). `--foreground` runs the tunnel in the window instead of as a service,
-   `--reinstall` replaces a tunnel installed before, and `--uninstall` removes it. (The installer's
-   `--public-url` sets the same two settings.)
-4. Open `https://8806.example.org/admin`, sign in, and add an account for every mentor under
-   **Accounts**.
-5. On each kiosk tablet, open `https://8806.example.org/admin`, sign in as an admin, and pair it under
-   **System → Kiosk screens**. Then open `https://8806.example.org/`. The certificate is a real one, so
-   the camera works without warnings. A screen that is not paired explains how to pair it instead of
-   starting the camera.
-
-To check the address again at any time: `./tunnel.sh --check https://8806.example.org`.
-
 | The check says | Meaning | Fix |
 | --- | --- | --- |
 | `403` from Cloudflare ("Just a moment…") | Cloudflare's bot check or a firewall rule stopped the request. Browsers get through; the Android app and scripts cannot | Turn off **Security → Bots → Bot Fight Mode** for the domain, or add a WAF custom rule that skips it when the URI path starts with `/api/` |
 | `502` or `504` | The tunnel runs but cannot reach the server | Start the server; check the public hostname's service (`http://localhost:8000`) |
 | `530`, error 1033 | No tunnel is connected for the address | Start `cloudflared`: the service, or `tunnel.sh` |
+| `403`, "quick tunnels are off", on a `trycloudflare.com` address | The server refuses quick tunnels: `FC_ALLOW_QUICK_TUNNEL` is off, or the server started before it was turned on | Use the server's own address. For a demonstration, set `FC_ALLOW_QUICK_TUNNEL=true` in `.env` and restart the server |
 | `530`, error 1033 or 1003, on a `trycloudflare.com` address | Nothing is connected to this quick address: its window was closed, the tunnel started again with a new address, or `cloudflared` cannot reach Cloudflare | Use the address the window printed last, and link phones again. If the window says `cloudflared` has not connected, the network blocks port 7844 |
 | Error 1003, "Direct IP access not allowed", on your own name | The address was an IP number (such as `104.21.x.x`, what `ping` shows for the name), not the name | Use the name, `https://8806.example.org`: in the browser, in the app's server address and in `FC_PUBLIC_URL`. The firewall is not the cause: `cloudflared` only connects out, so leave the firewall on |
 | Error 1014 | The name's DNS record points at a tunnel of another Cloudflare account | Delete the record and add the public hostname in the tunnel itself |

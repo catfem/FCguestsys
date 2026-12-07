@@ -152,3 +152,32 @@ def test_the_public_address_tells_browsers_to_keep_to_https(settings):
         assert "strict-transport-security" not in workshop.get("/api/health").headers
     with LanClient(app, base_url="https://192.168.1.5:8443") as self_signed:
         assert "strict-transport-security" not in self_signed.get("/api/health").headers
+
+
+# ------------------------------------------------------------ quick tunnels
+QUICK = {**TUNNEL, "host": "brave-little-robot.trycloudflare.com"}
+
+
+def test_quick_tunnel_addresses_are_refused_unless_turned_on(settings):
+    """A quick tunnel's address changes every start; the server is published with its own."""
+    app = _app(settings, public_url="https://8806.example.org")
+    with LanClient(app, client=CLOUDFLARED) as visitor:
+        health = visitor.get("/api/health", headers=QUICK)
+        assert health.status_code == 403 and health.json()["code"] == "quick_tunnel_off"
+        login = visitor.post("/api/auth/login", json=ADMIN, headers=QUICK)
+        assert login.status_code == 403 and login.json()["code"] == "quick_tunnel_off"
+        page = visitor.get("/admin", headers=QUICK)
+        assert page.status_code == 403 and page.headers["content-type"].startswith("text/html")
+        assert "FC_ALLOW_QUICK_TUNNEL=true" in page.text and "快速通道" in page.text
+        assert "script-src 'self'" in page.headers["content-security-policy"]
+        forwarded = {**TUNNEL, "x-forwarded-host": "brave-little-robot.trycloudflare.com:443"}
+        assert visitor.get("/api/health", headers=forwarded).status_code == 403
+        own = {**TUNNEL, "host": "8806.example.org"}
+        assert visitor.get("/api/health", headers=own).status_code == 200
+    with LanClient(app) as workshop:  # the workshop network is not a tunnel
+        assert workshop.get("/api/health").status_code == 200
+
+    allowed = _app(settings, allow_quick_tunnel=True)
+    with LanClient(allowed, client=CLOUDFLARED) as visitor:
+        assert visitor.get("/api/health", headers=QUICK).status_code == 200
+        assert visitor.get("/admin", headers=QUICK).status_code == 200

@@ -34,6 +34,20 @@ def came_through_proxy(request: HTTPConnection) -> bool:
     return any(header in request.headers for header in FORWARDED)
 
 
+QUICK_TUNNEL_DOMAIN = ".trycloudflare.com"
+
+
+def through_quick_tunnel(request: HTTPConnection) -> bool:
+    """Whether the request came to a quick tunnel's temporary address. cloudflared passes on the
+    Host the visitor used (and some proxies say it in X-Forwarded-Host)."""
+    for header in ("host", "x-forwarded-host"):
+        for value in request.headers.get(header, "").split(","):
+            host = value.strip().lower().rsplit(":", 1)[0].rstrip(".")
+            if host.endswith(QUICK_TUNNEL_DOMAIN):
+                return True
+    return False
+
+
 def on_local_network(request: HTTPConnection) -> bool:
     """A browser at a private address (the workshop network, or this computer), reached directly,
     not through a tunnel or proxy. (Behind a proxy, uvicorn's --proxy-headers has already put the

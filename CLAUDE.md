@@ -167,8 +167,11 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   `session_version`, which ends other sessions. Sessions are a signed `fc_admin` cookie (8 h).
 
 **Internet exposure (keep these rules intact).** The server is often published through a Cloudflare
-Tunnel (`scripts/tunnel.py`; quick tunnels on `*.trycloudflare.com`, or a named tunnel with
-`FC_PUBLIC_URL`). uvicorn runs with `--proxy-headers`, which trusts `X-Forwarded-*` from 127.0.0.1
+Tunnel (`scripts/tunnel.py`): a named tunnel with `FC_PUBLIC_URL`, which `tunnel.sh` checks or sets
+up (asking for the token and address). Quick tunnels on `*.trycloudflare.com` are for demonstrations
+only: the server refuses requests to such a Host or X-Forwarded-Host (`security.py:through_quick_tunnel`,
+code `quick_tunnel_off`, a bilingual page for pages) and `tunnel.sh` does not start one unless
+`FC_ALLOW_QUICK_TUNNEL=true`. uvicorn runs with `--proxy-headers`, which trusts `X-Forwarded-*` from 127.0.0.1
 only (where cloudflared connects from). `app/security.py` decides where a request comes from:
 `came_through_proxy` (CF-Connecting-IP, CF-Ray, X-Forwarded-For, X-Real-IP, Forwarded) and
 `on_local_network` (an explicit list of private ranges; Python's `is_private` also counts the

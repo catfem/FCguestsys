@@ -3,14 +3,18 @@
 
 tunnel.sh (Linux, macOS) and tunnel.cmd (Windows) run this with the virtualenv's Python:
 
-  tunnel.sh
-      A quick tunnel: a temporary https://<words>.trycloudflare.com address, no Cloudflare account
-      or domain needed. It lasts until Ctrl+C, and the address changes every time.
-
   tunnel.sh --token <TOKEN> --url https://8806.example.org
       Your own address, from a tunnel made in the Cloudflare dashboard (Zero Trust -> Networks ->
       Tunnels). cloudflared is installed as a service that starts at boot, and .env gets
       FC_PUBLIC_URL and FC_KIOSK_ACCESS=paired. --foreground runs it in this window instead.
+
+  tunnel.sh
+      Checks the server's own tunnel (FC_PUBLIC_URL). With none yet, asks for the token and the
+      address and sets it up as above.
+      With FC_ALLOW_QUICK_TUNNEL=true in .env (for a demonstration) it starts a quick tunnel
+      instead: a temporary https://<words>.trycloudflare.com address, no Cloudflare account or
+      domain needed, until Ctrl+C. Its address changes every time, so phones and kiosk screens
+      lose the server; the server refuses such addresses unless the setting is on.
 
   tunnel.sh --check https://8806.example.org
       Check that API GET and POST requests reach the server through the tunnel.
@@ -73,6 +77,9 @@ LOG_FIELD = re.compile(r"\b(location|protocol)=(\S+)")
 QUICK_URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?$")
 USER_AGENT = "fcguestsys-tunnel-check/1"
+QUICK_SETTING = "FC_ALLOW_QUICK_TUNNEL"
+TRUE = {"1", "on", "t", "true", "y", "yes"}  # what the server's settings read as "on"
+SCRIPT = "tunnel.cmd" if WINDOWS else "./tunnel.sh"
 # Where winget puts cloudflared; a window opened before the install does not have it on PATH yet.
 WINDOWS_PLACES = [
     Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "cloudflared",
@@ -234,6 +241,33 @@ def local_server(port: int) -> str | None:
     return None
 
 
+def quick_allowed() -> bool:
+    """FC_ALLOW_QUICK_TUNNEL, read the way the server reads it: the environment, then .env."""
+    value = os.environ.get(QUICK_SETTING)
+    if value is None:
+        value = env_get(QUICK_SETTING)
+    return value.strip().lower() in TRUE
+
+
+def server_takes_quick(local: str) -> bool:
+    """Whether the server here answers a request for a trycloudflare.com address. It reads
+    FC_ALLOW_QUICK_TUNNEL from .env only when it starts. True when it cannot tell."""
+    insecure = ssl._create_unverified_context()  # our own self-signed certificate (--https)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=insecure)
+    )
+    url = local.replace("://localhost:", "://127.0.0.1:") + "/api/health"
+    request = urllib.request.Request(url, headers={"Host": "check.trycloudflare.com"})
+    try:
+        with opener.open(request, timeout=5):
+            return True
+    except urllib.error.HTTPError as exc:
+        answer = Answer(exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read())
+        return server_code(answer) != "quick_tunnel_off"
+    except (OSError, ValueError):
+        return True
+
+
 # ----------------------------------------------------------------- check
 @dataclass
 class Answer:
@@ -270,6 +304,14 @@ def from_server(answer: Answer) -> bool:
     except ValueError:
         return False
     return True
+
+
+def server_code(answer: Answer) -> str | None:
+    """The workshop server's error code in an answer, such as "quick_tunnel_off"."""
+    if not from_server(answer):
+        return None
+    body = json.loads(answer.body)
+    return body.get("code") if isinstance(body, dict) else None
 
 
 # Cloudflare's own error pages say "Error 1003" (HTML) or "error code: 1003" (plain text).
@@ -324,6 +366,12 @@ EDGE_BLOCKED = (
 )
 
 
+QUICK_OFF = (
+    "The server refuses quick tunnels (403). Put FC_ALLOW_QUICK_TUNNEL=true in .env and restart "
+    "the server: it reads .env only when it starts."
+)
+
+
 def is_quick(url: str) -> bool:
     """A quick tunnel's temporary address (https://<words>.trycloudflare.com)."""
     return (urllib.parse.urlsplit(url).hostname or "").endswith(".trycloudflare.com")
@@ -332,6 +380,8 @@ def is_quick(url: str) -> bool:
 def explain(answer: Answer, url: str = "") -> str:
     """Why an answer came from Cloudflare instead of the server, and what to do."""
     status = answer.status
+    if server_code(answer) == "quick_tunnel_off":
+        return QUICK_OFF
     code = cloudflare_error(answer)
     if is_quick(url) and (code in {1003, 1033} or (status == 530 and not from_server(answer))):
         return QUICK_GONE.format(what=f"error {code}" if code else f"{status}")
@@ -461,7 +511,17 @@ def watch(url: str, proc: subprocess.Popen, every: float = 60) -> None:
 def quick(args: argparse.Namespace, cloudflared: Path, local: str) -> int:
     step(3, "Quick tunnel")
     info("A temporary address, no account needed. It stops with this window (Ctrl+C).")
+    info(f"It is on for a demonstration ({QUICK_SETTING}=true in .env). To publish the server for")
+    info(f"good, give it its own tunnel: {SCRIPT} --token <TOKEN> --url https://<your address>")
     require_pairing()
+    if not server_takes_quick(local):
+        warn(
+            f"{QUICK_SETTING} is on in .env, but the server refuses quick tunnels: it reads .env "
+            "only when it starts, and it started before that."
+        )
+        restart_hint()
+        info("Then run this again.")
+        return 1
     command = [str(cloudflared), "tunnel", "--no-autoupdate", "--url", local]
     if local.startswith("https:"):
         command.append("--no-tls-verify")  # our own self-signed certificate
@@ -618,6 +678,81 @@ def named(args: argparse.Namespace, cloudflared: Path, local: str | None) -> int
     return 0
 
 
+NO_TUNNEL = (
+    "This server has no tunnel of its own yet (FC_PUBLIC_URL in .env), and quick tunnels "
+    "(temporary trycloudflare.com addresses) are off. Make a tunnel in the Cloudflare dashboard "
+    f"and run: {SCRIPT} --token <TOKEN> --url https://<your address> (see README.md, "
+    f"'Deploying'). For a demonstration, put {QUICK_SETTING}=true in .env, restart the server and "
+    "run this again."
+)
+
+
+def own_tunnel(url: str) -> int:
+    """No --token and quick tunnels off: check the tunnel the server already has."""
+    step(1, f"This server's tunnel: {url}")
+    info(f"(FC_PUBLIC_URL in .env. Quick tunnels are off: {QUICK_SETTING} in .env.)")
+    if check(url, attempts=2):
+        ok("The tunnel works.")
+        return 0
+    info(f"To set the tunnel up on this computer again: {SCRIPT} --token <TOKEN> --url {url}")
+    info("(the token is in the Cloudflare dashboard: Zero Trust -> Networks -> Tunnels).")
+    return 1
+
+
+def interactive() -> bool:
+    return sys.stdin.isatty()
+
+
+def read_line(prompt: str) -> str:
+    return input(f"    {prompt}")
+
+
+def read_secret(prompt: str) -> str:
+    import getpass
+
+    return getpass.getpass(f"    {prompt}")
+
+
+def _ask(prompt: str, parse: Callable[[str], str], read: Callable[[str], str]) -> str:
+    for _ in range(3):
+        try:
+            answer = read(prompt).strip()
+        except EOFError:  # Ctrl+D, or no more input
+            print()
+            answer = ""
+        if not answer:
+            raise InstallError(NO_TUNNEL)
+        try:
+            return parse(answer)
+        except argparse.ArgumentTypeError as exc:
+            warn(str(exc))
+    raise InstallError(NO_TUNNEL)
+
+
+def ask_for_tunnel(args: argparse.Namespace) -> None:
+    """No tunnel of its own yet, and quick tunnels are off: set one up now. It needs the token
+    and the address of a tunnel made in the Cloudflare dashboard."""
+    step(0, "The server's own tunnel")
+    info("The server is published through a tunnel of its own, at an address that stays the same.")
+    info(f"Quick tunnels (temporary trycloudflare.com addresses) are off; {QUICK_SETTING}=true in")
+    info(".env turns them on for a demonstration.")
+    print()
+    info("Make the tunnel once, in the Cloudflare dashboard (a free account with your domain):")
+    info("  1. Zero Trust -> Networks -> Tunnels -> Create a tunnel -> Cloudflared, and name it.")
+    info("  2. Copy the install command it shows: it holds the tunnel's token.")
+    info("  3. Public Hostname: your address, such as 8806.example.org, with the service")
+    info(f"     http://localhost:{args.port}.")
+    print()
+    args.token = _ask(
+        "Tunnel token, or the whole install command (not shown as you paste): ", _token, read_secret
+    )
+    args.url = _ask(
+        "The tunnel's address, such as https://8806.example.org: ",
+        lambda value: _public_url(value if "://" in value else f"https://{value}"),
+        read_line,
+    )
+
+
 def uninstall(cloudflared: Path) -> None:
     result = subprocess.run(
         _as_admin([str(cloudflared), "service", "uninstall"]),
@@ -666,8 +801,10 @@ def _token(value: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tunnel",
-        description="Publish the workshop server through a Cloudflare Tunnel. "
-        "Without --token: a quick, temporary trycloudflare.com address.",
+        description="Publish the workshop server through a Cloudflare Tunnel of its own. "
+        "Without --token: check it, or set it up (asking for the token and address). Quick "
+        "tunnels (temporary trycloudflare.com addresses) only with FC_ALLOW_QUICK_TUNNEL=true "
+        "in .env, for a demonstration.",
         epilog="Installs cloudflared when it is missing. See README.md, 'Deploying'.",
     )
     parser.add_argument(
@@ -729,6 +866,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.allow_origin:
             allow_origins(args.allow_origin)
             restart_hint()
+        if not args.token and not args.uninstall and not quick_allowed():
+            # Quick tunnels are off: the server's own tunnel, checked or set up now.
+            if url := env_get("FC_PUBLIC_URL"):
+                return own_tunnel(url)
+            if not interactive():
+                raise InstallError(NO_TUNNEL)
+            ask_for_tunnel(args)
 
         step(1, "cloudflared")
         cloudflared = ensure_cloudflared(allow_install=not args.no_install)

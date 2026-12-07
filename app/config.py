@@ -124,6 +124,10 @@ class Settings(BaseSettings):
     # public_url: the address people use, e.g. https://workshop.example.org (shown in the admin
     # panel and the installer summary). Cookies are marked Secure on every HTTPS request anyway.
     public_url: str = ""
+    # Quick tunnels (temporary https://<words>.trycloudflare.com addresses from tunnel.sh) are
+    # refused unless this is on: their address changes every start, so phones and kiosks lose the
+    # server. A named tunnel with its own address is how to publish it; turn this on for a demo.
+    allow_quick_tunnel: bool = False
     # "open": any browser that reaches the server can be a kiosk (fine on the school network).
     # "paired": only browsers a mentor set up as a kiosk, and the server's own screen. Use this
     # whenever the server is reachable from the internet: the kiosk shows names to any face.

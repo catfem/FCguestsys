@@ -53,6 +53,7 @@ export default {
     password_change_required: '請先設定你自己的密碼。',
     placeholder_password_remote: '這個帳號還在用伺服器設定裡的初始密碼。請在工作室內網登入，先設定新密碼。',
     cross_site: '有其他網站想做這個變更。請直接打開管理後台的網址再試一次。',
+    quick_tunnel_off: '這台伺服器不接受快速通道（trycloudflare.com 的臨時位址）。請使用伺服器自己的位址。管理伺服器的人可以在 .env 設定 FC_ALLOW_QUICK_TUNNEL=true，暫時開啟它來展示。',
     kiosk_not_paired: '這個螢幕尚未設定為簽到機。管理員可以在「系統」頁面設定。',
     link_code_invalid: '這個 QR 碼已經用過或已過期，請重新產生一個。',
     link_code_not_found: '這個 QR 碼已不存在。',

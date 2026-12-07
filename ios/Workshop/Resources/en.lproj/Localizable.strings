@@ -176,6 +176,7 @@
 "error_phone_not_linked" = "This phone is not linked to a student.";
 "error_placeholder_password_remote" = "This account still has its first password from the server settings. Sign in on the workshop network and choose a new password there first.";
 "error_quick_tunnel_gone" = "Nothing is connected to this trycloudflare.com address. A quick tunnel's address works only while its tunnel window on the workshop PC stays open and connected, and it changes every time the tunnel starts. Check that window, then link this phone again with a new QR code.";
+"error_quick_tunnel_off" = "Quick tunnels (temporary trycloudflare.com addresses) are turned off on this server. Use its own address. Whoever runs the server can turn them on for a demonstration with FC_ALLOW_QUICK_TUNNEL=true in .env.";
 "error_role_mismatch" = "That role does not fit this type of person.";
 "error_same_password" = "Choose a password different from the current one.";
 "error_sample_not_found" = "This photo was already removed.";

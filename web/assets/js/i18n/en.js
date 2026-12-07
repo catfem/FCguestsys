@@ -58,6 +58,7 @@ export default {
     password_change_required: 'Choose your own password first.',
     placeholder_password_remote: 'This account still has its first password from the server settings. Sign in on the workshop network and choose a new password there first.',
     cross_site: 'Another website tried to make this change. Open the admin panel at its own address and try again.',
+    quick_tunnel_off: 'Quick tunnels (temporary trycloudflare.com addresses) are turned off on this server. Use its own address. Whoever runs the server can turn them on for a demonstration with FC_ALLOW_QUICK_TUNNEL=true in .env.',
     kiosk_not_paired: 'This screen is not set up as a kiosk. An admin can set it up under System.',
     link_code_invalid: 'This QR code was already used or has expired. Show a new one.',
     link_code_not_found: 'This QR code no longer exists.',
