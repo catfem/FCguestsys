@@ -184,6 +184,7 @@ def create_app(
         faces = FaceService(
             face_engine,
             match_threshold=settings.match_threshold,
+            match_gap=settings.match_gap,
             min_face_size=settings.min_face_size,
             max_image_side=settings.max_image_side,
             weights=settings.face_model_weights(),

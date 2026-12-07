@@ -303,9 +303,12 @@ class ScanFace(BaseModel):
 
     "spoof": the face looks like a photo or a screen held up to the camera. Whoever it shows is
     not named, signed in, saved or learned from.
+
+    "unsure": the face matched two people almost equally (FC_MATCH_GAP). Neither is named or
+    signed in, and it is not a stranger either: the kiosk keeps looking.
     """
 
-    status: Literal["recognized", "unknown", "spoof"]
+    status: Literal["recognized", "unknown", "spoof", "unsure"]
     face: FaceBox
     person: PersonPublic | None = None
     similarity: float | None = None
@@ -325,7 +328,7 @@ class ScanResult(BaseModel):
     """Every face in the frame (`faces`, largest first). The other fields describe the largest
     face only; they are kept for clients written before the kiosk handled several people."""
 
-    status: Literal["recognized", "unknown", "spoof", "no_face"]
+    status: Literal["recognized", "unknown", "spoof", "unsure", "no_face"]
     face: FaceBox | None = None
     person: PersonPublic | None = None
     similarity: float | None = None

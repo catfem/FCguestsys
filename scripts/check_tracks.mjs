@@ -182,6 +182,25 @@ function walkingPast(status, clear = true) {
   check(tracks.visible().length === 1 && tracks.tracks.length === 1, 'a found face at the edge of that size does not flicker');
 }
 
+// 10. Someone on file whom the server cannot tell from another person (too close to call:
+// "unsure"), standing at the kiosk: neither named nor taken for a stranger, so no "guest or
+// team member?" card and no photo saved as an unregistered face.
+{
+  const tracks = new FaceTracks({ onChange: () => {} });
+  let card = false;
+  let capture = false;
+  run(tracks, 6000, (t) => {
+    if (t % 100 === 0) detected(tracks, [box(400)]);
+    if (t % 50 === 20) {
+      capture ||= tracks.wantsCapture();
+      scanned(tracks, [{ at: box(400), status: 'unsure' }]);
+    }
+    card ||= tracks.cards().length > 0;
+  });
+  check(!card, 'a face too close to call between two people gets no card');
+  check(!capture, 'a face too close to call is not saved as a stranger');
+}
+
 if (failures.length) {
   for (const f of failures) console.error(`FAIL ${f}`);
   process.exit(1);

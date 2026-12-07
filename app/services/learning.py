@@ -10,6 +10,10 @@ come from a little further out. A few rules keep it from learning a wrong face:
 * only from a clear face (turned toward the camera, in focus) of someone allowed in;
 * only from a confident match: LEARN_MARGIN above the match threshold, and RUNNER_UP_MARGIN
   above anyone else on file, so a look-alike is never learned as someone else;
+* only when the photos registered for them agree: among registered photos alone (not learned
+  ones), theirs are the closest, ahead of everyone else's by FC_MATCH_GAP. A learned sample
+  could otherwise carry a mistake forward: once one person's face is kept as someone else's, it
+  matches that face best ever after, and the kiosk keeps calling them by the other name;
 * only a new look: a frame almost the same as a sample they have (ALREADY_KNOWN) adds nothing;
 * at most one sample per person every LEARN_EVERY, and at most FC_KIOSK_LEARNED_SAMPLES per
   person (0 turns learning off). With those full, a new look replaces the learned sample most
@@ -17,7 +21,10 @@ come from a little further out. A few rules keep it from learning a wrong face:
   different conditions (day and night).
 
 Photos people or admins registered are never replaced. Admins see learned samples marked as
-from the kiosk, and can remove any.
+from the kiosk, and can remove any. A learned sample that looks more like someone else's
+registered photos than its own person's is removed by itself (PeopleService.prune_learned): at
+start-up, and whenever photos are added, as someone's new photos can show that a sample kept
+for another person was really them.
 """
 
 from __future__ import annotations
@@ -76,13 +83,21 @@ class KioskLearning:
         self.memory = memory
 
     def worth_learning(self, person_id: int, face: DetectedFace, similarity: float) -> bool:
-        """The checks that need no database: clear, confident, ahead of everyone else, new."""
+        """The checks that need no database: clear, confident, ahead of everyone else, new,
+        and their registered photos agree."""
         if self.settings.kiosk_learned_samples <= 0 or not face.clear:
             return False
         if not self.faces.match_threshold + LEARN_MARGIN <= similarity < ALREADY_KNOWN:
             return False
         runner_up = self.faces.index.runner_up(face.embedding, person_id)
-        return similarity - runner_up >= RUNNER_UP_MARGIN
+        if similarity - runner_up < RUNNER_UP_MARGIN:
+            return False
+        anchor = self.faces.index.search(face.embedding, float("-inf"), registered_only=True)
+        return (
+            anchor is not None
+            and anchor.person_id == person_id
+            and anchor.gap >= self.faces.match_gap
+        )
 
     def learn(
         self, person: Person, face: DetectedFace, similarity: float, now: datetime | None = None
@@ -119,7 +134,7 @@ class KioskLearning:
         self.db.commit()
         for old in replaced:
             self.faces.index.remove_sample(old.id)
-        self.faces.index.add(sample.id, person.id, face.embedding)
+        self.faces.index.add(sample.id, person.id, face.embedding, learned=True)
         return sample
 
     def _last_learned(self, person_id: int) -> datetime | None:

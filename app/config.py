@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     match_threshold: float = Field(
         0.40, ge=0.0, le=1.0, description="Min cosine similarity for a match"
     )
+    # The best match must be this far ahead of the next person to be named. A face almost as
+    # like two people (someone whose own photos are too few or too unlike them, a look-alike) is
+    # "unsure" instead of guessed: nobody is signed in by mistake and nothing is learned from
+    # it. Learned photos that look this much more like someone else are removed. 0 turns it off.
+    match_gap: float = Field(0.05, ge=0.0, le=0.5)
     detection_score_threshold: float = Field(0.85, ge=0.0, le=1.0)
     min_face_size: int = Field(60, ge=10, description="Min face width in pixels")
     max_image_side: int = Field(1280, ge=320, description="Larger images are downscaled first")

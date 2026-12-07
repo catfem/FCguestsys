@@ -139,6 +139,8 @@ class AccessService:
 
         A face that looks like a photo or a screen held up to the camera (FC_LIVENESS_MODELS) is
         not named, signed in, saved or learned from; a registered person's is logged as refused.
+        Nor is a face that matched two people almost equally ("unsure", FC_MATCH_GAP): a guess
+        would sign the wrong person in, and learning from it would make the mistake stick.
 
         `camera` names which of the kiosk's cameras took the frame; it is kept in the access log.
         """
@@ -156,6 +158,11 @@ class AccessService:
                 if not self.faces.is_live(seen.liveness):
                     faces.append(
                         ScanFace(status="spoof", face=box, clear=face.clear, liveness=liveness)
+                    )
+                    continue
+                if seen.unsure:
+                    faces.append(
+                        ScanFace(status="unsure", face=box, clear=face.clear, liveness=liveness)
                     )
                     continue
                 info = self._capture(face, camera) if capture and face.clear else None
