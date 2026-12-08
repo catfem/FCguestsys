@@ -76,7 +76,7 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   `FC_MATCH_GAP`=0.05: named neither, not a stranger either), or saved as an unregistered capture (128-bit
   token, visible to the kiosk for 30 min, deleted after `FC_UNKNOWN_RETENTION_DAYS`=30 unless
   registered). Admins can register one or assign it to an existing person.
-- **Learning**: confident kiosk matches (0.15 above the threshold and 0.15 ahead of the runner-up)
+- **Learning**: confident kiosk matches (at least `FC_KIOSK_LEARN_SIMILARITY`=0.60, never below the threshold, and 0.15 ahead of the runner-up)
   become extra samples, at most one per person every `FC_KIOSK_LEARN_MINUTES`=5, up to
   `FC_KIOSK_LEARNED_SAMPLES`=100 (then a new one replaces the most similar), and only when the
   person's registered photos agree (`FaceIndex.search(registered_only=True)`). They are listed apart,

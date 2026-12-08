@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     # 8 KB (a small photo and its embeddings): 100 people with 100 each is about 80 MB.
     kiosk_learned_samples: int = Field(100, ge=0, le=2000)
     kiosk_learn_minutes: int = Field(5, ge=0, le=1440)
+    # A frame is learned only from a match at least this similar (never below match_threshold).
+    # 0.60: on two test sets, no match from 0.60 up that was also well ahead of everyone else
+    # was the wrong person.
+    kiosk_learn_similarity: float = Field(0.60, ge=0.0, le=1.0)
     max_upload_bytes: int = 8 * 1024 * 1024
 
     # Access policy
