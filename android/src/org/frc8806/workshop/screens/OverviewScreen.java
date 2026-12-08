@@ -39,7 +39,7 @@ public final class OverviewScreen extends Screen<OverviewScreen.Data> {
 
     @Override
     public void addActions(TopBar bar) {
-        if (activity.canEdit()) {
+        if (activity.isAdmin()) {
             bar.addAction(R.drawable.ic_add, str(R.string.add_person), v -> PeopleScreen.addPerson(activity, "user"));
         }
         super.addActions(bar);
@@ -137,7 +137,7 @@ public final class OverviewScreen extends Screen<OverviewScreen.Data> {
             int id = person.optInt("id");
             String under = Rows.roleLine(activity, person);
             under += (under.isEmpty() ? "" : " · ") + str(R.string.registered_when, Format.when(activity, Json.instant(person, "created_at")));
-            android.view.View approve = !activity.canEdit() ? Rows.chevron(activity)
+            android.view.View approve = !activity.isAdmin() ? Rows.chevron(activity)
                     : Rows.action(activity, str(R.string.approve), Ui.Tone.ACCENT, v -> approve(person));
             body.addView(Rows.item(activity, Rows.avatar(activity, person, 44), Json.str(person, "full_name"), under, approve,
                     v -> PeopleScreen.openPerson(activity, id)));

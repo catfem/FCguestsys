@@ -55,6 +55,8 @@ final class AppState: ObservableObject {
     @Published var tab: MainTab = .overview
     @Published var toastText: String?
     @Published var link: LinkCode?
+    /// The admin panel's sign-in QR code: sign that computer in as this account (SignInView).
+    @Published var signInCode: SignInCode?
     @Published var showSettings = false
     @Published var showScanner = false
     /// A page to open, from a notification: the tabs on screen take it (MainTabs, StudentTabs).
@@ -184,12 +186,13 @@ final class AppState: ObservableObject {
 
     /// Open the QR scanner (closing Settings or a link sheet first: one screen at a time).
     func scan() {
-        guard showSettings || link != nil else {
+        guard showSettings || link != nil || signInCode != nil else {
             showScanner = true
             return
         }
         showSettings = false
         link = nil
+        signInCode = nil
         Task {
             try? await Task.sleep(nanoseconds: 650_000_000)
             showScanner = true
@@ -202,6 +205,9 @@ final class AppState: ObservableObject {
         if let code = LinkCode.parse(url) {
             showScanner = false
             link = code
+        } else if let code = SignInCode.parse(url) {
+            showScanner = false
+            signInCode = code
         } else {
             toast(L("link_bad"))
         }

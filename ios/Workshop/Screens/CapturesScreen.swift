@@ -46,7 +46,7 @@ struct FaceRow: View {
                 .frame(width: 48, height: 48)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         } trailing: {
-            if state.canEdit {
+            if state.isAdmin {
                 Button(L("face_who")) { choosing = true }.secondaryButton(.accentFg).controlSize(.small)
             }
         }

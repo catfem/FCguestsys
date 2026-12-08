@@ -42,6 +42,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
     private final int id;
     private final PhotoPicker picker;
     private JSONObject person;
+    private boolean photosShown; // the face photos were asked for (they are not loaded before)
 
     public PersonScreen(BaseActivity activity, int id) {
         super(activity);
@@ -56,7 +57,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
 
     @Override
     public void addActions(TopBar bar) {
-        if (activity.canEdit()) bar.addAction(R.drawable.ic_edit, str(R.string.edit), v -> edit());
+        if (activity.isAdmin()) bar.addAction(R.drawable.ic_edit, str(R.string.edit), v -> edit());
         super.addActions(bar);
     }
 
@@ -118,7 +119,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
         if (data.phones != null) phones(data.phones, name, status);
         recent(data.events);
 
-        if (activity.canEdit()) {
+        if (activity.isAdmin()) {
             TextView delete = Rows.action(activity, str(R.string.delete_person), Ui.Tone.DANGER, v -> delete(name));
             add(delete, 36);
         }
@@ -132,7 +133,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
 
     private void actions(String status) {
         LinearLayout row = Ui.row(activity);
-        if ("pending".equals(status)) {
+        if ("pending".equals(status) && activity.isAdmin()) {
             row.addView(Rows.action(activity, str(R.string.approve), Ui.Tone.ACCENT, v -> change("status", "active", str(R.string.approved, Json.str(person, "full_name")))), rightGap());
         }
         boolean inside = person.optBoolean("is_inside");
@@ -217,41 +218,23 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             empty.setTextColor(Ui.DANGER_FG);
             body.addView(empty);
         } else {
-            // Photos learned from the kiosk camera (app/services/learning.py) go apart, newest
-            // first, marked so a wrong one is easy to spot and remove. There can be a hundred:
-            // the newest few show until "Show all" is tapped.
-            List<JSONObject> registered = new ArrayList<>();
-            List<JSONObject> learned = new ArrayList<>();
-            for (JSONObject sample : samples) {
-                ("kiosk".equals(sample.optString("source")) ? learned : registered).add(sample);
-            }
-            Collections.reverse(learned);
-            int total = samples.size();
-            if (!registered.isEmpty()) {
-                GridLayout grid = photoGrid();
-                for (JSONObject sample : registered) addPhoto(grid, name, sample, false, total);
-                add(grid, 0);
-            }
-            if (!learned.isEmpty()) {
-                add(Ui.text(activity, plural(R.plurals.photos_learned_count, learned.size()), 14, Ui.FG, Ui.MEDIUM),
-                        registered.isEmpty() ? 6 : 18);
-                GridLayout grid = photoGrid();
-                int shown = Math.min(LEARNED_SHOWN, learned.size());
-                for (JSONObject sample : learned.subList(0, shown)) addPhoto(grid, name, sample, true, total);
-                add(grid, 0);
-                if (shown < learned.size()) {
-                    TextView all = Rows.action(activity, str(R.string.photos_learned_all, learned.size()), Ui.Tone.NEUTRAL, null);
-                    all.setOnClickListener(v -> {
-                        for (JSONObject sample : learned.subList(shown, learned.size())) addPhoto(grid, name, sample, true, total);
-                        body.removeView(all);
-                    });
-                    add(all, 10);
-                }
-                body.addView(Ui.small(activity, str(R.string.photos_learned_note)), Ui.top(activity, 10));
+            // Photos are downloaded only when asked for, to spare mobile data: until then the
+            // section shows how many there are.
+            LinearLayout holder = add(Ui.column(activity), 0);
+            if (photosShown) {
+                photoGrids(holder, name, samples);
+            } else {
+                TextView show = Rows.action(activity, plural(R.plurals.photos_show, samples.size()), Ui.Tone.NEUTRAL, null);
+                show.setOnClickListener(v -> {
+                    photosShown = true;
+                    holder.removeAllViews();
+                    photoGrids(holder, name, samples);
+                });
+                holder.addView(show, Ui.wrapTop(activity, 10));
             }
         }
         body.addView(Ui.small(activity, str(R.string.photos_help)), Ui.top(activity, 10));
-        if (activity.canEdit()) {
+        if (activity.isAdmin()) {
             LinearLayout buttons = Ui.row(activity);
             buttons.addView(Rows.action(activity, str(R.string.take_photos), Ui.Tone.NEUTRAL, v -> picker.takePhotos()), rightGap());
             buttons.addView(Rows.action(activity, str(R.string.choose_photos), Ui.Tone.NEUTRAL, v -> picker.choosePhotos()));
@@ -276,7 +259,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             Instant seen = Json.instant(phone, "last_seen_at");
             if (seen != null) line += "\n" + str(R.string.phones_last_seen, Format.when(activity, seen));
             String shown = device;
-            TextView unlink = activity.canEdit()
+            TextView unlink = activity.isAdmin()
                     ? Rows.action(activity, str(R.string.phones_unlink), Ui.Tone.QUIET, v -> unlinkPhone(phone.optInt("id"), shown, name)) : null;
             body.addView(Rows.item(activity, null, device, line, unlink, null));
         }
@@ -284,12 +267,14 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
         if (activity.canEdit()) {
             boolean active = "active".equals(status);
             LinearLayout buttons = Ui.row(activity);
-            TextView link = Rows.action(activity, str(R.string.phones_link), Ui.Tone.NEUTRAL, v -> PhoneQr.show(activity, id, name, this::reload));
-            Ui.enable(link, active);
-            buttons.addView(link, rightGap());
+            if (activity.isAdmin()) { // linking a student's phone is an admin's change
+                TextView link = Rows.action(activity, str(R.string.phones_link), Ui.Tone.NEUTRAL, v -> PhoneQr.show(activity, id, name, this::reload));
+                Ui.enable(link, active);
+                buttons.addView(link, rightGap());
+            }
             buttons.addView(Rows.action(activity, str(R.string.messages_title), Ui.Tone.NEUTRAL, v -> ThreadScreen.open(activity, id)));
             body.addView(buttons, Ui.wrapTop(activity, 12));
-            if (!active) body.addView(Ui.small(activity, str(R.string.phones_not_active)), Ui.top(activity, 8));
+            if (!active && activity.isAdmin()) body.addView(Ui.small(activity, str(R.string.phones_not_active)), Ui.top(activity, 8));
         }
     }
 
@@ -302,6 +287,43 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
                     activity.toast(str(R.string.phones_unlinked, device));
                     reload();
                 }));
+    }
+
+    /**
+     * The photos, in {@code holder}. Photos learned from the kiosk camera (app/services/learning.py)
+     * go apart, newest first, marked so a wrong one is easy to spot and remove. There can be a
+     * hundred: the newest few show until "Show all" is tapped.
+     */
+    private void photoGrids(LinearLayout holder, String name, List<JSONObject> samples) {
+        List<JSONObject> registered = new ArrayList<>();
+        List<JSONObject> learned = new ArrayList<>();
+        for (JSONObject sample : samples) {
+            ("kiosk".equals(sample.optString("source")) ? learned : registered).add(sample);
+        }
+        Collections.reverse(learned);
+        int total = samples.size();
+        if (!registered.isEmpty()) {
+            GridLayout grid = photoGrid();
+            for (JSONObject sample : registered) addPhoto(grid, name, sample, false, total);
+            holder.addView(grid, Ui.top(activity, 0));
+        }
+        if (!learned.isEmpty()) {
+            holder.addView(Ui.text(activity, plural(R.plurals.photos_learned_count, learned.size()), 14, Ui.FG, Ui.MEDIUM),
+                    Ui.top(activity, registered.isEmpty() ? 6 : 18));
+            GridLayout grid = photoGrid();
+            int shown = Math.min(LEARNED_SHOWN, learned.size());
+            for (JSONObject sample : learned.subList(0, shown)) addPhoto(grid, name, sample, true, total);
+            holder.addView(grid, Ui.top(activity, 0));
+            if (shown < learned.size()) {
+                TextView all = Rows.action(activity, str(R.string.photos_learned_all, learned.size()), Ui.Tone.NEUTRAL, null);
+                all.setOnClickListener(v -> {
+                    for (JSONObject sample : learned.subList(shown, learned.size())) addPhoto(grid, name, sample, true, total);
+                    holder.removeView(all);
+                });
+                holder.addView(all, Ui.top(activity, 10));
+            }
+            holder.addView(Ui.small(activity, str(R.string.photos_learned_note)), Ui.top(activity, 10));
+        }
     }
 
     /** The newest learned photos shown before "Show all". */
@@ -322,7 +344,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
         Avatar photo = new Avatar(activity, 80);
         photo.show(activity, name, Photos.sampleKey(sample.optInt("id")));
         photo.setContentDescription(str(learned ? R.string.photo_n_learned : R.string.photo_n, index + 1));
-        if (activity.canEdit()) photo.setOnClickListener(v -> removePhoto(sample, total));
+        if (activity.isAdmin()) photo.setOnClickListener(v -> removePhoto(sample, total));
         View cell = photo;
         if (learned) {
             FrameLayout frame = new FrameLayout(activity);
@@ -370,6 +392,7 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             int saved = added.length();
             activity.toast(saved == photos.size() ? plural(R.plurals.photos_added, saved)
                     : str(R.string.photos_partly, plural(R.plurals.photos_added, saved), photos.size() - saved));
+            photosShown = true;
             reload();
         }, error -> activity.lookAlike(error, Json.str(person, "full_name"), () -> send(photos, true)));
     }

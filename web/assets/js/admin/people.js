@@ -4,6 +4,7 @@ import { h } from '../lib/dom.js';
 import { formatStamp } from '../lib/format.js';
 import { errorText, intlLocale, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
+import { can } from './auth.js';
 import { openPersonEditor } from './person-editor.js';
 import {
   debounce, emptyLine, filterTabs, isExpired, personPortrait, presence, roleTag, statusTag,
@@ -112,11 +113,11 @@ export default {
         h('td', { class: 'hide-md mono nowrap' }, p.last_seen_at ? formatStamp(p.last_seen_at) : '—'),
         h('td', {}, h('div', { class: 'row-actions' },
           p.status === 'pending' && h('button', {
-            class: 'btn btn-sm btn-primary', type: 'button', dataset: { requires: 'mentor' },
+            class: 'btn btn-sm btn-primary', type: 'button', dataset: { requires: 'admin' },
             onclick: (e) => { e.stopPropagation(); approve(p, e.currentTarget); },
           }, t('admin.overview.approve')),
           h('button', {
-            class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'mentor' }, 'aria-label': t('admin.people.deleteLabel', { name: p.full_name }),
+            class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'admin' }, 'aria-label': t('admin.people.deleteLabel', { name: p.full_name }),
             onclick: (e) => { e.stopPropagation(); remove(p); },
           }, t('common.delete')))));
     };
@@ -163,13 +164,13 @@ export default {
     }, 250));
 
     setActions(h('button', {
-      class: 'btn btn-primary', type: 'button', dataset: { requires: 'mentor' }, onclick: () => openPersonEditor({ onChange: reload }),
+      class: 'btn btn-primary', type: 'button', dataset: { requires: 'admin' }, onclick: () => openPersonEditor({ onChange: reload }),
     }, t('admin.overview.addPerson')));
 
     await reload();
     if (params.new) {
       setParams({ view: params.view, q: params.q });
-      openPersonEditor({ onChange: reload });
+      if (can('admin')) openPersonEditor({ onChange: reload });
     }
   },
 };

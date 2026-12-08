@@ -306,6 +306,16 @@ public final class Api {
         return object("GET", "/api/auth/link-code/" + codeId, null);
     }
 
+    /** A sign-in code the admin panel showed: which computer asked ({"browser", "system", "local"}). */
+    public JSONObject qrSignInLook(String code) throws IOException {
+        return object("POST", "/api/auth/qr-signin/look", json("code", code));
+    }
+
+    /** Signs the admin panel that shows this code in as this app's account. */
+    public void qrSignInApprove(String code) throws IOException {
+        object("POST", "/api/auth/qr-signin/approve", json("code", code));
+    }
+
     public JSONArray studentPhones(int personId) throws IOException {
         return array("/api/admin/people/" + personId + "/phones");
     }

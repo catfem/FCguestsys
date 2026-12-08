@@ -10,6 +10,7 @@ struct PersonScreen: View {
     @State private var linking = false
     @State private var uploading = false
     @State private var allLearned = false  // every learned photo shown, not only the newest
+    @State private var photosShown = false  // photos load only when asked for, to spare mobile data
 
     struct Page {
         var person: JSON
@@ -57,7 +58,7 @@ struct PersonScreen: View {
                 photos(person, name: name)
                 if let phones = page.phones { phonesSection(phones, person: person, name: name) }
                 recent(page.events, name: name)
-                if state.canEdit {
+                if state.isAdmin {
                     Section {
                         Button(L("delete_person"), role: .destructive) { delete(person) }
                             .foregroundStyle(Color.dangerFg)
@@ -77,7 +78,7 @@ struct PersonScreen: View {
         .navigationTitle(L("person_title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if state.canEdit && loader.value != nil {
+            if state.isAdmin && loader.value != nil {
                 ToolbarItem(placement: .primaryAction) { Button(L("edit")) { editing = true } }
             }
         }
@@ -110,7 +111,7 @@ struct PersonScreen: View {
         let name = person["full_name"].text
         let inside = person["is_inside"].bool
         return HStack(spacing: 10) {
-            if person["status"].string == "pending" {
+            if person["status"].string == "pending" && state.isAdmin {
                 Button(L("approve")) { change(["status": "active"], done: L("approved", name)) }.primaryButton()
             }
             Button(inside ? L("sign_out_person") : L("sign_in_person")) {
@@ -205,6 +206,10 @@ struct PersonScreen: View {
         return Section {
             if samples.isEmpty {
                 Text(L("no_photos_text")).font(.subheadline).foregroundStyle(Color.dangerFg).rowBackground()
+            } else if !photosShown {
+                Button(P("photos_show", samples.count)) { photosShown = true }
+                    .secondaryButton()
+                    .listRowBackground(Color.clear)
             } else {
                 if !registered.isEmpty {
                     photoGrid(registered, count: samples.count, name: name)
@@ -221,7 +226,7 @@ struct PersonScreen: View {
                 }
             }
             Text(L("photos_help")).font(.footnote).foregroundStyle(Color.muted).rowBackground()
-            if state.canEdit {
+            if state.isAdmin {
                 PhotoButtons { upload($0, name: name) }
                     .disabled(uploading)
                     .listRowBackground(Color.clear)
@@ -257,7 +262,7 @@ struct PersonScreen: View {
                 }
             }
             .accessibilityLabel(learned ? L("photo_n_learned", number) : L("photo_n", number))
-            .onTapGesture { if state.canEdit { removePhoto(sample, count: count, name: name) } }
+            .onTapGesture { if state.isAdmin { removePhoto(sample, count: count, name: name) } }
     }
 
     private func removePhoto(_ sample: JSON, count: Int, name: String) {
@@ -281,6 +286,7 @@ struct PersonScreen: View {
             do {
                 let added = try await API.shared.addSamples(id, photos: photos, anyway: anyway)
                 uploading = false
+                photosShown = true  // show what was added
                 let saved = added.array.count
                 state.toast(saved == photos.count ? P("photos_added", saved)
                             : L("photos_partly", P("photos_added", saved), photos.count - saved))
@@ -303,7 +309,7 @@ struct PersonScreen: View {
                 let phone = phones[index]
                 let device = phone["name"].string ?? L("a_phone")
                 Row(title: device, subtitle: phoneLine(phone), trailing: {
-                    if state.canEdit {
+                    if state.isAdmin {
                         Button(L("phones_unlink")) { unlink(phone["id"].intValue, device: device, name: name) }
                             .secondaryButton().controlSize(.small)
                     }
@@ -313,12 +319,14 @@ struct PersonScreen: View {
             Text(L("phones_help")).font(.footnote).foregroundStyle(Color.muted).rowBackground()
             if state.canEdit {
                 HStack(spacing: 10) {
-                    Button(L("phones_link")) { linking = true }.secondaryButton().disabled(!active)
+                    if state.isAdmin { // linking a student's phone is an admin's change
+                        Button(L("phones_link")) { linking = true }.secondaryButton().disabled(!active)
+                    }
                     NavigationLink(value: Route.thread(id, name)) { Text(L("messages_title")) }.secondaryButton()
                 }
                 .controlSize(.small)
                 .listRowBackground(Color.clear)
-                if !active { Text(L("phones_not_active")).font(.footnote).foregroundStyle(Color.muted).listRowBackground(Color.clear) }
+                if !active && state.isAdmin { Text(L("phones_not_active")).font(.footnote).foregroundStyle(Color.muted).listRowBackground(Color.clear) }
             }
         } header: {
             Header(L("phones_title"), note: phones.isEmpty ? nil : "\(phones.count)")

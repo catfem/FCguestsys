@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.auth import _client_key, _info, _start_session
-from app.api.deps import AccountDep, DbDep, PeopleDep, SettingsDep, require_account
+from app.api.deps import AccountDep, AdminDep, DbDep, PeopleDep, SettingsDep, require_account
 from app.models import Person, utcnow
 from app.schemas import (
     LinkCodeOut,
@@ -94,7 +94,7 @@ def link(
     secure = request.url.scheme == "https"
     if account is not None:
         response.delete_cookie(STUDENT_COOKIE, secure=secure, httponly=True, samesite="lax")
-        _start_session(request, account)
+        _start_session(request, account, forget_on_close=False)  # the app keeps its sign-in
         return LinkResult(mode="account", session=_info(account))
     _, token, person = student
     request.session.clear()  # a student's phone is not signed in to any account
@@ -148,17 +148,17 @@ def student_unlink(request: Request, db: DbDep, settings: SettingsDep) -> Respon
     return response
 
 
-# -------------------------------------------------- students' phones, for mentors
+# --------------------------------------------------- students' phones, for admins
 @admin_router.post("/people/{person_id}/link-code", status_code=201)
 def student_link_code(
     person_id: int,
     request: Request,
     people: PeopleDep,
-    account: AccountDep,
+    account: AdminDep,
     db: DbDep,
     settings: SettingsDep,
 ) -> LinkCodeOut:
-    """A QR code that links a student's phone to them (mentors and admins)."""
+    """A QR code that links a student's phone to them (admins)."""
     person = people.get(person_id)
     row, code = PhoneLinks(db, settings).code_for_student(person, account)
     return _code_out(request, settings, row, code, student=person.full_name)
@@ -174,7 +174,7 @@ def student_phones(
 
 @admin_router.delete("/people/{person_id}/phones/{link_id}", status_code=204)
 def unlink_student_phone(
-    person_id: int, link_id: int, db: DbDep, settings: SettingsDep
+    person_id: int, link_id: int, db: DbDep, settings: SettingsDep, _: AdminDep
 ) -> Response:
     PhoneLinks(db, settings).unlink(person_id, link_id)
     return Response(status_code=204)

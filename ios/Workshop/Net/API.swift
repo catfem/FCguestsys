@@ -202,6 +202,16 @@ final class API: @unchecked Sendable {
     /// Whether a QR code this account showed was used: {"used", "expired", "device_name"}.
     func linkCodeStatus(_ id: Int) async throws -> JSON { try await get("/api/auth/link-code/\(id)") }
 
+    /// A sign-in code the admin panel showed: which computer asked ({"browser", "system", "local"}).
+    func qrSignInLook(_ code: String) async throws -> JSON {
+        try await object("POST", "/api/auth/qr-signin/look", ["code": code])
+    }
+
+    /// Signs the admin panel that shows this code in as this app's account.
+    func qrSignInApprove(_ code: String) async throws {
+        _ = try await object("POST", "/api/auth/qr-signin/approve", ["code": code])
+    }
+
     // MARK: - student mode
 
     func studentMe() async throws -> JSON { try await get("/api/student/me") }

@@ -53,6 +53,12 @@ struct MoreScreen: View {
                 }
                 .rowBackground()
                 link(.linkPhone, "ios_link_title", "ios_more_link_phone")
+                if state.canEdit { // mentors and admins sign the admin panel in by scanning its code
+                    Button { state.scan() } label: {
+                        Row(title: L("signin_computer"), subtitle: L("signin_computer_help"), trailing: { Chevron() })
+                    }
+                    .rowBackground()
+                }
                 Button { state.signOut() } label: {
                     Row(title: L("sign_out"), subtitle: L("more_sign_out"))
                 }

@@ -271,7 +271,8 @@ Keep backups as carefully as the server itself: whoever has one has every face p
 **Android app.** [`android/`](android/README.md) has a native app for mentors' and admins' phones to
 run the workshop through the server's API: who is in, people and face photos, approvals, hours, the
 calendar, points, the scan log, accounts and the data export, plus a notification for the mentors still
-in the workshop past closing time. The kiosk stays in a browser. Install
+in the workshop past closing time. A person's photos are downloaded only when **Show photos** is
+tapped, to save mobile data. The kiosk stays in a browser. Install
 [`8806-workshop.apk`](https://github.com/catfem/FCguestsys/releases/latest/download/8806-workshop.apk) from the latest release, tap **Scan QR code** and scan the code
 from **Link my phone** in the admin panel (or type the server address and sign in). From then on
 the app updates itself from the GitHub releases: on Android 12 and later without asking, while
@@ -291,8 +292,13 @@ it lets the app run in the background, so they can come late ([what iOS allows](
 - *Link my phone* (admin panel, under your name) shows a QR code that signs the app in as you, with
   the server's address and certificate in it.
 - On a student's page, *Phones → Link a phone* shows a QR code for the student's own phone. The app
-  then opens in **student mode** (below). The page lists the student's phones, and a mentor can
-  unlink any of them.
+  then opens in **student mode** (below). The page lists the student's phones, and an admin can
+  unlink any of them. Linking and unlinking students' phones is for admins.
+- *Sign in with the app* on the admin panel's sign-in page shows a QR code instead of asking for a
+  password. A mentor or admin whose app is signed in scans it (*More → Sign in on a computer*); the app
+  says which browser and computer asked and whether it is on the workshop network, and signs that tab
+  in as their account once they tap **Sign in**. The code lasts 2 minutes and only the page that showed
+  it can use the approval.
 
 Each code works once, for 10 minutes; the panel shows when it was used, and on which phone. See the
 [Android README](android/README.md#linking-with-a-qr-code).
@@ -326,8 +332,8 @@ View-only accounts do not see messages. A student can send 10 messages in 10 min
 
 | Role | Can |
 | --- | --- |
-| **Admin** | Everything, plus accounts, kiosk screens, clearing the log and maintenance |
-| **Mentor** | Run the workshop: approve and edit people, sign people out, award points, mark team days |
+| **Admin** | Everything, plus people and their face photos (adding, changing, approving, deleting, saved faces, students' phones), accounts, kiosk screens, clearing the log and maintenance |
+| **Mentor** | Run the workshop: sign people in and out, hours, points, team days, classes, announcements and messages. People and their photos are read only |
 | **Viewer** | See every page and download exports, but change nothing (a parent rep, a teacher checking hours) |
 
 Admins add accounts under *Accounts*. Each new account gets a temporary password, which the person
@@ -336,7 +342,10 @@ it out everywhere. The first admin comes from `FC_ADMIN_USERNAME` and `FC_ADMIN_
 is locked out, run `python scripts/accounts.py reset <username>` on the server to print a new temporary
 password.
 
-**Approval.** In `.env.example` new team members who register at the kiosk wait for a mentor's approval
+The admin panel's sign-in lasts until its tab is closed (or 8 hours): reloading keeps it, a new tab or
+window asks again. The phone apps stay signed in.
+
+**Approval.** In `.env.example` new team members who register at the kiosk wait for an admin's approval
 (`FC_REQUIRE_USER_APPROVAL=true`); until then the kiosk recognises them and says so. Guests get a pass for
 24 hours (`FC_GUEST_PASS_HOURS`).
 
@@ -1074,12 +1083,16 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/cameras` | – | This screen's cameras: `managed` (a paired screen), `device` (its name), `cameras` (`key`, `label`, `name`, `mode` `kiosk`/`in`/`out`, `used`) |
 | `POST` | `/api/kiosk/cameras/report` | – | `{"webcams": [{key, label}], "using": [...]}`: the webcams a paired screen sees and uses. A screen with no cameras set up yet keeps the ones it uses; after that a report only adds webcams. Unpaired kiosks store nothing |
 | `PUT` | `/api/kiosk/cameras` | paired screen | `{"cameras": [{key, label, name, mode, used}]}`: the kiosk's own **Cameras** choice (1 to 4 used) |
-| `POST` | `/api/auth/login` · `/logout` | – | Admin session |
+| `POST` | `/api/auth/login` · `/logout` | – | Admin session. `forget_on_close: true` (the admin panel) makes the cookie end with the browser |
 | `GET` | `/api/auth/session` | – | Who is signed in: username, name, role, whether the password must change |
 | `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions) |
 | `POST` | `/api/auth/link-code` | account | A QR code that signs a phone in as you: `payload`, `server`, `expires_in` |
 | `GET` | `/api/auth/link-code/{id}` | account | Whether a code you showed was used (`used`, `expired`, `device_name`) |
 | `POST` | `/api/auth/link` | – | The app uses a code (`code`, `device_name`): signed in as the account, or the student's phone cookie (student mode). Throttled like sign-in |
+| `POST` | `/api/auth/qr-signin` | – | The sign-in page asks to be signed in by the app: `id`, `secret`, `payload` (`fcguestsys://signin?c=…`), `expires_in` (120 s; 5 at a time per address) |
+| `POST` | `/api/auth/qr-signin/look` | mentor | `{"code"}`: which browser and system asked, and whether from the workshop network |
+| `POST` | `/api/auth/qr-signin/approve` | mentor | `{"code"}`: sign that page in as you |
+| `POST` | `/api/auth/qr-signin/{id}` | – | `{"secret"}`: the page asks whether it was approved (`waiting`, `signed_in` with the session, `expired`) |
 | `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in, unread answers (`unread_messages`, `latest_reply`), `latest_announcement`, `last_passage` (their last sign-in or sign-out) |
 | `GET` | `/api/student/home` | student's phone | The app's first screen in one answer: `me`, `workshop` (how many are in), `hours`, `points`, `next_classes`, `absences`, `announcements`, `timezone` |
 | `GET` | `/api/student/hours` · `/points` | student's phone | Their hours (today, week, season, by week) / their points (by day, mentors' awards, the rules) |
@@ -1090,9 +1103,9 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `DELETE` | `/api/student/absences/{id}` | student's phone | They can come after all |
 | `GET/POST` | `/api/student/messages` | student's phone | The conversation with the mentors (reading marks their answers read) / write to them: `{"body"}`, up to 1,000 characters, 10 per 10 minutes |
 | `POST` | `/api/student/unlink` | student's phone | The student unlinks their phone |
-| `POST` | `/api/admin/people/{id}/link-code` | admin | A QR code that links an active student's phone |
+| `POST` | `/api/admin/people/{id}/link-code` | admin role | A QR code that links an active student's phone |
 | `GET` | `/api/admin/people/{id}/phones` | admin | The phones linked to a student |
-| `DELETE` | `/api/admin/people/{id}/phones/{link}` | admin | Unlink one |
+| `DELETE` | `/api/admin/people/{id}/phones/{link}` | admin role | Unlink one |
 | `GET` | `/api/admin/messages` | mentor | Every student's conversation, newest first, with unread counts |
 | `GET/POST` | `/api/admin/people/{id}/messages` | mentor | One student's conversation (reading marks the student's messages read) / answer: `{"body"}`, signed with your name |
 | `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |
@@ -1104,9 +1117,9 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/admin/stats` · `/system` | admin | Overview numbers (incl. workshop status, team hours this week), engine and policy info |
 | `GET` | `/api/admin/hours` | admin | Today, this week and this season per team member, with days attended |
 | `GET` | `/api/admin/presence` | admin | Who is in now, members not in, unregistered faces today, late nights |
-| `GET/DELETE` | `/api/admin/captures[/{id}]` · `/{id}/photo` | admin | Unregistered faces |
-| `POST` | `/api/admin/captures/{id}/register` | admin | Create a person from a saved face |
-| `POST` | `/api/admin/captures/{id}/assign` | admin | `{"person_id"}`: the saved face is someone already registered; its photos become theirs (the list's `suggestion` says who it may be) |
+| `GET/DELETE` | `/api/admin/captures[/{id}]` · `/{id}/photo` | admin (admin role to delete) | Unregistered faces |
+| `POST` | `/api/admin/captures/{id}/register` | admin role | Create a person from a saved face |
+| `POST` | `/api/admin/captures/{id}/assign` | admin role | `{"person_id"}`: the saved face is someone already registered; its photos become theirs (the list's `suggestion` says who it may be) |
 | `GET` | `/api/auth/alerts` | account | What the app should notify this account about (`closing`: past closing time, who is still in; `messages`: students' unread messages) |
 | `GET` | `/api/admin/calendar?month=` · `/calendar/{date}` | admin | Attendance per day; who came and who did not; each day's classes (with attendance counts) and who can't come |
 | `GET/POST` | `/api/admin/classes` | mentor to change | Every class / add one: `{"title", "subteams", "day", "start_time", "end_time", "weekly", "until", "place", "note"}` (no subteams: every team) |
@@ -1128,10 +1141,10 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/admin/update/check` | admin role | Ask GitHub again now (at most once a minute) |
 | `PATCH` | `/api/admin/update` | admin role | `{"auto": true}`: update automatically at night, or not |
 | `POST` | `/api/admin/update` | admin role | Update now: the server saves a backup, stops, updates and starts again |
-| `GET/POST` | `/api/admin/people` | admin | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
-| `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin | Read / update any field / delete. Changing `is_inside` is logged |
-| `POST` | `/api/admin/people/{id}/samples` | admin | Add face samples |
-| `GET/DELETE` | `/api/admin/samples/{id}[/image]` | admin | Sample thumbnail / delete sample |
+| `GET/POST` | `/api/admin/people` | admin (admin role to create) | List (filters: `q`, `type`, `status`, `inside`) / create with images, role, subteam |
+| `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin (admin role to change) | Read / update any field / delete. Mentors may change only `is_inside` (sign in or out), which is logged |
+| `POST` | `/api/admin/people/{id}/samples` | admin role | Add face samples |
+| `GET/DELETE` | `/api/admin/samples/{id}[/image]` | admin (admin role to delete) | Sample thumbnail / delete sample |
 | `GET/DELETE` | `/api/admin/events` | admin | Paginated access log / clear |
 | `POST` | `/api/admin/maintenance/sign-out-everyone` | admin | Sign out everyone still inside (logged as an admin sign-out) |
 | `POST` | `/api/admin/maintenance/purge-expired-guests` | admin | Delete expired guests |

@@ -25,6 +25,7 @@ public final class Errors {
             case "forbidden": return context.getString(R.string.error_forbidden);
             case "view_only": return context.getString(R.string.error_view_only);
             case "admin_only": return context.getString(R.string.error_admin_only);
+            case "signin_expired": return context.getString(R.string.error_signin_expired);
             case "password_change_required": return context.getString(R.string.error_password_change_required);
             case "placeholder_password_remote": return context.getString(R.string.error_placeholder_password_remote);
             case "kiosk_not_paired": return context.getString(R.string.error_kiosk_not_paired);

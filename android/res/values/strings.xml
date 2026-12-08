@@ -98,6 +98,22 @@
     <string name="error_unexpected">Something went wrong. Try again.</string>
     <string name="error_forbidden">You do not have permission to do that.</string>
     <string name="error_view_only">This account can look but not change anything.</string>
+    <string name="error_signin_expired">This sign-in code has expired or is for another server. Show a new one on the computer.</string>
+    <string name="signin_computer">Sign in on a computer</string>
+    <string name="signin_computer_help">Scan the QR code on the admin panel\'s sign-in page: no password to type.</string>
+    <string name="signin_kicker">Admin panel</string>
+    <string name="signin_checking">One moment</string>
+    <string name="signin_title">Sign in on this computer?</string>
+    <string name="signin_browser">%1$s on %2$s</string>
+    <string name="signin_unknown_browser">A web browser</string>
+    <string name="signin_from_workshop">On the workshop network</string>
+    <string name="signin_from_internet">Through the internet</string>
+    <string name="signin_as">The admin panel on it will be signed in as %1$s until its tab is closed.</string>
+    <string name="signin_warning">Only approve a code shown on a computer in front of you. Anyone who sends you a code is asking for your account.</string>
+    <string name="signin_approve">Sign in</string>
+    <string name="signin_done">The computer is signed in.</string>
+    <string name="signin_failed">Not signed in</string>
+    <string name="signin_need_account">Sign this app in as a mentor or admin first, then scan the code again.</string>
     <string name="error_admin_only">Only admins can do this.</string>
     <string name="error_password_change_required">Choose your own password first.</string>
     <string name="error_placeholder_password_remote">This account still has its first password from the server settings. Sign in on the workshop network and choose a new password there first.</string>
@@ -790,6 +806,10 @@
     <plurals name="face_assign_text">
         <item quantity="one">The saved photo is added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
         <item quantity="other">The %1$d saved photos are added to %2$s, so the kiosk knows them from this angle next time, and the visits logged for this face move to them.</item>
+    </plurals>
+    <plurals name="photos_show">
+        <item quantity="one">Show the photo</item>
+        <item quantity="other">Show %d photos</item>
     </plurals>
     <plurals name="photos_learned_count">
         <item quantity="one">1 photo learned at the kiosk</item>

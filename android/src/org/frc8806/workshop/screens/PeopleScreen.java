@@ -83,7 +83,7 @@ public final class PeopleScreen extends Screen<List<JSONObject>> {
 
     @Override
     public void addActions(TopBar bar) {
-        if (activity.canEdit()) bar.addAction(R.drawable.ic_add, str(R.string.add_person), v -> addPerson(activity, "user"));
+        if (activity.isAdmin()) bar.addAction(R.drawable.ic_add, str(R.string.add_person), v -> addPerson(activity, "user"));
         super.addActions(bar);
     }
 

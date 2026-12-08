@@ -95,6 +95,22 @@
     <string name="error_unexpected">發生錯誤，請再試一次。</string>
     <string name="error_forbidden">你沒有權限執行這個動作。</string>
     <string name="error_view_only">這個帳號只能檢視，無法修改。</string>
+    <string name="error_signin_expired">這個登入碼已過期，或屬於另一台伺服器。請在電腦上顯示新的登入碼。</string>
+    <string name="signin_computer">在電腦上登入</string>
+    <string name="signin_computer_help">掃描管理後台登入頁上的 QR 碼，不必輸入密碼。</string>
+    <string name="signin_kicker">管理後台</string>
+    <string name="signin_checking">請稍候</string>
+    <string name="signin_title">要在這台電腦上登入嗎？</string>
+    <string name="signin_browser">%2$s 上的 %1$s</string>
+    <string name="signin_unknown_browser">網頁瀏覽器</string>
+    <string name="signin_from_workshop">在工作坊網路上</string>
+    <string name="signin_from_internet">透過網際網路</string>
+    <string name="signin_as">這台電腦上的管理後台將以「%1$s」的身分登入，直到關閉該分頁。</string>
+    <string name="signin_warning">只核准你面前電腦上顯示的登入碼。傳登入碼給你的人，是在索取你的帳號。</string>
+    <string name="signin_approve">登入</string>
+    <string name="signin_done">電腦已登入。</string>
+    <string name="signin_failed">沒有登入</string>
+    <string name="signin_need_account">請先讓這個 App 以導師或管理員身分登入，再掃描一次登入碼。</string>
     <string name="error_admin_only">只有管理員可以這麼做。</string>
     <string name="error_password_change_required">請先設定你自己的密碼。</string>
     <string name="error_placeholder_password_remote">這個帳號還在用伺服器設定裡的初始密碼。請在工作室內網登入，先設定新密碼。</string>
@@ -786,6 +802,9 @@
 
     <plurals name="face_assign_text">
         <item quantity="other">這 %1$d 張儲存的照片會加到 %2$s，下次簽到機就能從這個角度認出對方，這張臉孔的紀錄也會轉到對方名下。</item>
+    </plurals>
+    <plurals name="photos_show">
+        <item quantity="other">顯示 %d 張照片</item>
     </plurals>
     <plurals name="photos_learned_count">
         <item quantity="other">簽到機學到的 %d 張照片</item>

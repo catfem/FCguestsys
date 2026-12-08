@@ -90,6 +90,22 @@
             </intent-filter>
         </activity>
 
+        <!--
+          Signs the admin panel on a computer in as this app's account: its sign-in page shows
+          fcguestsys://signin?c=... as a QR code. It always shows which computer asked and asks first.
+        -->
+        <activity
+            android:name=".SignInActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fcguestsys" android:host="signin" />
+            </intent-filter>
+        </activity>
+
         <!-- Student mode: the app on a student's phone, linked by a mentor. -->
         <activity
             android:name=".StudentActivity"

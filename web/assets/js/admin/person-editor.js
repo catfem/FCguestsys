@@ -10,6 +10,7 @@ import { $, $$, h } from '../lib/dom.js';
 import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
+import { can } from './auth.js';
 import { studentPhones } from './phone-link.js';
 import { captureUrl, confirmLookAlike, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
@@ -121,7 +122,7 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
       section(isNew ? '02' : '03', t('admin.editor.photos'),
         h('p', { class: 'small muted' }, t(capture ? 'admin.editor.capturePhotosHelp' : 'admin.editor.photosHelp')),
         photosGrid,
-        h('div', { class: 'photo-actions', hidden: Boolean(capture) },
+        h('div', { class: 'photo-actions', hidden: Boolean(capture), dataset: { requires: 'admin' } },
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'open-camera' } }, icon('camera'), t('admin.editor.useCamera')),
           h('button', { class: 'btn btn-sm', type: 'button', dataset: { act: 'upload' } }, icon('upload'), t('admin.editor.upload')),
           fileInput),
@@ -129,15 +130,23 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
       !isNew && person.person_type === 'user' && person.role === 'student'
         && section('04', t('admin.phones.section'), studentPhones(person))),
     h('footer', { class: 'drawer-foot' },
-      !isNew && h('button', { class: 'btn btn-danger', dataset: { requires: 'mentor' }, type: 'button', dataset: { act: 'delete' } }, t('common.delete')),
+      !isNew && h('button', { class: 'btn btn-danger', type: 'button', dataset: { act: 'delete', requires: 'admin' } }, t('common.delete')),
+      !can('admin') && h('p', { class: 'small muted' }, t('admin.editor.adminOnly')),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-quiet', type: 'button', dataset: { act: 'close' } }, t('common.cancel')),
-      h('button', { class: 'btn btn-primary', type: 'submit', dataset: { requires: 'mentor' } }, t(isNew ? 'admin.editor.create' : 'admin.editor.save'))));
+      h('button', { class: 'btn btn-quiet', type: 'button', dataset: { act: 'close' } }, t(can('admin') ? 'common.cancel' : 'admin.editor.close')),
+      h('button', { class: 'btn btn-primary', type: 'submit', dataset: { requires: 'admin' } }, t(isNew ? 'admin.editor.create' : 'admin.editor.save'))));
 
   const dialog = h('dialog', {
     class: 'drawer',
     'aria-label': isNew ? t('admin.editor.addTitle') : t('admin.editor.editLabel', { name: person.full_name }),
   }, form);
+
+  // Only admins change people: everyone else sees the profile without being able to edit it.
+  if (!can('admin')) {
+    $$('input, select, textarea', $('.drawer-body', form)).forEach((el) => { el.disabled = true; });
+    $$('button', typeTabs).forEach((b) => { b.disabled = true; });
+    $$('.guest-only .photo-actions', form).forEach((row) => { row.hidden = true; });
+  }
 
   /* ------------------------------------------------------------- render */
   function setType(type) {
@@ -185,7 +194,7 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
           learned && h('span', { class: 'tag tag-ink photo-tag' }, t('admin.editor.learnedTag'))),
         h('figcaption', {},
           h('span', {}, `#${n} · ${Math.round(s.detection_score * 100)}%`),
-          h('button', { class: 'photo-remove', type: 'button', onclick: () => deleteSample(s) }, t('admin.editor.remove'))));
+          h('button', { class: 'photo-remove', type: 'button', dataset: { requires: 'admin' }, onclick: () => deleteSample(s) }, t('admin.editor.remove'))));
     };
     const samples = current?.samples ?? [];
     const learned = samples.filter((s) => s.source === 'kiosk').reverse();

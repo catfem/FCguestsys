@@ -93,11 +93,16 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   closing time before 06:00 belongs to the previous evening.
 - **Admin panel** (`/admin`): overview, in & out (presence, late nights), people, hours, calendar,
   points ledger, access log, accounts, messages, system (kiosk screens, data export, backup and
-  restore). Account roles: viewer (read only), mentor (changes), admin (accounts, backups,
-  maintenance). The first admin comes from `FC_ADMIN_USERNAME`/`FC_ADMIN_PASSWORD`.
+  restore). Account roles: viewer (read only), mentor (changes, but people and their photos are
+  read only apart from signing someone in or out), admin (people, photos, saved faces, students'
+  phones, accounts, backups, maintenance). The first admin comes from
+  `FC_ADMIN_USERNAME`/`FC_ADMIN_PASSWORD`. The panel's session ends with its tab (`forget_on_close`:
+  no cookie Max-Age, plus a `sessionStorage` mark; a tab without it signs out). "Sign in with the app"
+  shows a QR code (`fcguestsys://signin?c=…`, `services/qr_signin.py`, in memory, 2 min) that a
+  mentor's or admin's app approves; only the page holding the request's secret gets the session.
 - **Phones**: a QR code (`fcguestsys://link?s=<server>&t=<code>[&p=<cert pin>]`, one-time, 10 min,
   stored hashed) signs the app in as an account, or links a student's phone (student mode, a
-  long-lived HTTP-only cookie). Students message mentors from the app. A mentor's app checks
+  long-lived HTTP-only cookie). The apps load a person's photos only when "Show photos" is tapped. Students message mentors from the app. A mentor's app checks
   `GET /api/auth/alerts` every 15 minutes (`LateNightJob`) for closing-time notifications.
 - **Classes** (`TeamClass`, once or weekly until a date, for some subteams or every team;
   `ClassSkip` cancels one day): set on the admin calendar. Attendance is worked out, never stored:
@@ -146,7 +151,7 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   `captures.py` (unknown faces), `learning.py`, `attendance.py` (hours, auto sign-out),
   `presence.py` (late nights), `ledger.py` (points, the calendar), `classes.py` (classes, their
   attendance, absences), `announcements.py`, `student.py` (everything a student's phone reads),
-  `phone_links.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
+  `phone_links.py`, `qr_signin.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
   `backup.py`. `ledger.py` imports `classes.py` inside functions (it imports ledger's `LocalTime`).
 - Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is cached
   with `lru_cache`, so scripts and CLIs construct `Settings()` themselves. Defaults worth knowing:

@@ -365,6 +365,35 @@ class KioskConfig(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
+    # The admin panel in a browser: the session ends when the browser tab is closed (the page
+    # signs out a tab that did not sign in itself) or the browser quits (no Max-Age on the cookie).
+    forget_on_close: bool = False
+
+
+class QrSignInOut(BaseModel):
+    """A sign-in request for the admin panel's QR code (services.qr_signin)."""
+
+    id: str
+    secret: str  # only the page that asked knows it; it collects the sign-in with it
+    payload: str  # what the QR code says: fcguestsys://signin?c=<one-time code>
+    expires_in: int
+
+
+class QrSignInCheck(BaseModel):
+    secret: str = Field(max_length=100)
+
+
+class QrSignInCode(BaseModel):
+    code: str = Field(max_length=300)  # the code, or the whole payload the app read
+
+
+class QrSignInLook(BaseModel):
+    """What the app shows before approving: the computer that asked."""
+
+    browser: str | None
+    system: str | None
+    local: bool  # from the workshop network (else through the internet)
+    expires_in: int
 
 
 class SessionInfo(BaseModel):
@@ -373,6 +402,11 @@ class SessionInfo(BaseModel):
     display_name: str | None = None
     role: AccountRole | None = None
     must_change_password: bool = False
+
+
+class QrSignInStatus(BaseModel):
+    status: Literal["waiting", "signed_in", "expired"]
+    session: SessionInfo | None = None
 
 
 class LinkCodeOut(BaseModel):

@@ -6,6 +6,7 @@ import android.widget.TextView;
 import org.frc8806.workshop.Async;
 import org.frc8806.workshop.BaseActivity;
 import org.frc8806.workshop.R;
+import org.frc8806.workshop.ScanActivity;
 import org.frc8806.workshop.Screen;
 import org.frc8806.workshop.ScreenActivity;
 import org.frc8806.workshop.SetupActivity;
@@ -83,6 +84,10 @@ public final class MoreScreen extends Screen<MoreScreen.Data> {
         link(R.string.system_title, R.string.more_system, ScreenActivity.SYSTEM);
 
         add(Ui.section(activity, str(R.string.more_this_phone), null), 28);
+        if (activity.canEdit()) { // mentors and admins sign the admin panel in by scanning its code
+            body.addView(Rows.item(activity, null, str(R.string.signin_computer), str(R.string.signin_computer_help), Rows.chevron(activity),
+                    v -> activity.startActivity(new Intent(activity, ScanActivity.class))));
+        }
         body.addView(Rows.item(activity, null, str(R.string.settings), str(R.string.more_settings), Rows.chevron(activity),
                 v -> activity.startActivity(new Intent(activity, SetupActivity.class).putExtra(SetupActivity.EXTRA_FROM_APP, true))));
         body.addView(Rows.item(activity, null, str(R.string.sign_out), str(R.string.more_sign_out), null, v -> signOut()));

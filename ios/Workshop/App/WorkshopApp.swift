@@ -64,6 +64,9 @@ struct RootView: View {
         .sheet(item: $state.link) { link in
             LinkView(link: link)
         }
+        .sheet(item: $state.signInCode) { code in
+            SignInView(request: code)
+        }
         .fullScreenCover(isPresented: $state.showScanner) {
             ScannerView()
         }

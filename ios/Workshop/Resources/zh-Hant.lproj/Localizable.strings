@@ -176,6 +176,7 @@
 "error_same_password" = "新密碼不能和目前的密碼相同。";
 "error_sample_not_found" = "這張照片已被移除。";
 "error_server" = "伺服器發生問題（%1$ld），請再試一次。";
+"error_signin_expired" = "這個登入碼已過期，或屬於另一台伺服器。請在電腦上顯示新的登入碼。";
 "error_student_not_active" = "請先核准或啟用這位學生，再連結手機。";
 "error_timeout" = "伺服器回應逾時。";
 "error_too_many_attempts" = "密碼錯誤次數過多，請等 5 分鐘後再試。";
@@ -538,6 +539,7 @@
 "photos_none_yet" = "還沒有照片";
 "photos_partly" = "%1$@。%2$ld 張找不到清楚的臉部。";
 "photos_ready#other" = "已準備 %ld 張照片";
+"photos_show#other" = "顯示 %ld 張照片";
 "photos_unreadable" = "無法讀取這些照片。";
 "pick_find" = "用姓名或隊員編號搜尋";
 "pick_looks_like" = "和這張臉最像";
@@ -669,6 +671,21 @@
 "signed_in_person" = "已幫 %1$@ 簽到。";
 "signed_out_people#other" = "已簽退 %ld 人。";
 "signed_out_person" = "已幫 %1$@ 簽退。";
+"signin_approve" = "登入";
+"signin_as" = "這台電腦上的管理後台將以「%1$@」的身分登入，直到關閉該分頁。";
+"signin_browser" = "%2$@ 上的 %1$@";
+"signin_checking" = "請稍候";
+"signin_computer" = "在電腦上登入";
+"signin_computer_help" = "掃描管理後台登入頁上的 QR 碼，不必輸入密碼。";
+"signin_done" = "電腦已登入。";
+"signin_failed" = "沒有登入";
+"signin_from_internet" = "透過網際網路";
+"signin_from_workshop" = "在工作坊網路上";
+"signin_kicker" = "管理後台";
+"signin_need_account" = "請先讓這個 App 以導師或管理員身分登入，再掃描一次登入碼。";
+"signin_title" = "要在這台電腦上登入嗎？";
+"signin_unknown_browser" = "網頁瀏覽器";
+"signin_warning" = "只核准你面前電腦上顯示的登入碼。傳登入碼給你的人，是在索取你的帳號。";
 "since_time" = "%1$@ 進入";
 "source_admin" = "由管理員";
 "status_active" = "啟用";
