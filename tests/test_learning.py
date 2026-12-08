@@ -140,3 +140,19 @@ def test_by_default_it_learns_every_few_minutes_and_keeps_a_hundred():
     assert not memory.claim(1, t0 + timedelta(minutes=4), lambda: None, timedelta(minutes=5))
     assert memory.claim(2, t0 + timedelta(minutes=4), lambda: None, timedelta(minutes=5))
     assert memory.claim(1, t0 + timedelta(minutes=5), lambda: None, timedelta(minutes=5))
+
+
+def test_how_sure_a_match_must_be_to_learn_is_a_setting(admin_client):
+    red = _person(admin_client, RED, "Amy Lin")
+    _person(admin_client, GREEN, "Ben Wu")
+    count = len(_samples(admin_client, red))
+    settings = admin_client.app.state.settings
+    assert Settings.model_fields["kiosk_learn_similarity"].default == 0.60
+
+    settings.kiosk_learn_similarity = 0.9  # NEW_LOOK matches at 0.82: recognised, not learned
+    assert scan(admin_client, NEW_LOOK).json()["status"] == "recognized"
+    assert len(_samples(admin_client, red)) == count
+
+    settings.kiosk_learn_similarity = 0.80  # lowered: the same frame is learned now
+    scan(admin_client, NEW_LOOK)
+    assert len(_samples(admin_client, red)) == count + 1

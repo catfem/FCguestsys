@@ -137,7 +137,7 @@ faces are deleted after `FC_UNKNOWN_RETENTION_DAYS` (30) days.
 camera sees people: other light, another angle, the dim workshop at night. So when the kiosk is *sure*
 who someone is, it keeps that frame as an extra photo of theirs, and recognises them more easily in the
 room's own conditions from then on. It only learns from a clear face (turned toward the camera, in focus)
-of someone allowed in, matched well above `FC_MATCH_THRESHOLD` (by 0.15) and well ahead of anyone else on
+of someone allowed in, matched at `FC_KIOSK_LEARN_SIMILARITY` (0.60) or more and well ahead of anyone else on
 file (by 0.15, so a look-alike is never learned as someone else), only when the photos *registered* for
 them agree (among registered photos alone, theirs are the closest), and only a look it does not have yet.
 Without that last check one wrong photo could stick: once one person's face is kept as someone else's, it
@@ -1039,6 +1039,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_KIOSK_MAX_FACES` | `5` | Faces the kiosk recognises in one frame (1 to 10), largest first. Each person is signed in or out on their own |
 | `FC_KIOSK_LEARNED_SAMPLES` | `100` | Extra photos per person the kiosk learns from its own camera when it is sure who someone is (0 to 2000, about 8 KB each; 0 turns learning off). Marked **Kiosk** on the person's page |
 | `FC_KIOSK_LEARN_MINUTES` | `5` | At most one learned photo per person this often (0 to 1440) |
+| `FC_KIOSK_LEARN_SIMILARITY` | `0.60` | A frame is learned only from a match at least this similar (never below `FC_MATCH_THRESHOLD`). Lower learns more often |
 | `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |

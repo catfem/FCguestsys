@@ -8,8 +8,9 @@ odder views, frames that only just matched before match well, and the next learn
 come from a little further out. A few rules keep it from learning a wrong face:
 
 * only from a clear face (turned toward the camera, in focus) of someone allowed in;
-* only from a confident match: LEARN_MARGIN above the match threshold, and RUNNER_UP_MARGIN
-  above anyone else on file, so a look-alike is never learned as someone else;
+* only from a confident match: at least FC_KIOSK_LEARN_SIMILARITY (0.60, and never below the
+  match threshold), and RUNNER_UP_MARGIN above anyone else on file, so a look-alike is never
+  learned as someone else;
 * only when the photos registered for them agree: among registered photos alone (not learned
   ones), theirs are the closest, ahead of everyone else's by FC_MATCH_GAP. A learned sample
   could otherwise carry a mistake forward: once one person's face is kept as someone else's, it
@@ -44,7 +45,6 @@ from app.core.imaging import encode_jpeg
 from app.models import FaceSample, Person, utcnow
 
 SOURCE = "kiosk"  # FaceSample.source of a learned sample
-LEARN_MARGIN = 0.15
 RUNNER_UP_MARGIN = 0.15
 ALREADY_KNOWN = 0.85
 
@@ -93,7 +93,8 @@ class KioskLearning:
         and their registered photos agree."""
         if self.settings.kiosk_learned_samples <= 0 or not face.clear:
             return False
-        if not self.faces.match_threshold + LEARN_MARGIN <= similarity < ALREADY_KNOWN:
+        floor = max(self.settings.kiosk_learn_similarity, self.faces.match_threshold)
+        if not floor <= similarity < ALREADY_KNOWN:
             return False
         runner_up = self.faces.index.runner_up(face.embedding, person_id)
         if similarity - runner_up < RUNNER_UP_MARGIN:
