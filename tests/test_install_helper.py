@@ -181,3 +181,17 @@ def test_certificate_is_usable_and_kept(project, capsys):
 
 def test_wait_gives_up_on_a_closed_port(project):
     assert helper.wait(parse("wait", "--port", "1", "--seconds", "1")) == 1
+
+
+def test_configure_retires_the_old_match_threshold(project, capsys):
+    # .env written from an older .env.example, which spelled out the default of then.
+    (project / ".env").write_text("FC_SECRET_KEY='x'\nFC_MATCH_THRESHOLD=0.40\n", encoding="utf-8")
+    helper.main(["configure", "--no-input"])
+    assert helper.env_get("FC_MATCH_THRESHOLD") == ""
+    assert Settings(_env_file=project / ".env").match_threshold == 0.50
+    assert "FC_MATCH_THRESHOLD was at its old default" in capsys.readouterr().out
+
+    # A value someone chose stays.
+    helper.env_set("FC_MATCH_THRESHOLD", "0.5")
+    helper.main(["configure", "--no-input"])
+    assert helper.env_get("FC_MATCH_THRESHOLD") == "0.5"

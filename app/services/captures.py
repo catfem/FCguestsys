@@ -199,14 +199,17 @@ class CaptureService:
         self._forget(unknown)
         return person, saved
 
-    def assign(self, unknown: UnknownFace, person_id: int) -> tuple[Person, int]:
+    def assign(
+        self, unknown: UnknownFace, person_id: int, anyway: bool = False
+    ) -> tuple[Person, int]:
         """This saved face is someone already registered, whom the kiosk did not recognise:
         its photos become more samples of theirs (so the kiosk knows them from that angle
-        next time), its visits move to them in the log, and the saved face is forgotten."""
+        next time), its visits move to them in the log, and the saved face is forgotten.
+        `anyway`: a mentor confirmed it is them although it looks like someone else."""
         people = PeopleService(self.db, self.faces, self.settings)
         person = people.get(person_id)
         detected = self._detected(unknown)
-        samples = people.add_detected(person, detected)
+        samples = people.add_detected(person, detected, anyway=anyway)
         self._move_events(unknown, person)
         self.faces.unknown_index.remove_person(unknown.id)
         self.db.delete(unknown)

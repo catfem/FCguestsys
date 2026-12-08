@@ -86,13 +86,23 @@ def test_samples_add_view_delete(admin_client):
     image = admin_client.get(f"/api/admin/samples/{sample_id}/image")
     assert image.status_code == 200 and image.headers["content-type"] == "image/jpeg"
 
-    # Someone else's face cannot be attached to this person.
+    # A face that looks like someone else on file is refused, naming them...
     files = [("images", ("c.png", make_image(GREEN), "image/png"))]
     register(admin_client, GREEN, full_name="Other")
-    assert admin_client.post(f"/api/admin/people/{pid}/samples", files=files).status_code == 409
+    refused = admin_client.post(f"/api/admin/people/{pid}/samples", files=files)
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "face_registered"
+    assert refused.json()["params"] == {"name": "Other"}
+    # ...unless a mentor says it is this person: the kiosk keeps naming them wrongly, and
+    # their own photos are what fixes it.
+    files = [("images", ("c.png", make_image(GREEN), "image/png"))]
+    anyway = admin_client.post(
+        f"/api/admin/people/{pid}/samples", files=files, data={"anyway": "true"}
+    )
+    assert anyway.status_code == 201, anyway.text
 
     assert admin_client.delete(f"/api/admin/samples/{sample_id}").status_code == 204
-    assert admin_client.get(f"/api/admin/people/{pid}").json()["sample_count"] == 3
+    assert admin_client.get(f"/api/admin/people/{pid}").json()["sample_count"] == 4
 
 
 def test_stats_events_and_maintenance(admin_client):

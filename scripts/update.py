@@ -46,6 +46,10 @@ REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # A ZIP update never touches these: the data, the models, the virtualenv and the settings.
 KEEP = {"data", "models", ".venv", ".env", ".tools", ".git"}
 MAX_CHANGES = 30
+# Settings that .env.example once wrote out with their default, and the default they had then.
+# Where .env still holds that old value, the line is turned into a comment so the server takes
+# the new default (and a version before it, which had the old default, behaves the same).
+OLD_DEFAULTS = {"FC_MATCH_THRESHOLD": "0.40"}
 
 
 class UpdateError(Exception):
@@ -347,6 +351,8 @@ class Copy:
             self._must([python, "scripts/download_models.py"])
         if (self.root / "app" / "main.py").exists():
             self._must([python, "-c", "import app.main"])
+        for name in retire_old_defaults(self.root / ".env"):
+            self.log(f"{name} was at its old default: the new default applies now")
 
     def rollback(self, python: str = sys.executable, reason: str = "", base: dict | None = None):
         """Back to the version before the last update."""
@@ -490,6 +496,24 @@ class Copy:
 def pip_install(python: str) -> list[str]:
     return [python, "-m", "pip", "install", "--disable-pip-version-check", "--quiet",
             "-r", "requirements.txt"]  # fmt: skip
+
+
+def retire_old_defaults(env: Path) -> list[str]:
+    """Comment out OLD_DEFAULTS lines still at their old value in `env`; returns their names."""
+    if not env.is_file():
+        return []
+    lines = env.read_text(encoding="utf-8").splitlines()
+    retired = []
+    for i, line in enumerate(lines):
+        name, sep, value = line.partition("=")
+        name = name.strip().removeprefix("export ").strip()
+        old = OLD_DEFAULTS.get(name)
+        if sep and old is not None and value.strip().strip("'\"") == old:
+            lines[i] = f"# {line.strip()}  (the old default; the server now uses its own)"
+            retired.append(name)
+    if retired:
+        env.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return retired
 
 
 def short(version: dict | None) -> str:

@@ -415,6 +415,9 @@
 "login_sign_in" = "Sign in";
 "login_title" = "Sign in";
 "login_username" = "Username";
+"look_alike_confirm" = "Add anyway";
+"look_alike_text" = "The kiosk would take them for %1$@, who is already on file. If they really are %2$@, add them anyway: with more photos of their own, the kiosk can tell the two apart. Photos of %1$@ added by mistake would mix the two up instead.";
+"look_alike_title" = "These photos look like %1$@";
 "maintenance_title" = "Maintenance";
 "member_id_hint" = "Leave empty to number it automatically";
 "members_count#one" = "%ld member";
@@ -552,8 +555,10 @@
 "photos_added#one" = "%ld photo added";
 "photos_added#other" = "%ld photos added";
 "photos_help" = "Clear photos that face the camera work best. Several, with the head turned a little, are better than one.";
-"photos_learned#one" = "The photo marked KIOSK was learned from the kiosk camera when it was sure who this was, so it recognises them in the workshop's own light. Tap it to remove it if it is not this person.";
-"photos_learned#other" = "The %ld photos marked KIOSK were learned from the kiosk camera when it was sure who this was, so it recognises them in the workshop's own light. It keeps a few and replaces them over time. Tap one to remove it if it is not this person.";
+"photos_learned_all" = "Show all %1$ld";
+"photos_learned_count#one" = "1 photo learned at the kiosk";
+"photos_learned_count#other" = "%ld photos learned at the kiosk";
+"photos_learned_note" = "The kiosk keeps a photo of this person when it is sure who they are and their own photos agree, at most one every few minutes, so it recognises them in the workshop's own light. Once it has enough, a new photo replaces the one most like it. Tap one to remove it if it is not this person.";
 "photos_missing" = "Add at least one face photo.";
 "photos_new_help" = "Add at least one clear photo that faces the camera. Turn the head a little between photos.";
 "photos_none_yet" = "No photos yet";

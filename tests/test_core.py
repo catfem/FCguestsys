@@ -43,6 +43,43 @@ def test_bulk_load_replaces_entries():
     assert index.search(vec(0, 1), 0.9).person_id == 7
 
 
+def test_a_match_says_how_close_the_next_person_came():
+    index = FaceIndex()
+    index.add(1, person_id=10, embedding=vec(1, 0, 0))
+    index.add(2, person_id=10, embedding=vec(0.95, 0.05, 0))
+    index.add(3, person_id=20, embedding=vec(0.8, 0.6, 0))
+    match = index.search(vec(1, 0, 0), 0.5)
+    assert match.person_id == 10 and match.runner_up == pytest.approx(0.8)
+    assert match.gap == pytest.approx(0.2)
+    index.remove_person(20)
+    assert index.search(vec(1, 0, 0), 0.5).runner_up == -1.0  # nobody else on file
+
+
+def test_learned_samples_and_the_registered_photos_they_must_agree_with():
+    index = FaceIndex()
+    index.add(1, person_id=10, embedding=vec(1, 0, 0))  # registered photos of 10 and 20
+    index.add(2, person_id=20, embedding=vec(0, 1, 0))
+    index.add(3, person_id=10, embedding=vec(0.6, 0.8, 0), learned=True)  # anchored to 10? no
+    index.add(4, person_id=10, embedding=vec(0.8, 0.6, 0), learned=True)  # closer to 10: fine
+
+    # Learned samples count when naming a face...
+    assert index.search(vec(0.6, 0.8, 0), 0.5).person_id == 10
+    # ...but not among the registered photos alone.
+    registered = index.search(vec(0.6, 0.8, 0), 0.5, registered_only=True)
+    assert registered.person_id == 20 and registered.similarity == pytest.approx(0.8)
+
+    # Sample 3 looks like 20's photos (0.8) more than 10's (0.6): the kiosk kept 20's face.
+    (misplaced,) = index.misplaced_learned(threshold=0.5, gap=0.05)
+    assert (misplaced.sample_id, misplaced.person_id, misplaced.like_person_id) == (3, 10, 20)
+    assert misplaced.similarity == pytest.approx(0.8)
+    assert misplaced.own_similarity == pytest.approx(0.6)
+    assert index.misplaced_learned(threshold=0.5, gap=0.25) == []  # not by enough
+    assert index.misplaced_learned(threshold=0.85, gap=0.05) == []  # not a match at all
+
+    index.bulk_load([(1, 10, vec(1, 0, 0)), (3, 10, vec(0.6, 0.8, 0), True)])
+    assert index.misplaced_learned(threshold=0.5, gap=0.05) == []  # nobody else to look like
+
+
 def test_embedding_roundtrip():
     original = vec(0.3, 0.4, 0.5)
     assert np.allclose(embedding_from_bytes(embedding_to_bytes(original)), original)

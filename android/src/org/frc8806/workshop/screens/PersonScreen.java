@@ -9,6 +9,7 @@ import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.frc8806.workshop.Async;
 import org.frc8806.workshop.BaseActivity;
 import org.frc8806.workshop.R;
 import org.frc8806.workshop.Screen;
@@ -25,6 +26,8 @@ import org.frc8806.workshop.ui.Ui;
 import org.json.JSONObject;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** One person: profile, hours, face photos and recent scans; mentors can change it all. */
@@ -214,44 +217,38 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
             empty.setTextColor(Ui.DANGER_FG);
             body.addView(empty);
         } else {
-            GridLayout grid = new GridLayout(activity);
-            grid.setColumnCount(4);
-            int gap = Ui.dp(activity, 6);
-            int size = (activity.getResources().getDisplayMetrics().widthPixels - Ui.dp(activity, 32) - gap * 3) / 4;
-            size = Math.min(size, Ui.dp(activity, 120));
-            int learnedCount = 0;
-            for (int i = 0; i < samples.size(); i++) {
-                JSONObject sample = samples.get(i);
-                // Learned from the kiosk camera (app/services/learning.py): marked, so a wrong
-                // one is easy to spot and remove.
-                boolean learned = "kiosk".equals(sample.optString("source"));
-                Avatar photo = new Avatar(activity, 80);
-                photo.show(activity, name, Photos.sampleKey(sample.optInt("id")));
-                photo.setContentDescription(str(learned ? R.string.photo_n_learned : R.string.photo_n, i + 1));
-                if (activity.canEdit()) photo.setOnClickListener(v -> removePhoto(sample, samples.size()));
-                View cell = photo;
-                if (learned) {
-                    learnedCount++;
-                    FrameLayout frame = new FrameLayout(activity);
-                    frame.addView(photo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                    TextView tag = Ui.text(activity, str(R.string.photo_learned_tag), 10, Ui.BG, Ui.MEDIUM);
-                    tag.setBackgroundColor(Ui.FG);
-                    int pad = Ui.dp(activity, 3);
-                    tag.setPadding(pad, 0, pad, 0);
-                    FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-                    corner.setMargins(pad, pad, 0, 0);
-                    frame.addView(tag, corner);
-                    cell = frame;
-                }
-                GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-                params.width = size;
-                params.height = size;
-                params.setMargins(0, gap, (i % 4 == 3) ? 0 : gap, 0);
-                grid.addView(cell, params);
+            // Photos learned from the kiosk camera (app/services/learning.py) go apart, newest
+            // first, marked so a wrong one is easy to spot and remove. There can be a hundred:
+            // the newest few show until "Show all" is tapped.
+            List<JSONObject> registered = new ArrayList<>();
+            List<JSONObject> learned = new ArrayList<>();
+            for (JSONObject sample : samples) {
+                ("kiosk".equals(sample.optString("source")) ? learned : registered).add(sample);
             }
-            add(grid, 6);
-            if (learnedCount > 0) body.addView(Ui.small(activity, plural(R.plurals.photos_learned, learnedCount)), Ui.top(activity, 10));
+            Collections.reverse(learned);
+            int total = samples.size();
+            if (!registered.isEmpty()) {
+                GridLayout grid = photoGrid();
+                for (JSONObject sample : registered) addPhoto(grid, name, sample, false, total);
+                add(grid, 0);
+            }
+            if (!learned.isEmpty()) {
+                add(Ui.text(activity, plural(R.plurals.photos_learned_count, learned.size()), 14, Ui.FG, Ui.MEDIUM),
+                        registered.isEmpty() ? 6 : 18);
+                GridLayout grid = photoGrid();
+                int shown = Math.min(LEARNED_SHOWN, learned.size());
+                for (JSONObject sample : learned.subList(0, shown)) addPhoto(grid, name, sample, true, total);
+                add(grid, 0);
+                if (shown < learned.size()) {
+                    TextView all = Rows.action(activity, str(R.string.photos_learned_all, learned.size()), Ui.Tone.NEUTRAL, null);
+                    all.setOnClickListener(v -> {
+                        for (JSONObject sample : learned.subList(shown, learned.size())) addPhoto(grid, name, sample, true, total);
+                        body.removeView(all);
+                    });
+                    add(all, 10);
+                }
+                body.addView(Ui.small(activity, str(R.string.photos_learned_note)), Ui.top(activity, 10));
+            }
         }
         body.addView(Ui.small(activity, str(R.string.photos_help)), Ui.top(activity, 10));
         if (activity.canEdit()) {
@@ -307,6 +304,46 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
                 }));
     }
 
+    /** The newest learned photos shown before "Show all". */
+    private static final int LEARNED_SHOWN = 12;
+
+    private GridLayout photoGrid() {
+        GridLayout grid = new GridLayout(activity);
+        grid.setColumnCount(4);
+        return grid;
+    }
+
+    /** One photo in a 4-column grid; mentors tap it to remove it. */
+    private void addPhoto(GridLayout grid, String name, JSONObject sample, boolean learned, int total) {
+        int index = grid.getChildCount();
+        int gap = Ui.dp(activity, 6);
+        int size = (activity.getResources().getDisplayMetrics().widthPixels - Ui.dp(activity, 32) - gap * 3) / 4;
+        size = Math.min(size, Ui.dp(activity, 120));
+        Avatar photo = new Avatar(activity, 80);
+        photo.show(activity, name, Photos.sampleKey(sample.optInt("id")));
+        photo.setContentDescription(str(learned ? R.string.photo_n_learned : R.string.photo_n, index + 1));
+        if (activity.canEdit()) photo.setOnClickListener(v -> removePhoto(sample, total));
+        View cell = photo;
+        if (learned) {
+            FrameLayout frame = new FrameLayout(activity);
+            frame.addView(photo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            TextView tag = Ui.text(activity, str(R.string.photo_learned_tag), 10, Ui.BG, Ui.MEDIUM);
+            tag.setBackgroundColor(Ui.FG);
+            int pad = Ui.dp(activity, 3);
+            tag.setPadding(pad, 0, pad, 0);
+            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+            corner.setMargins(pad, pad, 0, 0);
+            frame.addView(tag, corner);
+            cell = frame;
+        }
+        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+        params.width = size;
+        params.height = size;
+        params.setMargins(0, gap, (index % 4 == 3) ? 0 : gap, 0);
+        grid.addView(cell, params);
+    }
+
     private void removePhoto(JSONObject sample, int count) {
         String name = Json.str(person, "full_name");
         boolean only = count == 1;
@@ -322,14 +359,19 @@ public final class PersonScreen extends Screen<PersonScreen.Data> {
     }
 
     private void upload(List<byte[]> photos) {
+        send(photos, false);
+    }
+
+    /** {@code anyway}: the mentor confirmed photos that look like someone else are this person. */
+    private void send(List<byte[]> photos, boolean anyway) {
         if (photos.isEmpty()) return;
         activity.toast(str(R.string.uploading));
-        activity.act(() -> activity.api().addSamples(id, photos), added -> {
+        Async.run(activity, () -> activity.api().addSamples(id, photos, anyway), added -> {
             int saved = added.length();
             activity.toast(saved == photos.size() ? plural(R.plurals.photos_added, saved)
                     : str(R.string.photos_partly, plural(R.plurals.photos_added, saved), photos.size() - saved));
             reload();
-        });
+        }, error -> activity.lookAlike(error, Json.str(person, "full_name"), () -> send(photos, true)));
     }
 
     private void recent(List<JSONObject> events) {

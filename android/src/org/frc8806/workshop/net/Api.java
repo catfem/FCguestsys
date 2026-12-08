@@ -374,8 +374,13 @@ public final class Api {
         return object("/api/admin/people", form);
     }
 
-    public JSONArray addSamples(int personId, java.util.List<byte[]> photos) throws IOException {
+    /**
+     * Photos that look like someone else on file are refused (409 face_registered) unless
+     * {@code anyway}: the mentor has confirmed they are this person.
+     */
+    public JSONArray addSamples(int personId, java.util.List<byte[]> photos, boolean anyway) throws IOException {
         Multipart form = new Multipart();
+        if (anyway) form.field("anyway", "true");
         for (int i = 0; i < photos.size(); i++) form.jpeg("images", photos.get(i), i + 1);
         Http.Response response = call("POST", "/api/admin/people/" + personId + "/samples", form.bytes(), form.contentType(), SLOW);
         try {
@@ -407,9 +412,9 @@ public final class Api {
         return object("/api/admin/captures/" + captureId + "/register", form);
     }
 
-    /** This saved face is someone already registered: add its photos to them. */
-    public JSONObject assignCapture(int captureId, int personId) throws IOException {
-        return object("POST", "/api/admin/captures/" + captureId + "/assign", json("person_id", personId));
+    /** This saved face is someone already registered: add its photos to them ({@code anyway}: as in addSamples). */
+    public JSONObject assignCapture(int captureId, int personId, boolean anyway) throws IOException {
+        return object("POST", "/api/admin/captures/" + captureId + "/assign", json("person_id", personId, "anyway", anyway));
     }
 
     public void deleteCapture(int captureId) throws IOException {

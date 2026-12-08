@@ -24,8 +24,8 @@ app connects only to the server you choose (by scanning a QR code from it, or ty
 - **People:** name; member or guest; for members, student or mentor, subteam, class or job, notes;
   for guests, whom they visit, why, and when their pass ends.
 - **Face photos and face data:** photos taken when someone is registered (by a mentor in the app
-  or the admin panel, or at the kiosk), up to 5 more photos the kiosk keeps when it recognises
-  someone with certainty, and the numbers the recognition models compute from these photos. They
+  or the admin panel, or at the kiosk), more photos the kiosk keeps when it recognises someone with
+  certainty (up to 100 a person by default, at most one every 5 minutes), and the numbers the recognition models compute from these photos. They
   are used only to recognise people at the kiosk. Recognition runs on the server itself; photos
   are not sent to any recognition service.
 - **Unrecognised faces:** when the kiosk sees a face it does not know, it saves the photo so a
@@ -120,7 +120,7 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 ### 伺服器保存的資料
 
 - **人員：** 姓名；隊員或訪客；隊員的身分是學生或導師、小組、班級或職稱、備註；訪客要拜訪誰、來訪原因，以及通行證到期時間。
-- **臉部照片和臉部資料：** 登記時拍的照片（由導師在 App 或管理面板拍攝，或在簽到機上拍攝）；簽到機確定認出某人時，另外保留的最多 5 張照片；以及辨識模型從這些照片算出的數值。這些只用於在簽到機上辨識人。辨識在伺服器本機上進行，照片不會傳給任何辨識服務。
+- **臉部照片和臉部資料：** 登記時拍的照片（由導師在 App 或管理面板拍攝，或在簽到機上拍攝）；簽到機確定認出某人時另外保留的照片（預設每人最多 100 張，每 5 分鐘最多一張）；以及辨識模型從這些照片算出的數值。這些只用於在簽到機上辨識人。辨識在伺服器本機上進行，照片不會傳給任何辨識服務。
 - **未辨識的臉：** 簽到機看到不認識的臉時，會保存照片，讓導師指認是誰。
 - **進出紀錄：** 簽到和簽退的時間、哪一台相機看到；時數和到訪次數由這些紀錄算出。午夜後還在工作室的人。
 - **團隊事務：** 積分、課程和出席（由簽到紀錄算出）、「我不能來」的請假和原因、學生與導師之間的訊息，以及公告。

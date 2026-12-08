@@ -138,14 +138,21 @@ camera sees people: other light, another angle, the dim workshop at night. So wh
 who someone is, it keeps that frame as an extra photo of theirs, and recognises them more easily in the
 room's own conditions from then on. It only learns from a clear face (turned toward the camera, in focus)
 of someone allowed in, matched well above `FC_MATCH_THRESHOLD` (by 0.15) and well ahead of anyone else on
-file (by 0.15, so a look-alike is never learned as someone else), and only a look it does not have yet.
-It learns at most one photo per person an hour and keeps at most `FC_KIOSK_LEARNED_SAMPLES` (5) per person:
-after that, a new look replaces the learned photo most like it, so they keep up with a haircut or new
-glasses. Registered photos are never replaced. On the person's page the learned photos are marked
-**Kiosk**; remove any that is not them. Set `FC_KIOSK_LEARNED_SAMPLES=0` to turn learning off.
+file (by 0.15, so a look-alike is never learned as someone else), only when the photos *registered* for
+them agree (among registered photos alone, theirs are the closest), and only a look it does not have yet.
+Without that last check one wrong photo could stick: once one person's face is kept as someone else's, it
+matches that face best ever after.
+It learns at most one photo per person every `FC_KIOSK_LEARN_MINUTES` (5) and keeps up to
+`FC_KIOSK_LEARNED_SAMPLES` (100) per person: the more of the workshop's light, angles and expressions it
+has seen, the more surely it knows someone. As each new photo must differ from all they have, learning
+slows down by itself once their usual looks are covered. Once full, a new look replaces the learned photo
+most like it, so they keep up with a haircut or new glasses. Registered photos are never replaced. A
+learned photo takes about 8 KB (a small photo and its embeddings): 100 people with 100 each is about
+80 MB. On the person's page the learned photos are listed apart, newest first, marked **Kiosk**; remove
+any that is not them. Set `FC_KIOSK_LEARNED_SAMPLES=0` to turn learning off.
 
 Measured with fake-camera clips of a registered person standing in a dark room: before, 2 of 11 scans
-did not recognise her and the median similarity was 0.44 (the threshold is 0.40); after the kiosk had
+did not recognise her and the median similarity was 0.44 (the threshold was 0.40 then); after the kiosk had
 learned one photo from a *different* dark clip, every scan recognised her, with a median of 0.64.
 
 **Two recognition models, weighed together.** Every face is recognised by two models, SFace and
@@ -175,9 +182,23 @@ be*: the registered person it looks most like, when that is close but below `FC_
 *In & out* page, **This is Kai…** (or **This is…** and a search) adds the face's saved photos to that person
 as more face samples, moves the visits the kiosk logged for it to them, and deletes the saved face. The kiosk
 then knows them from that angle too: the more such photos a person has, the less often they are missed. A
-photo that already belongs to someone else is refused. Choose carefully: the wrong person would be
+face that looks like someone else on file asks first (see below). Choose carefully: the wrong person would be
 recognised as them; the photos can be deleted again from that person's page. The app does the same under
 **Who is it?**.
+
+**Someone the kiosk keeps calling by another name.** When one person's own photos are too few or too
+unlike them (taken in other light, with other glasses), their face can look more like someone else's
+photos than their own, and the kiosk names them wrongly. Three things keep that from happening or lasting:
+
+- A face almost as like two people as each other (the best less than `FC_MATCH_GAP`, 0.05, ahead of the
+  next person) names neither. The kiosk shows no name and keeps looking, rather than signing the wrong
+  person in; it is not taken for a stranger either.
+- Add photos of them, best taken at the kiosk's own camera (their page, **Add photos** and the camera). If
+  the kiosk would take those photos for someone else, the panel says who and asks first; say it is them.
+  Their own photos are what tells the two apart. (Before, such photos were refused.)
+- Photos the kiosk learned that look more like someone else's registered photos than their own person's
+  are removed by themselves, at start-up and whenever photos are added. So once the right person has
+  their photos, a photo of them the kiosk had kept as the other person's goes.
 
 **Registering a group.** When several new faces are in view, the kiosk offers *"We're on the team"* or
 *"We're visiting"* under the list. Each person then gets the form in turn ("Person 2 of 4"), with their own
@@ -461,6 +482,37 @@ same strictness it recognised no more faces, and it costs 50 ms a face, so it is
 before MobileFaceNet was turned on get its embedding from their thumbnail when the server starts, once.
 Without `w600k_mbf.onnx` (download skipped or failed) the server logs a warning and recognises with SFace
 alone; set `FC_FACE_MODELS=sface:1` to choose that.
+
+**A third model?** Eleven more recognition models, trained in other ways, were weighed in with the two:
+EdgeFace XXS, XS, S and Base, AdaFace IR-18 and IR-50 (trained on WebFace4M), AuraFace (ResNet-100), and
+four small MobileNet-based ones. They were tested on two sets of frames made to look like the kiosk's
+camera (dark and noisy, blurred, far, turned, coloured light): 1,300 frames of 30 people (faces from
+face-api.js's sample photos) and 2,200 frames of 200 people from Labeled Faces in the Wild. Each frame was
+named the way the kiosk names it (best person, threshold, gap), and every person was also left out in
+turn to count strangers named as someone. A visit is three scans of one person in a random order, the
+first scan that names someone deciding it: the kiosk scans a face it does not know back to back, and
+takes it for a stranger only after three clear scans.
+
+| Setup | Time a face | Threshold | One scan: missed | Visit: never named | Visit: wrong person | Visit: stranger named |
+| --- | --- | --- | --- | --- | --- | --- |
+| SFace 30% + MobileFaceNet 70% | 9 ms | 0.40 (the old default) | 1.8% / 4.6% | 0% / 0.01% | 0.08% / 0.11% | **9.2% / 12%** |
+| SFace 30% + MobileFaceNet 70% | 9 ms | **0.50** | 4.3% / 13% | 0.10% / 0.27% | 0% / 0.08% | 0% / 0.33% |
+| MobileFaceNet 60% + EdgeFace S 40% | 14 ms | 0.50 | 3.4% / 10% | 0.02% / 0.13% | 0% / 0.08% | 0% / 0.53% |
+| + AdaFace IR-50 (20/50/30) | 46 ms | 0.50 | 4.3% / 10% | 0.07% / 0.14% | 0% / 0.10% | 0% / 0.35% |
+
+(first set / second set.) At the old default a stranger who stayed for three scans was named as a
+member about one time in ten. At 0.50 every kind of visit error is under 1 in 100 with the two models
+already in use; a third model misses fewer single scans but takes half as long again to five times as
+long and does no better over a visit, so none is used. Servers whose `.env` still says
+`FC_MATCH_THRESHOLD=0.40` (the old default, written by the installers) switch to 0.50 at their next
+update or installer run.
+
+Checked end to end through the server itself (both models, 0.50, the kiosk's register and scan
+endpoints, anti-spoofing off because the test faces are photos): 100 people registered with three
+photos each and 100 others did not. Of 500 member visits, 498 were named right, 2 never named (0.4%)
+and none named as someone else; of 500 stranger visits none was named as a member. One scan at a time,
+members' clean frames went unnamed 0.5% of the time and their dark, blurred or far frames 23%, never
+under a wrong name: those are the scans the kiosk repeats.
 
 **The live face box** uses a second, lighter path so it can follow a moving face: about ten times
 a second the kiosk sends a 640 px frame to `/api/kiosk/detect`, which runs only YuNet, on the frame and on
@@ -985,21 +1037,23 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
 | `FC_SCAN_COOLDOWN_SECONDS` | `15` | Someone is recorded again only after being out of the camera's view this long (at least 5 seconds); until then the kiosk repeats its last decision |
 | `FC_KIOSK_MAX_FACES` | `5` | Faces the kiosk recognises in one frame (1 to 10), largest first. Each person is signed in or out on their own |
-| `FC_KIOSK_LEARNED_SAMPLES` | `5` | Extra photos per person the kiosk learns from its own camera when it is sure who someone is (0 to 20; 0 turns learning off). Marked **Kiosk** on the person's page |
+| `FC_KIOSK_LEARNED_SAMPLES` | `100` | Extra photos per person the kiosk learns from its own camera when it is sure who someone is (0 to 2000, about 8 KB each; 0 turns learning off). Marked **Kiosk** on the person's page |
+| `FC_KIOSK_LEARN_MINUTES` | `5` | At most one learned photo per person this often (0 to 1440) |
 | `FC_REGISTRATION_SAMPLES` | `5` | Photos taken at kiosk registration |
 | `FC_DATABASE_URL` | `sqlite:///./data/fcguestsys.db` | Any SQLAlchemy URL (SQLite, PostgreSQL, …) |
 | `FC_MODELS_DIR` | `./models` | Where the ONNX models live |
 | `FC_FACE_MODELS` | `sface:0.3,mobilefacenet:0.7` | Recognition models and how much each counts (see [Weighing the two models](#how-recognition-works)). `sface:1` recognises with SFace alone. A model whose file is missing is left out with a warning |
 | `FC_LIVENESS_MODELS` | `minifasnetv2:0.25,minifasnetv1se:0.75` | Anti-spoofing networks and how much each counts (see [Photos and screens](#photos-and-screens)). `off` turns the check off. A network whose file is missing is left out with a warning |
 | `FC_LIVENESS_THRESHOLD` | `0.5` | Faces scoring below this (0 to 1, averaged over a person's last three scans) are taken for a photo or a screen and not signed in |
-| `FC_MATCH_THRESHOLD` | `0.40` | Minimum similarity to accept a match (on SFace's scale, whatever the models). Higher means stricter |
+| `FC_MATCH_THRESHOLD` | `0.50` | Minimum similarity to accept a match (on SFace's scale, whatever the models). Higher means stricter |
+| `FC_MATCH_GAP` | `0.05` | The best person must be this far ahead of the next to be named; a face closer to two people than that is named neither. Learned photos that look this much more like someone else are removed. 0 turns it off |
 | `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence in a full-size frame (the live box, and scans at 640 and 400 px, use the lower of this and 0.7) |
 | `FC_MIN_FACE_SIZE` | `60` | Ignore faces narrower than this many pixels (too far away) |
 
-**Tuning tip:** SFace's reference threshold is 0.363. The default of 0.40 is a little stricter, and with
-MobileFaceNet weighed in it lets different people through even more rarely than SFace alone. Raise it
-(for example to 0.5) if strangers are ever matched, or lower it if enrolled people are often reported as
-unknown. Enrolling several samples per person, in the workshop's own lighting, matters more than the
+**Tuning tip:** SFace's reference threshold is 0.363. The default of 0.50 is much stricter: on two test
+sets it keeps strangers, wrong names and people never named each under 1 visit in 100 (see
+[A third model?](#how-recognition-works)). Lower it (to 0.46 at the least) if enrolled people often have
+to wait for a name; raise it if strangers are still matched. Enrolling several samples per person, in the workshop's own lighting, matters more than the
 threshold. If people arrive already wearing safety glasses, enrol one photo with them on.
 
 ## API
@@ -1207,7 +1261,7 @@ Keep it true when the system changes what it stores.
   room, or set `FC_KIOSK_MAX_FACES=1` for one person at a time. Unrecognised faces are saved once the
   kiosk has seen them clearly for half a second, people walking past included, so every face it finds is
   on record; every stranger in a frame is saved, so a group can register from their own photos.
-- The kiosk also keeps a few frames of registered people from its own camera (see *Learning from the
+- The kiosk also keeps frames of registered people from its own camera (up to 100 each by default) (see *Learning from the
   kiosk camera*), stored like their registered photos and deleted with them; `FC_KIOSK_LEARNED_SAMPLES=0`
   turns this off.
 - Most of the team are minors. Tell students and parents what is stored (a face embedding, a small

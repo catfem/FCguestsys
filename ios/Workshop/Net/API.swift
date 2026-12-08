@@ -308,8 +308,11 @@ final class API: @unchecked Sendable {
         return try await upload("/api/admin/people", form)
     }
 
-    func addSamples(_ personId: Int, photos: [Data]) async throws -> JSON {
+    /// Photos that look like someone else on file are refused (409 face_registered) unless
+    /// `anyway`: the mentor has confirmed they are this person.
+    func addSamples(_ personId: Int, photos: [Data], anyway: Bool = false) async throws -> JSON {
         var form = Multipart()
+        if anyway { form.field("anyway", "true") }
         for (index, photo) in photos.enumerated() { form.jpeg("images", photo, index: index + 1) }
         return try await upload("/api/admin/people/\(personId)/samples", form)
     }
@@ -333,8 +336,8 @@ final class API: @unchecked Sendable {
     }
 
     /// This saved face is someone already registered: add its photos to them.
-    func assignCapture(_ id: Int, personId: Int) async throws -> JSON {
-        try await object("POST", "/api/admin/captures/\(id)/assign", ["person_id": personId])
+    func assignCapture(_ id: Int, personId: Int, anyway: Bool = false) async throws -> JSON {
+        try await object("POST", "/api/admin/captures/\(id)/assign", ["person_id": personId, "anyway": anyway])
     }
 
     func deleteCapture(_ id: Int) async throws { try await delete("/api/admin/captures/\(id)") }

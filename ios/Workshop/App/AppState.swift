@@ -233,6 +233,21 @@ final class AppState: ObservableObject {
         Overlay.present(alert)
     }
 
+    /// Photos added to `person` that the server took for someone else on file (409
+    /// face_registered): ask whether they really are `person`, and if so run `again` (the same
+    /// request with "anyway"). Someone the kiosk keeps calling by another name needs exactly such
+    /// photos of their own. Any other error shows as a toast, as `act` shows it.
+    func lookAlike(_ error: Error, person: String, again: @escaping () -> Void) {
+        guard let api = error as? APIError, api.code == "face_registered" else {
+            if let api = error as? APIError, api.signedOut { return }
+            toast(Errors.message(error))
+            return
+        }
+        let name = api.params["name"].text("?")
+        confirm(L("look_alike_title", name), message: L("look_alike_text", name, person),
+                yes: L("look_alike_confirm"), action: again)
+    }
+
     /// What the admin panel lists this phone as.
     static var deviceName: String {
         let name = UIDevice.current.name.trimmingCharacters(in: .whitespaces)

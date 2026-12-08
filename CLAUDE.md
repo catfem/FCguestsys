@@ -72,12 +72,20 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   or in the admin panel (System → Kiosk screens → Set up, `PATCH /api/admin/kiosk-devices/{id}`). The
   kiosk polls every 20 s and switches only when nobody is at it. An unpaired kiosk keeps its cameras
   in its browser's `localStorage`. A camera without a name is logged with the paired screen's name.
-- **Unknown faces**: every face found ends up recognised or saved as an unregistered capture (128-bit
+- **Unknown faces**: every face found ends up recognised, "unsure" (it matched two people within
+  `FC_MATCH_GAP`=0.05: named neither, not a stranger either), or saved as an unregistered capture (128-bit
   token, visible to the kiosk for 30 min, deleted after `FC_UNKNOWN_RETENTION_DAYS`=30 unless
   registered). Admins can register one or assign it to an existing person.
 - **Learning**: confident kiosk matches (0.15 above the threshold and 0.15 ahead of the runner-up)
-  become extra samples, at most one per person per hour, up to `FC_KIOSK_LEARNED_SAMPLES`=5. They are
-  marked "Kiosk" in the admin panel and the app.
+  become extra samples, at most one per person every `FC_KIOSK_LEARN_MINUTES`=5, up to
+  `FC_KIOSK_LEARNED_SAMPLES`=100 (then a new one replaces the most similar), and only when the
+  person's registered photos agree (`FaceIndex.search(registered_only=True)`). They are listed apart,
+  marked "Kiosk", in the admin panel and the apps. `FaceSample`'s embeddings and photo are deferred
+  columns, so listing people doesn't load every face (`undefer_group("vectors")` loads them). A learned sample that looks more like another person's
+  registered photos is removed (`PeopleService.prune_learned`, at start-up and after photos are added).
+- **Look-alikes**: adding photos to a person, or assigning a saved face, refuses a face that matches
+  someone else (409 `face_registered`) unless `anyway`; the admin panel and both apps ask and resend.
+  Someone the kiosk keeps calling by another name is fixed by adding their own photos that way.
 - **Hours and nights**: visits are paired from in/out events in `Asia/Taipei`. The workshop never
   closes on anyone: past `FC_CLOSING_TIME` (00:00) it stays open while anyone is in. Mentors still in
   get a phone notification; anyone in after midnight shows red ("late night"). People who never signed
@@ -128,7 +136,7 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   strings in both languages, else it shows the English `detail`). A new code needs all of these.
 - Faces: `app/core/service.py:FaceService` wraps YuNet detection, recognition by SFace weighed with
   MobileFaceNet (`FC_FACE_MODELS`, default `sface:0.3,mobilefacenet:0.7`, see `recognizers.py`;
-  cosine `FC_MATCH_THRESHOLD`=0.40) and anti-spoofing with MiniFASNet (`FC_LIVENESS_MODELS`, default
+  `FC_MATCH_THRESHOLD`=0.50 on SFace's scale, whose own threshold of 0.40 anchors the weighing) and anti-spoofing with MiniFASNet (`FC_LIVENESS_MODELS`, default
   `minifasnetv2:0.25,minifasnetv1se:0.75`, threshold 0.5 averaged over a person's last 3 scans within
   10 s, `liveness.py`). A refused face is logged as `spoof` and never learned, saved or registered.
   Missing model files are left out with a warning. MobileFaceNet (InsightFace buffalo_sc) is licensed

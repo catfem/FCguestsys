@@ -10,14 +10,23 @@ come from a little further out. A few rules keep it from learning a wrong face:
 * only from a clear face (turned toward the camera, in focus) of someone allowed in;
 * only from a confident match: LEARN_MARGIN above the match threshold, and RUNNER_UP_MARGIN
   above anyone else on file, so a look-alike is never learned as someone else;
+* only when the photos registered for them agree: among registered photos alone (not learned
+  ones), theirs are the closest, ahead of everyone else's by FC_MATCH_GAP. A learned sample
+  could otherwise carry a mistake forward: once one person's face is kept as someone else's, it
+  matches that face best ever after, and the kiosk keeps calling them by the other name;
 * only a new look: a frame almost the same as a sample they have (ALREADY_KNOWN) adds nothing;
-* at most one sample per person every LEARN_EVERY, and at most FC_KIOSK_LEARNED_SAMPLES per
-  person (0 turns learning off). With those full, a new look replaces the learned sample most
-  like it, so they follow someone's changes (a haircut, new glasses) and keep covering
-  different conditions (day and night).
+* at most one sample per person every FC_KIOSK_LEARN_MINUTES (5), and at most
+  FC_KIOSK_LEARNED_SAMPLES (100) per person (0 turns learning off). As a new look must differ
+  from every sample they have, learning slows down by itself once their usual looks are
+  covered. With those full, a new look replaces the learned sample most like it, so they
+  follow someone's changes (a haircut, new glasses) and keep covering different conditions
+  (day and night).
 
 Photos people or admins registered are never replaced. Admins see learned samples marked as
-from the kiosk, and can remove any.
+from the kiosk, and can remove any. A learned sample that looks more like someone else's
+registered photos than its own person's is removed by itself (PeopleService.prune_learned): at
+start-up, and whenever photos are added, as someone's new photos can show that a sample kept
+for another person was really them.
 """
 
 from __future__ import annotations
@@ -38,7 +47,6 @@ SOURCE = "kiosk"  # FaceSample.source of a learned sample
 LEARN_MARGIN = 0.15
 RUNNER_UP_MARGIN = 0.15
 ALREADY_KNOWN = 0.85
-LEARN_EVERY = timedelta(hours=1)
 
 
 class LearningMemory:
@@ -50,13 +58,18 @@ class LearningMemory:
         self._last: dict[int, datetime] = {}
 
     def claim(
-        self, person_id: int, now: datetime, last_learned: Callable[[], datetime | None]
+        self,
+        person_id: int,
+        now: datetime,
+        last_learned: Callable[[], datetime | None],
+        every: timedelta = timedelta(0),
     ) -> bool:
-        """Whether a sample may be learned for this person now; if so, the slot is taken."""
+        """Whether a sample may be learned for this person now, the last one being at least
+        `every` ago; if so, the slot is taken."""
         with self._lock:
             if person_id not in self._last:
                 self._last[person_id] = last_learned() or datetime.min
-            if now - self._last[person_id] < LEARN_EVERY:
+            if now - self._last[person_id] < every:
                 return False
             self._last[person_id] = now
             return True
@@ -76,13 +89,21 @@ class KioskLearning:
         self.memory = memory
 
     def worth_learning(self, person_id: int, face: DetectedFace, similarity: float) -> bool:
-        """The checks that need no database: clear, confident, ahead of everyone else, new."""
+        """The checks that need no database: clear, confident, ahead of everyone else, new,
+        and their registered photos agree."""
         if self.settings.kiosk_learned_samples <= 0 or not face.clear:
             return False
         if not self.faces.match_threshold + LEARN_MARGIN <= similarity < ALREADY_KNOWN:
             return False
         runner_up = self.faces.index.runner_up(face.embedding, person_id)
-        return similarity - runner_up >= RUNNER_UP_MARGIN
+        if similarity - runner_up < RUNNER_UP_MARGIN:
+            return False
+        anchor = self.faces.index.search(face.embedding, float("-inf"), registered_only=True)
+        return (
+            anchor is not None
+            and anchor.person_id == person_id
+            and anchor.gap >= self.faces.match_gap
+        )
 
     def learn(
         self, person: Person, face: DetectedFace, similarity: float, now: datetime | None = None
@@ -94,7 +115,8 @@ class KioskLearning:
         if not self.worth_learning(person.id, face, similarity):
             return None
         now = now or utcnow()
-        if not self.memory.claim(person.id, now, lambda: self._last_learned(person.id)):
+        every = timedelta(minutes=self.settings.kiosk_learn_minutes)
+        if not self.memory.claim(person.id, now, lambda: self._last_learned(person.id), every):
             return None
 
         learned = [sample for sample in person.samples if sample.source == SOURCE]
@@ -102,9 +124,13 @@ class KioskLearning:
         replaced: list[FaceSample] = []
         if surplus > 0:
             # The learned samples most like this one: the same conditions, seen again.
-            learned.sort(
-                key=lambda s: self.faces.similarity(self.faces.sample_vector(s), face.embedding)
-            )
+            def likeness(sample: FaceSample) -> float:
+                vector = self.faces.index.vector(sample.id)
+                if vector is None:  # not indexed (never, unless removed meanwhile)
+                    vector = self.faces.sample_vector(sample)
+                return self.faces.similarity(vector, face.embedding)
+
+            learned.sort(key=likeness)
             replaced = learned[-surplus:]
             for sample in replaced:
                 person.samples.remove(sample)
@@ -119,7 +145,7 @@ class KioskLearning:
         self.db.commit()
         for old in replaced:
             self.faces.index.remove_sample(old.id)
-        self.faces.index.add(sample.id, person.id, face.embedding)
+        self.faces.index.add(sample.id, person.id, face.embedding, learned=True)
         return sample
 
     def _last_learned(self, person_id: int) -> datetime | None:

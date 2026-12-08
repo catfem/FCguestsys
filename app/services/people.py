@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, defer, selectinload
+from sqlalchemy.orm import Session, selectinload, undefer_group
 
 from app.config import Settings
 from app.core import DetectedFace, FaceService
@@ -25,7 +26,10 @@ from app.models import (
 from app.schemas import PersonFields, PersonUpdate, Stats
 from app.services.attendance import NIGHT_ENDS, NIGHT_STARTS, Attendance
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.learning import SOURCE as LEARNED
 from app.services.team import member_only, resolve_role, site_status
+
+logger = logging.getLogger(__name__)
 
 MAX_IMAGES_PER_REQUEST = 20
 
@@ -172,20 +176,33 @@ class PeopleService:
         samples = self._create_samples(person, detected)
         self.db.commit()
         self._index_samples(samples)
+        self.prune_learned()
         return person, len(samples)
 
-    def add_samples(self, person_id: int, images: Sequence[bytes]) -> list[FaceSample]:
+    def add_samples(
+        self, person_id: int, images: Sequence[bytes], anyway: bool = False
+    ) -> list[FaceSample]:
+        """More photos of someone. A photo that looks more like someone else on file is refused
+        (`face_registered`) unless `anyway`: a mentor has seen the warning and says it is this
+        person. That is exactly the case of someone the kiosk keeps calling by another name (their
+        own photos too few or too unlike them), and their new photos are what fixes it."""
         person = self.get(person_id)
         detected = self._extract_faces(images)
-        self._ensure_not_registered(detected, allow_person_id=person.id)
+        if not anyway:
+            self._ensure_not_registered(detected, allow_person_id=person.id)
         samples = self._create_samples(person, detected)
         self.db.commit()
         self._index_samples(samples)
+        self.prune_learned()
         return samples
 
-    def add_detected(self, person: Person, detected: Sequence[DetectedFace]) -> list[FaceSample]:
-        """Add faces already found (e.g. a face saved at the kiosk) as samples of `person`."""
-        self._ensure_not_registered(detected, allow_person_id=person.id)
+    def add_detected(
+        self, person: Person, detected: Sequence[DetectedFace], anyway: bool = False
+    ) -> list[FaceSample]:
+        """Add faces already found (e.g. a face saved at the kiosk) as samples of `person`
+        (`anyway`: as in add_samples)."""
+        if not anyway:
+            self._ensure_not_registered(detected, allow_person_id=person.id)
         samples = self._create_samples(person, detected)
         self.db.flush()
         return samples
@@ -193,6 +210,38 @@ class PeopleService:
     def index_samples(self, samples: Sequence[FaceSample]) -> None:
         """Make samples recognisable; call after the commit that saved them."""
         self._index_samples(samples)
+        self.prune_learned()
+
+    def prune_learned(self) -> int:
+        """Remove photos the kiosk learned that look more like someone else's registered photos
+        than their own person's (FaceIndex.misplaced_learned): the kiosk once took that face for
+        theirs, and kept it, so it went on calling them by the other name. Runs at start-up and
+        whenever photos are added: someone's new photos can show that a photo learned for
+        another person was really them. Returns how many were removed."""
+        misplaced = self.faces.index.misplaced_learned(
+            self.faces.match_threshold, self.faces.match_gap
+        )
+        removed = []
+        for item in misplaced:
+            sample = self.db.get(FaceSample, item.sample_id)
+            if sample is not None and sample.source == LEARNED:
+                self.db.delete(sample)
+                removed.append(item)
+        if not removed:
+            return 0
+        self.db.commit()
+        for item in removed:
+            self.faces.index.remove_sample(item.sample_id)
+            logger.warning(
+                "Removed kiosk photo %d of person %d: it looks like person %d's photos "
+                "(%.2f, against %.2f for their own)",
+                item.sample_id,
+                item.person_id,
+                item.like_person_id,
+                item.similarity,
+                item.own_similarity,
+            )
+        return len(removed)
 
     def get_sample(self, sample_id: int) -> FaceSample:
         sample = self.db.get(FaceSample, sample_id)
@@ -271,14 +320,16 @@ class PeopleService:
         return len(expired)
 
     def reload_index(self) -> None:
-        # Photos load only for faces saved before a recognition model was turned on.
-        samples = list(self.db.scalars(select(FaceSample).options(defer(FaceSample.thumbnail))))
+        # Every face's embeddings in one query; photos load only for faces saved before a
+        # recognition model was turned on.
+        samples = list(self.db.scalars(select(FaceSample).options(undefer_group("vectors"))))
         vectors = self.faces.sample_vectors(samples)
         self.db.commit()  # keeps the embeddings just computed for them, if any
         self.faces.index.bulk_load(
-            (sample.id, sample.person_id, vector)
+            (sample.id, sample.person_id, vector, sample.source == LEARNED)
             for sample, vector in zip(samples, vectors, strict=True)
         )
+        self.prune_learned()
 
     # ----------------------------------------------------------------- helpers
     def _extract_faces(self, images: Sequence[bytes]) -> list[DetectedFace]:
@@ -357,4 +408,9 @@ class PeopleService:
 
     def _index_samples(self, samples: Sequence[FaceSample]) -> None:
         for sample in samples:
-            self.faces.index.add(sample.id, sample.person_id, self.faces.sample_vector(sample))
+            self.faces.index.add(
+                sample.id,
+                sample.person_id,
+                self.faces.sample_vector(sample),
+                learned=sample.source == LEARNED,
+            )

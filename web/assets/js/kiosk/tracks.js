@@ -257,6 +257,10 @@ export class FaceTracks {
       if (face.status === 'recognized') this.#name(track, face, frame, now);
       else if (face.status === 'spoof') {
         if (!track.result && !track.spoof) Object.assign(track, { spoof: true, cardSince: now, dismissed: false });
+      } else if (face.status === 'unsure') {
+        // As like two people as each other: someone on file, but which is too close to call.
+        // Not a stranger (no "guest or team member?"), and not named: keep looking.
+        if (!track.result) track.spoof = false;
       } else if (!track.result) {
         track.spoof = false;
         // An unrecognised scan never takes the name off a face (one bad angle is enough to

@@ -4,6 +4,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.frc8806.workshop.Async;
 import org.frc8806.workshop.BaseActivity;
 import org.frc8806.workshop.R;
 import org.frc8806.workshop.Screen;
@@ -107,10 +108,15 @@ public final class CapturesScreen extends Screen<List<JSONObject>> {
         int photos = Math.max(1, face.optInt("sample_count"));
         activity.confirm(activity.getString(R.string.face_assign_title, name),
                 activity.getResources().getQuantityString(R.plurals.face_assign_text, photos, photos, name),
-                activity.getString(R.string.face_assign), () -> activity.act(() -> activity.api().assignCapture(id, personId), done -> {
-                    Photos.forget(Photos.captureKey(id));
-                    activity.toast(activity.getString(R.string.face_assigned, name));
-                    onChange.run();
-                }));
+                activity.getString(R.string.face_assign), () -> send(activity, id, personId, name, false, onChange));
+    }
+
+    /** {@code anyway}: the mentor confirmed the face is them although it looks like someone else. */
+    private static void send(BaseActivity activity, int id, int personId, String name, boolean anyway, Runnable onChange) {
+        Async.run(activity, () -> activity.api().assignCapture(id, personId, anyway), done -> {
+            Photos.forget(Photos.captureKey(id));
+            activity.toast(activity.getString(R.string.face_assigned, name));
+            onChange.run();
+        }, error -> activity.lookAlike(error, name, () -> send(activity, id, personId, name, true, onChange)));
     }
 }

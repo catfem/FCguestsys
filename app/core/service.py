@@ -32,6 +32,9 @@ class Identification:
     # How likely the face is a real one rather than a photo or a screen, 0..1 (liveness.py);
     # None when anti-spoofing is off.
     liveness: float | None = None
+    # The face matched someone, but another person came within the match gap: too close to
+    # call, so `match` is None and this is what it would have been.
+    unsure: Match | None = None
 
 
 class LivenessScorer(Protocol):
@@ -61,10 +64,12 @@ class FaceService:
         weights: Mapping[str, float] | None = None,
         liveness: LivenessScorer | None = None,
         liveness_threshold: float = 0.5,
+        match_gap: float = 0.0,
     ) -> None:
         """`weights`: how much each of the engine's recognition models counts (FC_FACE_MODELS);
         see recognizers.py. `liveness`: tells real faces from photos and screens (None: off),
-        with `liveness_threshold` the score below which a face is taken for one."""
+        with `liveness_threshold` the score below which a face is taken for one. `match_gap`:
+        how far the best person must be ahead of the next to be named (FC_MATCH_GAP)."""
         self.engine = engine
         self.liveness = liveness
         self.liveness_threshold = liveness_threshold
@@ -79,6 +84,7 @@ class FaceService:
         # unknown face id. Keeps the same stranger from being saved twice.
         self.unknown_index = FaceIndex(self.fusion)
         self.match_threshold = match_threshold
+        self.match_gap = match_gap
         self.min_face_size = min_face_size
         self.max_image_side = max_image_side
 
@@ -148,12 +154,20 @@ class FaceService:
         """Every face big enough to be reliable (up to `limit`, largest first) and who it is.
 
         One person is one face: when two faces match the same person (say, someone holding up
-        a photo of themselves), only the better match is kept.
+        a photo of themselves), only the better match is kept. A face that matches two people
+        almost equally (within `match_gap`) is named neither: it is `unsure`.
         """
         image = self.load_image(data)
         height, width = image.shape[:2]
         faces = sorted(self.analyze(image), key=lambda f: f.area, reverse=True)[:limit]
-        found = [(face, self.index.search(face.embedding, self.match_threshold)) for face in faces]
+        found: list[tuple[DetectedFace, Match | None]] = []
+        unsure: dict[int, Match] = {}
+        for face in faces:
+            match = self.index.search(face.embedding, self.match_threshold)
+            if match and match.gap < self.match_gap:
+                unsure[id(face)] = match
+                match = None
+            found.append((face, match))
         best: dict[int, DetectedFace] = {}
         for face, match in sorted(found, key=lambda pair: -(pair[1].similarity if pair[1] else 0)):
             if match and match.person_id not in best:
@@ -164,6 +178,7 @@ class FaceService:
                 match=match,
                 image_size=(width, height),
                 liveness=self.liveness_of(image, face),
+                unsure=unsure.get(id(face)),
             )
             for face, match in found
             if match is None or best[match.person_id] is face

@@ -11,7 +11,7 @@ import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/form
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { studentPhones } from './phone-link.js';
-import { captureUrl, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
+import { captureUrl, confirmLookAlike, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
 const ROLES = {
@@ -47,6 +47,7 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
   let current = person;
   let changed = false; // something was saved; refresh the list on close
   const queued = []; // new-person photos: { blob, url }
+  let learnedOpen = false; // the kiosk's learned photos are shown
   const camera = new Camera(h('video', { autoplay: true, muted: true, playsinline: true }), {
     onLost: (err) => { closeCamera(); toast(t(`camera.errors.${err.code ?? 'unknown'}`), 'error'); },
   });
@@ -172,20 +173,33 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
         h('figcaption', {}, h('span', {}, t('admin.captures.savedPhotos', { count: capture.sample_count })))));
       return;
     }
-    // Photos the kiosk learned from its own camera (see app/services/learning.py) are marked.
-    const saved = (current?.samples ?? []).map((s, i) => {
+    // Photos the kiosk learned from its own camera (see app/services/learning.py) are marked and
+    // kept apart, newest first, folded away: there can be a hundred of them. Images in a closed
+    // <details> are not loaded.
+    const figure = (s, n) => {
       const learned = s.source === 'kiosk';
       const when = learned ? t('admin.editor.learnedTitle', { when: formatStamp(s.created_at) }) : null;
       return h('figure', { class: learned ? 'photo learned' : 'photo', title: when },
         h('div', { class: 'photo-frame' },
-          h('img', { src: sampleUrl(s.id), alt: learned ? when : t('admin.editor.photoAlt', { n: i + 1 }), loading: 'lazy' }),
+          h('img', { src: sampleUrl(s.id), alt: learned ? when : t('admin.editor.photoAlt', { n }), loading: 'lazy' }),
           learned && h('span', { class: 'tag tag-ink photo-tag' }, t('admin.editor.learnedTag'))),
         h('figcaption', {},
-          h('span', {}, `#${i + 1} · ${Math.round(s.detection_score * 100)}%`),
+          h('span', {}, `#${n} · ${Math.round(s.detection_score * 100)}%`),
           h('button', { class: 'photo-remove', type: 'button', onclick: () => deleteSample(s) }, t('admin.editor.remove'))));
-    });
-    const learnedCount = saved.filter((figure) => figure.classList.contains('learned')).length;
-    if (learnedCount) saved.push(h('p', { class: 'photos-note' }, t('admin.editor.learnedNote', { count: learnedCount })));
+    };
+    const samples = current?.samples ?? [];
+    const learned = samples.filter((s) => s.source === 'kiosk').reverse();
+    const saved = samples.filter((s) => s.source !== 'kiosk').map((s, i) => figure(s, i + 1));
+    if (learned.length) {
+      saved.push(h('details', {
+        class: 'photos-learned',
+        open: learnedOpen,
+        ontoggle: (event) => { learnedOpen = event.target.open; },
+      },
+      h('summary', {}, t('admin.editor.learnedSummary', { count: learned.length })),
+      h('p', { class: 'photos-note' }, t('admin.editor.learnedNote')),
+      h('div', { class: 'photos' }, learned.map((s, i) => figure(s, learned.length - i)))));
+    }
     const pending = queued.map((q, i) => h('figure', { class: 'photo pending' },
       h('div', { class: 'photo-frame' }, h('img', { src: q.url, alt: t('admin.editor.newPhotoAlt', { n: i + 1 }) })),
       h('figcaption', {},
@@ -206,13 +220,29 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     }
     let added = 0;
     const problems = [];
+    const lookAlikes = []; // [blob, error]: refused as looking like someone else on file
+    const post = async (blob, anyway) => {
+      const form = buildForm(anyway ? { anyway: 'true' } : {}, [blob]);
+      added += (await api.postForm(`/api/admin/people/${current.id}/samples`, form)).length;
+    };
     for (const blob of blobs) {
       try {
-        const result = await api.postForm(`/api/admin/people/${current.id}/samples`, buildForm({}, [blob]));
-        added += result.length;
+        await post(blob, false);
       } catch (err) {
-        problems.push(errorText(err));
+        if (err.code === 'face_registered') lookAlikes.push([blob, err]);
+        else problems.push(errorText(err));
       }
+    }
+    if (lookAlikes.length && await confirmLookAlike(lookAlikes[0][1].params.name, current.full_name)) {
+      for (const [blob] of lookAlikes) {
+        try {
+          await post(blob, true);
+        } catch (err) {
+          problems.push(errorText(err));
+        }
+      }
+    } else {
+      problems.push(...lookAlikes.map(([, err]) => errorText(err)));
     }
     if (added) {
       changed = true;

@@ -1,7 +1,20 @@
 // Presentational helpers shared by admin pages.
 import { h } from '../lib/dom.js';
 import { getLanguage, t } from '../lib/i18n.js';
-import { icon, portrait } from '../lib/ui.js';
+import { confirmDialog, icon, portrait } from '../lib/ui.js';
+
+/**
+ * Photos added to `person` look more like `name`, someone else on file (409 face_registered):
+ * ask whether they really are `person`. Someone the kiosk keeps calling by another name needs
+ * exactly such photos of their own. Resolves true to add them anyway.
+ */
+export function confirmLookAlike(name, person) {
+  return confirmDialog({
+    title: t('admin.editor.lookAlikeTitle', { name }),
+    message: t('admin.editor.lookAlikeText', { name, person }),
+    confirmText: t('admin.editor.lookAlikeConfirm'),
+  });
+}
 
 export const typeTag = (type) => h('span', { class: type === 'guest' ? 'tag tag-quiet' : 'tag' }, t(`admin.type.${type}`));
 

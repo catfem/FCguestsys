@@ -93,9 +93,17 @@ class Settings(BaseSettings):
     liveness_threshold: float = Field(DEFAULT_LIVENESS_THRESHOLD, ge=0.0, le=1.0)
 
     # Recognition tuning
+    # 0.50: on two test sets of kiosk-like frames (30 and 200 people), fewer than 1 visit in 100
+    # (three scans) ends with a stranger or the wrong person named, or with nobody named; at
+    # 0.40, 9-12% of strangers were named as someone. See "A third model?" in the README.
     match_threshold: float = Field(
-        0.40, ge=0.0, le=1.0, description="Min cosine similarity for a match"
+        0.50, ge=0.0, le=1.0, description="Min cosine similarity for a match"
     )
+    # The best match must be this far ahead of the next person to be named. A face almost as
+    # like two people (someone whose own photos are too few or too unlike them, a look-alike) is
+    # "unsure" instead of guessed: nobody is signed in by mistake and nothing is learned from
+    # it. Learned photos that look this much more like someone else are removed. 0 turns it off.
+    match_gap: float = Field(0.05, ge=0.0, le=0.5)
     detection_score_threshold: float = Field(0.85, ge=0.0, le=1.0)
     min_face_size: int = Field(60, ge=10, description="Min face width in pixels")
     max_image_side: int = Field(1280, ge=320, description="Larger images are downscaled first")
@@ -103,8 +111,11 @@ class Settings(BaseSettings):
         5, ge=1, le=10, description="Faces the kiosk recognises in one frame, largest first"
     )
     # Learn up to this many extra samples per person from confident matches at the kiosk, so
-    # recognition improves in the room's own light (see services/learning.py). 0 turns it off.
-    kiosk_learned_samples: int = Field(5, ge=0, le=20)
+    # recognition keeps up with the room's own light, angles and changes (services/learning.py),
+    # at most one per person every kiosk_learn_minutes. 0 turns learning off. A sample is about
+    # 8 KB (a small photo and its embeddings): 100 people with 100 each is about 80 MB.
+    kiosk_learned_samples: int = Field(100, ge=0, le=2000)
+    kiosk_learn_minutes: int = Field(5, ge=0, le=1440)
     max_upload_bytes: int = 8 * 1024 * 1024
 
     # Access policy

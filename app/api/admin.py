@@ -223,7 +223,7 @@ def assign_capture(
     capture_id: int, body: CaptureAssign, captures: CapturesDep, people: PeopleDep
 ) -> PersonDetail:
     """This face is someone already registered: its photos become more samples of theirs."""
-    person, _ = captures.assign(captures.get(capture_id), body.person_id)
+    person, _ = captures.assign(captures.get(capture_id), body.person_id, anyway=body.anyway)
     return PersonDetail.model_validate(people.get(person.id))
 
 
@@ -599,8 +599,13 @@ def add_samples(
     people: PeopleDep,
     settings: SettingsDep,
     images: Annotated[list[UploadFile], File()],
+    anyway: Annotated[bool, Form()] = False,
 ) -> list[FaceSampleOut]:
-    samples = people.add_samples(person_id, read_uploads(images, settings.max_upload_bytes))
+    """More photos of a person. Photos that look like someone else are refused (409
+    `face_registered`, with that person's name) unless `anyway`: the mentor says it is them."""
+    samples = people.add_samples(
+        person_id, read_uploads(images, settings.max_upload_bytes), anyway=anyway
+    )
     return [FaceSampleOut.model_validate(s) for s in samples]
 
 
