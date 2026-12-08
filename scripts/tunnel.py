@@ -27,6 +27,8 @@ rights needed). Wrangler is not needed: it deploys Cloudflare Workers and Pages,
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import ctypes
 import hashlib
 import ipaddress
@@ -786,16 +788,52 @@ def _public_url(value: str) -> str:
     return value
 
 
+# Characters a browser or chat app can copy along with a token that nobody sees.
+_INVISIBLE = dict.fromkeys(map(ord, "​‌‍⁠﻿­"))
+_TOKEN_LIKE = re.compile(r"[A-Za-z0-9+/_-]{40,}={0,2}")
+_TUNNEL_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+
+
+def _tunnel_token(candidate: str) -> str | None:
+    """The token as cloudflared reads it (base64 of JSON with the account "a", the tunnel "t"
+    and its secret "s"), with the padding put back if it was lost, or None."""
+    token = candidate.rstrip("=")
+    token += "=" * (-len(token) % 4)
+    for alphabet in (b"+/", b"-_"):
+        try:
+            fields = json.loads(base64.b64decode(token, altchars=alphabet, validate=True))
+        except (ValueError, binascii.Error):
+            continue
+        if isinstance(fields, dict) and all(isinstance(fields.get(k), str) for k in "ats"):
+            return token if alphabet == b"+/" else token.replace("-", "+").replace("_", "/")
+    return None
+
+
 def _token(value: str) -> str:
-    value = value.strip()
-    if value.startswith("cloudflared ") or " " in value:
-        # Pasted the whole install command from the dashboard: keep only the token at its end.
-        value = value.split()[-1]
-    if not re.fullmatch(r"[A-Za-z0-9_=+/-]{40,}", value):
+    """The tunnel token in what was pasted: the token itself, or anything holding it, such as
+    one of the dashboard's install commands, with or without quotes, TUNNEL_TOKEN= or --token=."""
+    value = value.translate(_INVISIBLE)
+    candidates = _TOKEN_LIKE.findall(value)
+    for candidate in candidates:
+        token = _tunnel_token(candidate)
+        if token:
+            return token
+    if any(c.startswith("eyJ") for c in candidates):
         raise argparse.ArgumentTypeError(
-            "that is not a tunnel token (a long string starting with eyJ)"
+            "that token is cut short or changed. Copy it again from the Cloudflare dashboard, "
+            "in one piece: the install command, or the token alone (the long string starting "
+            "with eyJ)"
         )
-    return value
+    if _TUNNEL_ID.search(value):
+        raise argparse.ArgumentTypeError(
+            "that is the tunnel's ID, not its token. The token is the long string starting "
+            "with eyJ at the end of the install command the dashboard shows for the tunnel"
+        )
+    raise argparse.ArgumentTypeError(
+        "that is not a tunnel token (a long string starting with eyJ). Copy the line that "
+        "ends with it, such as: cloudflared service install eyJ..., not the steps that "
+        "install cloudflared"
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:

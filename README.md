@@ -883,7 +883,10 @@ and kiosk screens keep finding it. You need a domain on Cloudflare; the free pla
    *No TLS Verify* (the local certificate is self-signed).
 3. On the workshop PC, with the server running, run `./tunnel.sh` (on Windows, `tunnel.cmd` in a
    Command Prompt run as administrator). It asks for the token (paste the whole install command from
-   step 1; it is not shown as you paste) and the address. Or give both at once:
+   step 1, or the token alone; it is not shown as you paste) and the address. It finds the token in
+   any of the dashboard's commands, with or without quotes, and checks it is whole the way
+   `cloudflared` reads it; copy one line, not the steps that install `cloudflared`. Or give both at
+   once:
 
    ```bash
    ./tunnel.sh --token eyJ... --url https://8806.example.org
