@@ -497,3 +497,15 @@ def test_github_is_asked_again_when_the_night_window_opens(db, settings, monkeyp
     assert checks == []  # before the window, a check two hours old is fine
     updates.due(db, _night(3, 1))
     assert checks == [1]
+
+
+def test_an_update_retires_settings_left_at_an_old_default(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("FC_A=1\nexport FC_MATCH_THRESHOLD='0.40'\n# FC_MATCH_THRESHOLD=0.40\n")
+    assert update.retire_old_defaults(env) == ["FC_MATCH_THRESHOLD"]
+    lines = env.read_text().splitlines()
+    assert lines[0] == "FC_A=1" and all(line.startswith("#") for line in lines[1:])
+    assert update.retire_old_defaults(env) == []  # once only
+    env.write_text("FC_MATCH_THRESHOLD=0.45\n")
+    assert update.retire_old_defaults(env) == []
+    assert update.retire_old_defaults(tmp_path / "missing") == []

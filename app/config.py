@@ -93,8 +93,11 @@ class Settings(BaseSettings):
     liveness_threshold: float = Field(DEFAULT_LIVENESS_THRESHOLD, ge=0.0, le=1.0)
 
     # Recognition tuning
+    # 0.50: on two test sets of kiosk-like frames (30 and 200 people), fewer than 1 visit in 100
+    # (three scans) ends with a stranger or the wrong person named, or with nobody named; at
+    # 0.40, 9-12% of strangers were named as someone. See "A third model?" in the README.
     match_threshold: float = Field(
-        0.40, ge=0.0, le=1.0, description="Min cosine similarity for a match"
+        0.50, ge=0.0, le=1.0, description="Min cosine similarity for a match"
     )
     # The best match must be this far ahead of the next person to be named. A face almost as
     # like two people (someone whose own photos are too few or too unlike them, a look-alike) is

@@ -152,7 +152,7 @@ learned photo takes about 8 KB (a small photo and its embeddings): 100 people wi
 any that is not them. Set `FC_KIOSK_LEARNED_SAMPLES=0` to turn learning off.
 
 Measured with fake-camera clips of a registered person standing in a dark room: before, 2 of 11 scans
-did not recognise her and the median similarity was 0.44 (the threshold is 0.40); after the kiosk had
+did not recognise her and the median similarity was 0.44 (the threshold was 0.40 then); after the kiosk had
 learned one photo from a *different* dark clip, every scan recognised her, with a median of 0.64.
 
 **Two recognition models, weighed together.** Every face is recognised by two models, SFace and
@@ -482,6 +482,30 @@ same strictness it recognised no more faces, and it costs 50 ms a face, so it is
 before MobileFaceNet was turned on get its embedding from their thumbnail when the server starts, once.
 Without `w600k_mbf.onnx` (download skipped or failed) the server logs a warning and recognises with SFace
 alone; set `FC_FACE_MODELS=sface:1` to choose that.
+
+**A third model?** Eleven more recognition models, trained in other ways, were weighed in with the two:
+EdgeFace XXS, XS, S and Base, AdaFace IR-18 and IR-50 (trained on WebFace4M), AuraFace (ResNet-100), and
+four small MobileNet-based ones. They were tested on two sets of frames made to look like the kiosk's
+camera (dark and noisy, blurred, far, turned, coloured light): 1,300 frames of 30 people (faces from
+face-api.js's sample photos) and 2,200 frames of 200 people from Labeled Faces in the Wild. Each frame was
+named the way the kiosk names it (best person, threshold, gap), and every person was also left out in
+turn to count strangers named as someone. A visit is three scans of one person in a random order, the
+first scan that names someone deciding it: the kiosk scans a face it does not know back to back, and
+takes it for a stranger only after three clear scans.
+
+| Setup | Time a face | Threshold | One scan: missed | Visit: never named | Visit: wrong person | Visit: stranger named |
+| --- | --- | --- | --- | --- | --- | --- |
+| SFace 30% + MobileFaceNet 70% | 9 ms | 0.40 (the old default) | 1.8% / 4.6% | 0% / 0.01% | 0.08% / 0.11% | **9.2% / 12%** |
+| SFace 30% + MobileFaceNet 70% | 9 ms | **0.50** | 4.3% / 13% | 0.10% / 0.27% | 0% / 0.08% | 0% / 0.33% |
+| MobileFaceNet 60% + EdgeFace S 40% | 14 ms | 0.50 | 3.4% / 10% | 0.02% / 0.13% | 0% / 0.08% | 0% / 0.53% |
+| + AdaFace IR-50 (20/50/30) | 46 ms | 0.50 | 4.3% / 10% | 0.07% / 0.14% | 0% / 0.10% | 0% / 0.35% |
+
+(first set / second set.) At the old default a stranger who stayed for three scans was named as a
+member about one time in ten. At 0.50 every kind of visit error is under 1 in 100 with the two models
+already in use; a third model misses fewer single scans but takes half as long again to five times as
+long and does no better over a visit, so none is used. Servers whose `.env` still says
+`FC_MATCH_THRESHOLD=0.40` (the old default, written by the installers) switch to 0.50 at their next
+update or installer run.
 
 **The live face box** uses a second, lighter path so it can follow a moving face: about ten times
 a second the kiosk sends a 640 px frame to `/api/kiosk/detect`, which runs only YuNet, on the frame and on
@@ -1014,15 +1038,15 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_FACE_MODELS` | `sface:0.3,mobilefacenet:0.7` | Recognition models and how much each counts (see [Weighing the two models](#how-recognition-works)). `sface:1` recognises with SFace alone. A model whose file is missing is left out with a warning |
 | `FC_LIVENESS_MODELS` | `minifasnetv2:0.25,minifasnetv1se:0.75` | Anti-spoofing networks and how much each counts (see [Photos and screens](#photos-and-screens)). `off` turns the check off. A network whose file is missing is left out with a warning |
 | `FC_LIVENESS_THRESHOLD` | `0.5` | Faces scoring below this (0 to 1, averaged over a person's last three scans) are taken for a photo or a screen and not signed in |
-| `FC_MATCH_THRESHOLD` | `0.40` | Minimum similarity to accept a match (on SFace's scale, whatever the models). Higher means stricter |
+| `FC_MATCH_THRESHOLD` | `0.50` | Minimum similarity to accept a match (on SFace's scale, whatever the models). Higher means stricter |
 | `FC_MATCH_GAP` | `0.05` | The best person must be this far ahead of the next to be named; a face closer to two people than that is named neither. Learned photos that look this much more like someone else are removed. 0 turns it off |
 | `FC_DETECTION_SCORE_THRESHOLD` | `0.85` | Minimum detector confidence in a full-size frame (the live box, and scans at 640 and 400 px, use the lower of this and 0.7) |
 | `FC_MIN_FACE_SIZE` | `60` | Ignore faces narrower than this many pixels (too far away) |
 
-**Tuning tip:** SFace's reference threshold is 0.363. The default of 0.40 is a little stricter, and with
-MobileFaceNet weighed in it lets different people through even more rarely than SFace alone. Raise it
-(for example to 0.5) if strangers are ever matched, or lower it if enrolled people are often reported as
-unknown. Enrolling several samples per person, in the workshop's own lighting, matters more than the
+**Tuning tip:** SFace's reference threshold is 0.363. The default of 0.50 is much stricter: on two test
+sets it keeps strangers, wrong names and people never named each under 1 visit in 100 (see
+[A third model?](#how-recognition-works)). Lower it (to 0.46 at the least) if enrolled people often have
+to wait for a name; raise it if strangers are still matched. Enrolling several samples per person, in the workshop's own lighting, matters more than the
 threshold. If people arrive already wearing safety glasses, enrol one photo with them on.
 
 ## API

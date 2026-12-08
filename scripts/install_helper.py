@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import ipaddress
 import os
 import re
@@ -202,6 +203,15 @@ def normalize_language(value: str) -> str | None:
 
 
 # --------------------------------------------------------------- configure
+def _updater():
+    """scripts/update.py, for the settings both it and the installers bring up to date."""
+    path = Path(__file__).with_name("update.py")
+    spec = importlib.util.spec_from_file_location("fc_update", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> None:
     step(args.step, "Writing settings to .env")
     interactive = not args.no_input
@@ -211,6 +221,8 @@ def configure(args: argparse.Namespace, terminal: Terminal | None = None) -> Non
         ENV.write_bytes(EXAMPLE.read_bytes())
         info("Created .env from .env.example")
     restrict(ENV)
+    for name in _updater().retire_old_defaults(ENV):
+        info(f"{name} was at its old default: the new default applies now")
 
     if not env_get("FC_SECRET_KEY"):
         env_set("FC_SECRET_KEY", secrets.token_urlsafe(32))

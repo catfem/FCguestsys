@@ -136,7 +136,7 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   strings in both languages, else it shows the English `detail`). A new code needs all of these.
 - Faces: `app/core/service.py:FaceService` wraps YuNet detection, recognition by SFace weighed with
   MobileFaceNet (`FC_FACE_MODELS`, default `sface:0.3,mobilefacenet:0.7`, see `recognizers.py`;
-  cosine `FC_MATCH_THRESHOLD`=0.40) and anti-spoofing with MiniFASNet (`FC_LIVENESS_MODELS`, default
+  `FC_MATCH_THRESHOLD`=0.50 on SFace's scale, whose own threshold of 0.40 anchors the weighing) and anti-spoofing with MiniFASNet (`FC_LIVENESS_MODELS`, default
   `minifasnetv2:0.25,minifasnetv1se:0.75`, threshold 0.5 averaged over a person's last 3 scans within
   10 s, `liveness.py`). A refused face is logged as `spoof` and never learned, saved or registered.
   Missing model files are left out with a warning. MobileFaceNet (InsightFace buffalo_sc) is licensed

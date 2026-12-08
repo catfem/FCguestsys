@@ -18,7 +18,7 @@ still scores 1. As the models' mistakes are only partly the same, the average is
 often than either model alone.
 
 Measured on 3,000 simulated kiosk faces of 34 people (dark rooms with camera noise, motion
-blur, far away, turned, coloured light), at the default threshold of 0.40: SFace alone missed
+blur, far away, turned, coloured light), at a threshold of 0.40: SFace alone missed
 84 faces and called 11 pairs of different people the same person; SFace 30% + MobileFaceNet
 70% missed 46 and called 5 pairs the same.
 """
