@@ -85,7 +85,17 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   registered photos is removed (`PeopleService.prune_learned`, at start-up and after photos are added).
 - **Look-alikes**: adding photos to a person, or assigning a saved face, refuses a face that matches
   someone else (409 `face_registered`) unless `anyway`; the admin panel and both apps ask and resend.
-  Someone the kiosk keeps calling by another name is fixed by adding their own photos that way.
+  Someone the kiosk keeps calling by another name is fixed by adding their own photos that way. Two
+  people whose registered photos are within 0.10 of the threshold of each other (`FaceIndex.lookalike`)
+  need threshold + 0.05 and a 0.10 lead to be named (`FaceService.clear_enough`), else "unsure".
+- **Two scans agree**: someone not in view is recorded only once `FC_KIOSK_CONFIRM_SCANS` (2) scans
+  within 3 s name them (`Sightings.agree`); until then the face is `checking`, which the kiosk treats
+  like `unsure`. Tests set it to 1 in `conftest.py`.
+- **Checking names**: each recorded kiosk event keeps its face (`AccessPhoto`, `FC_ACCESS_PHOTO_DAYS`=30,
+  purged nightly and with the person) and the runner-up. The access log shows them, lists close calls
+  (`corrections.CLOSE_CALL` 0.10) and counts how often names were marked wrong. "Not them?" (admins,
+  `services/corrections.py`) refuses the event (`wrong_person`, `mistaken_id/name`), recounts presence,
+  deletes samples learned from it (`FaceSample.access_event_id`) and turns its face into a capture.
 - **Hours and nights**: visits are paired from in/out events in `Asia/Taipei`. The workshop never
   closes on anyone: past `FC_CLOSING_TIME` (00:00) it stays open while anyone is in. Mentors still in
   get a phone notification; anyone in after midnight shows red ("late night"). People who never signed
@@ -151,7 +161,7 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   `captures.py` (unknown faces), `learning.py`, `attendance.py` (hours, auto sign-out),
   `presence.py` (late nights), `ledger.py` (points, the calendar), `classes.py` (classes, their
   attendance, absences), `announcements.py`, `student.py` (everything a student's phone reads),
-  `phone_links.py`, `qr_signin.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
+  `phone_links.py`, `qr_signin.py`, `corrections.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
   `backup.py`. `ledger.py` imports `classes.py` inside functions (it imports ledger's `LocalTime`).
 - Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is cached
   with `lru_cache`, so scripts and CLIs construct `Settings()` themselves. Defaults worth knowing:

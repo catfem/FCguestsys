@@ -136,6 +136,9 @@ class FaceSample(Base):
         LargeBinary, deferred=True, deferred_group="vectors"
     )
     extra_models: Mapped[str | None] = mapped_column(String(80))
+    # A learned sample: the sign-in it was learned from (AccessEvent.id), so marking that sign-in
+    # as the wrong person also forgets the face learned from it.
+    access_event_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
     person: Mapped[Person] = relationship(back_populates="samples")
 
@@ -159,6 +162,40 @@ class AccessEvent(Base):
     source: Mapped[str] = mapped_column(String(20), default="kiosk")
     # The kiosk camera that saw them ("Front door"), when a kiosk names its cameras.
     camera: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    # Who came second when the kiosk named someone, and how close (a close call when near
+    # `similarity`). The id is not a foreign key: the log keeps it after a person is deleted.
+    runner_up_id: Mapped[int | None] = mapped_column(Integer)
+    runner_up_name: Mapped[str | None] = mapped_column(String(120))
+    runner_up_similarity: Mapped[float | None] = mapped_column(Float)
+    # An admin said the kiosk named the wrong person ("not him/her"): who it named. The event is
+    # then refused (reason_code "wrong_person"), so it counts for nobody's hours, and belongs to
+    # the unregistered face it became, if its photo was still kept.
+    mistaken_id: Mapped[int | None] = mapped_column(Integer)
+    mistaken_name: Mapped[str | None] = mapped_column(String(120))
+    corrected_by: Mapped[str | None] = mapped_column(String(120))
+    corrected_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class AccessPhoto(Base):
+    """The face the kiosk saw for a sign-in or sign-out, so admins can check the name it gave.
+
+    Kept FC_ACCESS_PHOTO_DAYS (30), then deleted; deleted with the event, and when the person
+    is deleted. The embedding is kept so a wrong name can be turned into an unregistered face.
+    """
+
+    __tablename__ = "access_photos"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("access_events.id", ondelete="CASCADE"), primary_key=True
+    )
+    thumbnail: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    embedding: Mapped[bytes] = mapped_column(LargeBinary, deferred=True, deferred_group="vectors")
+    extra_embeddings: Mapped[bytes | None] = mapped_column(
+        LargeBinary, deferred=True, deferred_group="vectors"
+    )
+    extra_models: Mapped[str | None] = mapped_column(String(80))
+    detection_score: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 

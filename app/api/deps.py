@@ -13,6 +13,7 @@ from app.core import FaceService
 from app.models import Account, AccountRole, KioskDevice, Person
 from app.services.access import AccessService
 from app.services.captures import CaptureService
+from app.services.corrections import Corrections
 from app.services.errors import AuthenticationError, ForbiddenError, PayloadTooLargeError
 from app.services.kiosk_devices import KioskDevices
 from app.services.people import PeopleService
@@ -59,6 +60,15 @@ def get_capture_service(db: DbDep, faces: FacesDep, settings: SettingsDep) -> Ca
 
 PeopleDep = Annotated[PeopleService, Depends(get_people_service)]
 AccessDep = Annotated[AccessService, Depends(get_access_service)]
+
+
+def get_corrections(
+    request: Request, db: DbDep, faces: FacesDep, settings: SettingsDep
+) -> Corrections:
+    return Corrections(db, faces, settings, request.app.state.sightings)
+
+
+CorrectionsDep = Annotated[Corrections, Depends(get_corrections)]
 CapturesDep = Annotated[CaptureService, Depends(get_capture_service)]
 
 

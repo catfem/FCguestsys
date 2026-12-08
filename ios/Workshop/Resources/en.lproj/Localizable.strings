@@ -134,6 +134,8 @@
 "error_absence_day" = "Choose today or a day in the next %1$ld days.";
 "error_absence_not_found" = "That day isn't on your list any more.";
 "error_absence_past" = "That day has passed.";
+"error_access_event_not_found" = "This entry no longer exists.";
+"error_access_photo_not_found" = "The photo of this entry is no longer kept.";
 "error_account_disabled" = "This account is turned off.";
 "error_account_not_found" = "This account no longer exists.";
 "error_adjustment_not_found" = "Those points were already removed.";
@@ -167,6 +169,7 @@
 "error_message_empty" = "Write a message first.";
 "error_message_too_long" = "Messages are at most %1$ld characters.";
 "error_no_face" = "No clear face was found. Use a photo that faces the camera in good light.";
+"error_not_a_kiosk_name" = "Only a name the kiosk gave can be marked as the wrong person.";
 "error_not_a_student" = "Only a student's phone can be linked here. Mentors link their own account.";
 "error_offline" = "Cannot reach the server.";
 "error_own_account" = "You cannot change your own role, or turn off or delete your own account.";
@@ -628,6 +631,7 @@
 "reason_pending" = "Waiting for an admin to approve them.";
 "reason_spoof" = "Looked like a photo or a screen, not a face.";
 "reason_unregistered" = "Not recognised; the photo was saved.";
+"reason_wrong_person" = "Marked by an admin: the kiosk named the wrong person.";
 "recent_scans" = "Recent scans";
 "refresh" = "Refresh";
 "register" = "Register";

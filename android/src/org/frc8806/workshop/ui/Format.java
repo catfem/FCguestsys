@@ -170,6 +170,7 @@ public final class Format {
             case "unregistered": return context.getString(R.string.reason_unregistered);
             case "admin_sign_out": return context.getString(R.string.reason_admin_sign_out);
             case "spoof": return context.getString(R.string.reason_spoof);
+            case "wrong_person": return context.getString(R.string.reason_wrong_person);
             default: return fallback == null ? code : fallback;
         }
     }

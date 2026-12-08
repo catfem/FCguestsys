@@ -6,7 +6,7 @@ import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload, undefer_group
 
 from app.config import Settings
@@ -14,6 +14,7 @@ from app.core import DetectedFace, FaceService
 from app.core.imaging import InvalidImageError, encode_jpeg
 from app.models import (
     AccessEvent,
+    AccessPhoto,
     Direction,
     FaceSample,
     Person,
@@ -302,6 +303,7 @@ class PeopleService:
 
     def delete(self, person_id: int) -> None:
         person = self.get(person_id)
+        forget_photos_of(self.db, person.id)
         self.db.delete(person)
         self.db.commit()
         self.faces.index.remove_person(person_id)
@@ -313,6 +315,7 @@ class PeopleService:
             )
         ).all()
         for person in expired:
+            forget_photos_of(self.db, person.id)
             self.db.delete(person)
         self.db.commit()
         for person in expired:
@@ -414,3 +417,9 @@ class PeopleService:
                 self.faces.sample_vector(sample),
                 learned=sample.source == LEARNED,
             )
+
+
+def forget_photos_of(db: Session, person_id: int) -> None:
+    """Delete the faces kept with a person's access events (they are being deleted)."""
+    events = select(AccessEvent.id).where(AccessEvent.person_id == person_id)
+    db.execute(delete(AccessPhoto).where(AccessPhoto.event_id.in_(events)))

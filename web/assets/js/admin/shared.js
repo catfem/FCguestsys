@@ -54,7 +54,7 @@ export const captureUrl = (id) => `/api/admin/captures/${id}/photo`;
 
 /** Name to show for an access-log entry: unregistered faces are logged as "Unregistered #12". */
 export function eventName(event) {
-  if (event.reason_code === 'unregistered' && !event.person_id) {
+  if ((event.reason_code === 'unregistered' || event.reason_code === 'wrong_person') && !event.person_id) {
     const n = /#(\d+)/.exec(event.person_name)?.[1];
     if (n) return t('admin.captures.name', { n });
   }

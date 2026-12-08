@@ -188,17 +188,36 @@ recognised as them; the photos can be deleted again from that person's page. The
 
 **Someone the kiosk keeps calling by another name.** When one person's own photos are too few or too
 unlike them (taken in other light, with other glasses), their face can look more like someone else's
-photos than their own, and the kiosk names them wrongly. Three things keep that from happening or lasting:
+photos than their own, and the kiosk names them wrongly. These keep that from happening or lasting:
 
+- **Two scans must agree.** Someone who is not in view yet is signed in or out only once two separate
+  frames, within 3 seconds, name the same person (`FC_KIOSK_CONFIRM_SCANS`). The kiosk scans a face
+  without a name back to back, so this adds well under a second; one odd frame (a turned head, a
+  shadow) can no longer sign the wrong person in. While they stay in view, scans only repeat the first
+  decision.
 - A face almost as like two people as each other (the best less than `FC_MATCH_GAP`, 0.05, ahead of the
   next person) names neither. The kiosk shows no name and keeps looking, rather than signing the wrong
   person in; it is not taken for a stranger either.
+- **Look-alikes need a clearer match.** Two people whose registered photos are already close to each
+  other (within 0.10 of the threshold: siblings, people who look alike) are the pairs the kiosk mixes up.
+  Naming either of them takes 0.05 more than `FC_MATCH_THRESHOLD` and a lead of 0.10 over everyone
+  else; anything less is treated as too close to call. Everyone else is named as before.
 - Add photos of them, best taken at the kiosk's own camera (their page, **Add photos** and the camera). If
   the kiosk would take those photos for someone else, the panel says who and asks first; say it is them.
   Their own photos are what tells the two apart. (Before, such photos were refused.)
 - Photos the kiosk learned that look more like someone else's registered photos than their own person's
   are removed by themselves, at start-up and whenever photos are added. So once the right person has
   their photos, a photo of them the kiosk had kept as the other person's goes.
+
+**Checking the names: the access log.** Each sign-in and sign-out the kiosk records keeps a small photo of
+the face it saw (for `FC_ACCESS_PHOTO_DAYS`, 30 days) and who came second, and how close. The *Access log*
+shows the face beside each name; click it to see it next to the person's photo on file. *Close calls*
+lists the names given with less than 0.10 to spare, and a line above the log counts, for the last 30
+days, how often the kiosk named someone and how often an admin marked it wrong: the real error rate of
+your own kiosk. When a name is wrong, an admin clicks **Not them?**: the entry stops counting for that
+person (their hours and whether they are in are worked out again), any photo the kiosk learned from it
+is forgotten, and the face becomes an unregistered face, which can be registered or given to the right
+person on the *In & out* page like any other (the entry moves with it).
 
 **Registering a group.** When several new faces are in view, the kiosk offers *"We're on the team"* or
 *"We're visiting"* under the list. Each person then gets the form in turn ("Person 2 of 4"), with their own
@@ -1015,6 +1034,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_AUTO_SIGN_OUT` | `true` | Sign out people who never signed out, recorded at closing time |
 | `FC_AUTO_SIGN_OUT_TIME` | `06:00` | When that happens: the end of the night, so late nights show first |
 | `FC_UNKNOWN_RETENTION_DAYS` | `30` | Days an unrecognised face saved at the kiosk is kept unless registered |
+| `FC_ACCESS_PHOTO_DAYS` | `30` | Days the face behind each kiosk sign-in and sign-out is kept for checking in the access log (0 keeps none) |
 | `FC_AUTO_EXPORT_DAYS` | `14` | Daily data exports kept in `FC_EXPORT_DIR`; `0` turns the automatic export off |
 | `FC_EXPORT_DIR` | `./data/exports` | Where the daily exports are saved |
 | `FC_AUTO_BACKUP_DAYS` | `7` | Daily backups (everything, faces included) kept in `FC_BACKUP_DIR`; `0` turns the automatic backup off. Backups saved before a restore or an install are kept until you delete them |
@@ -1049,6 +1069,7 @@ defaults below are the built-in ones; `.env.example` sets the team's values (Chi
 | `FC_GUEST_PASS_HOURS` | `24` | Default guest pass length |
 | `FC_SCAN_COOLDOWN_SECONDS` | `15` | Someone is recorded again only after being out of the camera's view this long (at least 5 seconds); until then the kiosk repeats its last decision |
 | `FC_KIOSK_MAX_FACES` | `5` | Faces the kiosk recognises in one frame (1 to 10), largest first. Each person is signed in or out on their own |
+| `FC_KIOSK_CONFIRM_SCANS` | `2` | Scans (separate frames, within 3 s) that must name the same person before they are signed in or out (1 to 5; 1: the first scan decides) |
 | `FC_KIOSK_LEARNED_SAMPLES` | `100` | Extra photos per person the kiosk learns from its own camera when it is sure who someone is (0 to 2000, about 8 KB each; 0 turns learning off). Marked **Kiosk** on the person's page |
 | `FC_KIOSK_LEARN_MINUTES` | `5` | At most one learned photo per person this often (0 to 1440) |
 | `FC_KIOSK_LEARN_SIMILARITY` | `0.60` | A frame is learned only from a match at least this similar (never below `FC_MATCH_THRESHOLD`). Lower learns more often |
@@ -1145,7 +1166,10 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET/PATCH/DELETE` | `/api/admin/people/{id}` | admin (admin role to change) | Read / update any field / delete. Mentors may change only `is_inside` (sign in or out), which is logged |
 | `POST` | `/api/admin/people/{id}/samples` | admin role | Add face samples |
 | `GET/DELETE` | `/api/admin/samples/{id}[/image]` | admin (admin role to delete) | Sample thumbnail / delete sample |
-| `GET/DELETE` | `/api/admin/events` | admin | Paginated access log / clear |
+| `GET/DELETE` | `/api/admin/events` | admin | Paginated access log (`close=true`: close calls and names marked wrong; each entry has `has_photo`, `runner_up_name`/`_similarity`, `mistaken_name`) / clear |
+| `GET` | `/api/admin/events/{id}/photo` | admin | The face the kiosk saw for this entry (kept `FC_ACCESS_PHOTO_DAYS`) |
+| `GET` | `/api/admin/events/accuracy?days=30` | admin | How often the kiosk named someone (`named`), was marked wrong (`wrong`), and close calls (`close`) |
+| `POST` | `/api/admin/events/{id}/wrong-person` | admin role | "Not them": the entry no longer counts for that person, the face learned from it is forgotten, the face becomes an unregistered face |
 | `POST` | `/api/admin/maintenance/sign-out-everyone` | admin | Sign out everyone still inside (logged as an admin sign-out) |
 | `POST` | `/api/admin/maintenance/purge-expired-guests` | admin | Delete expired guests |
 | `POST` | `/api/admin/maintenance/reload-index` | admin | Rebuild the in-memory index |
@@ -1180,6 +1204,7 @@ app/
     team.py            Roles per kind, member-only fields, who is in the workshop
     attendance.py      Visits from events, hours per day/week/season, end-of-night sign-out
     captures.py        Unrecognised faces saved at the kiosk; register from them
+    corrections.py     The face behind each sign-in, close calls, "Not them?" corrections
     presence.py        Who is in now and who is not; late nights after 00:00
     ledger.py          Calendar (per-day attendance, team days) and points
     export.py          Everything as CSV files in a ZIP; the daily automatic export

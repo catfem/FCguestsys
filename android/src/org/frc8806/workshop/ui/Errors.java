@@ -52,6 +52,9 @@ public final class Errors {
             case "too_many_cameras": return context.getString(R.string.error_too_many_cameras, e.params.optInt("max", 4));
             case "export_not_found": return context.getString(R.string.error_export_not_found);
             case "capture_not_found": return context.getString(R.string.error_capture_not_found);
+            case "access_photo_not_found": return context.getString(R.string.error_access_photo_not_found);
+            case "access_event_not_found": return context.getString(R.string.error_access_event_not_found);
+            case "not_a_kiosk_name": return context.getString(R.string.error_not_a_kiosk_name);
             case "adjustment_not_found": return context.getString(R.string.error_adjustment_not_found);
             case "face_registered": return context.getString(R.string.error_face_registered, e.params.optString("name"));
             case "member_id_taken": return context.getString(R.string.error_member_id_taken, e.params.optString("member_id"));

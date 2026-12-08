@@ -228,6 +228,28 @@ class AccessEventOut(BaseModel):
     source: str
     camera: str | None = None
     created_at: UTCDateTime
+    # Who came second when the kiosk named someone, and how close.
+    runner_up_id: int | None = None
+    runner_up_name: str | None = None
+    runner_up_similarity: float | None = None
+    # An admin marked the name wrong: whom the kiosk had named (reason_code "wrong_person").
+    mistaken_id: int | None = None
+    mistaken_name: str | None = None
+    corrected_by: str | None = None
+    corrected_at: UTCDateTime | None = None
+    # The face the kiosk saw is kept (GET /api/admin/events/{id}/photo).
+    has_photo: bool = False
+
+
+class AccuracyOut(BaseModel):
+    """How often the kiosk named someone in the last `days`, and how often that was wrong."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    days: int
+    named: int
+    wrong: int  # marked "not him/her" by an admin
+    close: int  # close calls (the next person nearly as alike), marked wrong included
 
 
 class Page[T](BaseModel):
@@ -304,11 +326,15 @@ class ScanFace(BaseModel):
     "spoof": the face looks like a photo or a screen held up to the camera. Whoever it shows is
     not named, signed in, saved or learned from.
 
-    "unsure": the face matched two people almost equally (FC_MATCH_GAP). Neither is named or
-    signed in, and it is not a stranger either: the kiosk keeps looking.
+    "unsure": the face matched two people almost equally (FC_MATCH_GAP), or is one of a pair of
+    look-alikes and did not match clearly enough. Neither is named or signed in, and it is not a
+    stranger either: the kiosk keeps looking.
+
+    "checking": the face matched someone, who is recorded once more scans agree
+    (FC_KIOSK_CONFIRM_SCANS). Not named yet, not a stranger: the kiosk scans again at once.
     """
 
-    status: Literal["recognized", "unknown", "spoof", "unsure"]
+    status: Literal["recognized", "unknown", "spoof", "unsure", "checking"]
     face: FaceBox
     person: PersonPublic | None = None
     similarity: float | None = None
@@ -328,7 +354,7 @@ class ScanResult(BaseModel):
     """Every face in the frame (`faces`, largest first). The other fields describe the largest
     face only; they are kept for clients written before the kiosk handled several people."""
 
-    status: Literal["recognized", "unknown", "spoof", "unsure", "no_face"]
+    status: Literal["recognized", "unknown", "spoof", "unsure", "checking", "no_face"]
     face: FaceBox | None = None
     person: PersonPublic | None = None
     similarity: float | None = None

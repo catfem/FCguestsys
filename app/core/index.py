@@ -19,13 +19,18 @@ import numpy as np
 
 from app.core.recognizers import Fusion
 
+# Registered photos compared this many at a time when looking for look-alikes (memory).
+LOOKALIKE_CHUNK = 1024
+
 
 @dataclass(frozen=True, slots=True)
 class Match:
     person_id: int
     similarity: float
-    # The best similarity among everyone else's samples (-1 when nobody else is on file).
+    # The best similarity among everyone else's samples (-1 when nobody else is on file)...
     runner_up: float = -1.0
+    # ...and whose samples those are.
+    runner_up_id: int | None = None
 
     @property
     def gap(self) -> float:
@@ -59,6 +64,7 @@ class FaceIndex:
         self._matrix: np.ndarray | None = None
         self._person_ids: np.ndarray | None = None
         self._learned: np.ndarray | None = None
+        self._lookalikes: dict[int, float] | None = None
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -129,13 +135,47 @@ class FaceIndex:
             similarity = float(scores[best])
             if similarity < threshold:
                 return None
-            others = scores[person_ids != person_ids[best]]
-            runner_up = float(others.max()) if others.size else -1.0
+            others = np.where(person_ids != person_ids[best], scores, -np.inf)
+            second = int(np.argmax(others))
+            runner_up = float(others[second])
+            found = np.isfinite(runner_up)
             return Match(
                 person_id=int(person_ids[best]),
                 similarity=similarity,
-                runner_up=runner_up if np.isfinite(runner_up) else -1.0,
+                runner_up=runner_up if found else -1.0,
+                runner_up_id=int(person_ids[second]) if found else None,
             )
+
+    def lookalike(self, person_id: int) -> float:
+        """How alike this person's registered photos are to the closest other person's (the
+        best similarity between any two of them; -1 when either has none).
+
+        Two people whose own photos already score near the match threshold (siblings, people
+        who look alike) are the ones the kiosk confuses; FaceService asks more of a match with
+        them. Worked out for everyone at once and kept until the photos change."""
+        with self._lock:
+            if self._lookalikes is None:
+                self._lookalikes = self._all_lookalikes()
+            return self._lookalikes.get(person_id, -1.0)
+
+    def _all_lookalikes(self) -> dict[int, float]:
+        if not self._entries:
+            return {}
+        matrix, person_ids, learned = self._build()
+        registered = ~learned
+        prepared, owners = matrix[registered], person_ids[registered]
+        if len(set(owners.tolist())) < 2:
+            return {}
+        vectors = np.vstack([entry[1] for entry in self._entries.values()])[registered]
+        best: dict[int, float] = {}
+        for start in range(0, len(vectors), LOOKALIKE_CHUNK):
+            rows = slice(start, start + LOOKALIKE_CHUNK)
+            scores = self.fusion.offset + vectors[rows] @ prepared.T  # these photos x all
+            scores[owners[rows, None] == owners[None, :]] = -np.inf  # not their own photos
+            for owner, score in zip(owners[rows], scores.max(axis=1), strict=True):
+                if np.isfinite(score) and score > best.get(int(owner), -1.0):
+                    best[int(owner)] = float(score)
+        return best
 
     def runner_up(self, embedding: np.ndarray, person_id: int) -> float:
         """The best similarity among everyone else's samples (-1 when nobody else is on file)."""
@@ -187,6 +227,7 @@ class FaceIndex:
         self._matrix = None
         self._person_ids = None
         self._learned = None
+        self._lookalikes = None
 
     def _build(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The `prepare`d matrix (one row per sample, in the order of _entries), each row's

@@ -22,6 +22,7 @@ from app.api.deps import (
     AccountDep,
     AdminDep,
     CapturesDep,
+    CorrectionsDep,
     DbDep,
     FacesDep,
     MentorDep,
@@ -45,6 +46,7 @@ from app.schemas import (
     AccountOut,
     AccountUpdate,
     AccountWithPassword,
+    AccuracyOut,
     AdminCreateForm,
     BackupInfo,
     CalendarDayDetail,
@@ -650,17 +652,55 @@ def delete_sample(sample_id: int, people: PeopleDep, _: AdminDep) -> Response:
 @router.get("/events")
 def list_events(
     access: AccessDep,
+    corrections: CorrectionsDep,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     person_id: int | None = None,
     direction: Direction | None = None,
     granted: bool | None = None,
     q: str | None = None,
+    close: bool = False,
 ) -> Page[AccessEventOut]:
-    items, total = access.list_events(limit, offset, person_id, direction, granted, q)
+    """The access log, newest first. `close`: only close calls and names marked wrong."""
+    items, total = access.list_events(limit, offset, person_id, direction, granted, q, close)
+    photos = corrections.photo_ids([e.id for e in items])
     return Page[AccessEventOut](
-        items=[AccessEventOut.model_validate(e) for e in items], total=total
+        items=[
+            AccessEventOut.model_validate(e).model_copy(update={"has_photo": e.id in photos})
+            for e in items
+        ],
+        total=total,
     )
+
+
+@router.get("/events/accuracy")
+def event_accuracy(
+    corrections: CorrectionsDep, days: Annotated[int, Query(ge=1, le=365)] = 30
+) -> AccuracyOut:
+    """How often the kiosk named someone lately, how often an admin marked it wrong, and the
+    close calls."""
+    return AccuracyOut.model_validate(corrections.accuracy(days))
+
+
+@router.get("/events/{event_id}/photo")
+def event_photo(event_id: int, corrections: CorrectionsDep) -> Response:
+    """The face the kiosk saw for this entry (kept FC_ACCESS_PHOTO_DAYS)."""
+    return Response(
+        corrections.photo(event_id),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.post("/events/{event_id}/wrong-person")
+def mark_wrong_person(
+    event_id: int, corrections: CorrectionsDep, account: AdminDep
+) -> AccessEventOut:
+    """The kiosk named the wrong person ("not him/her"): the entry no longer counts for them,
+    the face learned from it is forgotten, and the face is kept as an unregistered one."""
+    event = corrections.mark_wrong(event_id, account.display_name or account.username)
+    has_photo = bool(corrections.photo_ids([event.id]))
+    return AccessEventOut.model_validate(event).model_copy(update={"has_photo": has_photo})
 
 
 @router.delete("/events")

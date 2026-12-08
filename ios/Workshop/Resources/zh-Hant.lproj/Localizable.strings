@@ -129,6 +129,8 @@
 "error_absence_day" = "請選擇今天或接下來 %1$ld 天內的日期。";
 "error_absence_not_found" = "這一天已經不在你的清單上。";
 "error_absence_past" = "那一天已經過了。";
+"error_access_event_not_found" = "這筆紀錄已不存在。";
+"error_access_photo_not_found" = "這筆紀錄的照片已不再保留。";
 "error_account_disabled" = "這個帳號已停用。";
 "error_account_not_found" = "這個帳號已不存在。";
 "error_adjustment_not_found" = "這筆加減分已不存在。";
@@ -162,6 +164,7 @@
 "error_message_empty" = "請先輸入訊息。";
 "error_message_too_long" = "訊息最多 %1$ld 個字。";
 "error_no_face" = "找不到清楚的臉部。請使用在光線充足處正對鏡頭的照片。";
+"error_not_a_kiosk_name" = "只有報到機辨識出的姓名可以標記為認錯人。";
 "error_not_a_student" = "這裡只能連結學生的手機；指導老師請連結自己的帳號。";
 "error_offline" = "無法連線到伺服器。";
 "error_own_account" = "你不能更改自己的角色，也不能停用或刪除自己的帳號。";
@@ -598,6 +601,7 @@
 "reason_pending" = "資料等待管理員核准。";
 "reason_spoof" = "看起來像照片或螢幕，不是真人。";
 "reason_unregistered" = "查無資料，已儲存照片。";
+"reason_wrong_person" = "管理員標記：報到機認錯人。";
 "recent_scans" = "最近的辨識紀錄";
 "refresh" = "重新整理";
 "register" = "登記";

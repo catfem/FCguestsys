@@ -13,7 +13,17 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.core import DetectedFace, FaceService
-from app.models import AccessEvent, Direction, Person, PersonStatus, PersonType, utcnow
+from app.core.imaging import encode_jpeg
+from app.core.index import Match
+from app.models import (
+    AccessEvent,
+    AccessPhoto,
+    Direction,
+    Person,
+    PersonStatus,
+    PersonType,
+    utcnow,
+)
 from app.schemas import (
     AccessCode,
     AccessResult,
@@ -46,11 +56,15 @@ class Sightings:
     The kiosk scans everyone in view about once a second. While a person stays in view, each
     scan only repeats the decision made when they arrived; they count as arriving again once
     they have been out of sight for the cooldown.
+
+    It also counts the scans that named someone who is not in view yet: their arrival is recorded
+    only once FC_KIOSK_CONFIRM_SCANS scans within CONFIRM_WINDOW agree (`agree`).
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._seen: dict[int, datetime] = {}
+        self._pending: dict[int, tuple[datetime, int]] = {}  # first scan, scans so far
 
     def see(self, person_id: int, now: datetime) -> datetime | None:
         """Record a sighting; return the one before it, if any."""
@@ -58,6 +72,42 @@ class Sightings:
             previous = self._seen.get(person_id)
             self._seen[person_id] = now
             return previous
+
+    def last(self, person_id: int) -> datetime | None:
+        with self._lock:
+            return self._seen.get(person_id)
+
+    def agree(self, person_id: int, now: datetime, needed: int) -> bool:
+        """Count a scan that named this person; whether `needed` scans within CONFIRM_WINDOW
+        of the first have. One frame can be wrong (a turned head, a shadow, a look-alike); the
+        same wrong name from separate frames in a row is far rarer."""
+        if needed <= 1:
+            return True
+        with self._lock:
+            first, count = self._pending.get(person_id, (now, 0))
+            if now - first > CONFIRM_WINDOW:
+                first, count = now, 0
+            count += 1
+            if count >= needed:
+                self._pending.pop(person_id, None)
+                return True
+            self._pending[person_id] = (first, count)
+            if len(self._pending) > 1000:  # names that never got their second scan
+                for stale in [
+                    pid for pid, (at, _) in self._pending.items() if now - at > CONFIRM_WINDOW
+                ]:
+                    del self._pending[stale]
+            return False
+
+    def forget(self, person_id: int) -> None:
+        """An admin said a sighting was someone else: the next scan of them starts afresh."""
+        with self._lock:
+            self._seen.pop(person_id, None)
+            self._pending.pop(person_id, None)
+
+
+# The scans that must agree on a name (FC_KIOSK_CONFIRM_SCANS) all fall within this time.
+CONFIRM_WINDOW = timedelta(seconds=3)
 
 
 class LivenessMemory:
@@ -141,6 +191,8 @@ class AccessService:
         not named, signed in, saved or learned from; a registered person's is logged as refused.
         Nor is a face that matched two people almost equally ("unsure", FC_MATCH_GAP): a guess
         would sign the wrong person in, and learning from it would make the mistake stick.
+        Someone not in view yet is recorded once FC_KIOSK_CONFIRM_SCANS scans agree on them;
+        until then the face is "checking" (Sightings.agree).
 
         `camera` names which of the kiosk's cameras took the frame; it is kept in the access log.
         """
@@ -175,17 +227,20 @@ class AccessService:
                         liveness=liveness,
                     )
                 )
-            elif not self._live_person(person, seen.liveness, match.similarity, mode, camera):
+            elif not self._live_person(person, seen.liveness, match, mode, camera, face):
                 faces.append(
                     ScanFace(status="spoof", face=box, clear=face.clear, liveness=liveness)
                 )
-            else:
+            elif not self._agreed(person):
                 faces.append(
-                    self._recognized(person, box, match.similarity, mode, face.clear, camera)
+                    ScanFace(status="checking", face=box, clear=face.clear, liveness=liveness)
                 )
-                faces[-1].liveness = liveness
-                if faces[-1].access.granted:
-                    self._learn(person, face, match.similarity)
+            else:
+                result, event = self._recognized(person, box, match, mode, face, camera)
+                result.liveness = liveness
+                faces.append(result)
+                if result.access.granted:
+                    self._learn(person, face, match.similarity, event)
 
         site = site_status(self.db, self.settings) if any(f.person for f in faces) else None
         first = faces[0]
@@ -206,9 +261,10 @@ class AccessService:
         self,
         person: Person,
         score: float | None,
-        similarity: float,
+        match: Match,
         mode: DirectionMode,
         camera: str | None,
+        face: DetectedFace,
     ) -> bool:
         """Whether a registered person's face is a real one, by their last few scans (see
         LivenessMemory). Once LIVENESS_FIRM scans in a row say it is a photo, that is logged."""
@@ -219,39 +275,62 @@ class AccessService:
             return True
         if scans >= LIVENESS_FIRM:
             reason = f"Looked like a photo or a screen, not a face (liveness {average:.2f})."
-            self._record_passage(person, mode, similarity, camera, refusal=("spoof", reason))
+            self._record_passage(
+                person,
+                mode,
+                match.similarity,
+                camera,
+                refusal=("spoof", reason),
+                face=face,
+                match=match,
+            )
         return False
+
+    def _agreed(self, person: Person) -> bool:
+        """Whether enough scans named this person to record them (FC_KIOSK_CONFIRM_SCANS).
+        Someone still in view was confirmed when they arrived: their scans only repeat that."""
+        now = utcnow()
+        last = self.sightings.last(person.id)
+        cooldown = timedelta(seconds=self.settings.scan_cooldown_seconds)
+        if last is not None and now - last < max(cooldown, MIN_AWAY):
+            return True
+        return self.sightings.agree(person.id, now, self.settings.kiosk_confirm_scans)
 
     def _recognized(
         self,
         person: Person,
         box: FaceBox,
-        similarity: float,
+        match: Match,
         mode: DirectionMode,
-        clear: bool,
+        face: DetectedFace,
         camera: str | None,
-    ) -> ScanFace:
-        access = self._record_passage(person, mode, similarity, camera)
+    ) -> tuple[ScanFace, AccessEvent | None]:
+        access, event = self._record_passage(
+            person, mode, match.similarity, camera, face=face, match=match
+        )
         hours = points = None
         if person.person_type == PersonType.USER:
             hours = Attendance(self.db, self.settings).summary(person)
             points = Points(self.db, self.settings).season_total(person)
-        return ScanFace(
+        result = ScanFace(
             status="recognized",
             face=box,
             person=PersonPublic.model_validate(person),
-            similarity=round(similarity, 4),
+            similarity=round(match.similarity, 4),
             access=access,
             hours=hours,
             points=points,
-            clear=clear,
+            clear=face.clear,
         )
+        return result, event
 
-    def _learn(self, person: Person, face: DetectedFace, similarity: float) -> None:
+    def _learn(
+        self, person: Person, face: DetectedFace, similarity: float, event: AccessEvent | None
+    ) -> None:
         """Keep a confident kiosk frame as an extra sample (services/learning.py). Learning is
         a bonus: whatever goes wrong with it, the scan still answers."""
         try:
-            self.learning.learn(person, face, similarity)
+            self.learning.learn(person, face, similarity, event_id=event.id if event else None)
         except Exception:
             self.db.rollback()
             logger.exception("Could not learn a sample for person %s", person.id)
@@ -300,9 +379,14 @@ class AccessService:
         similarity: float,
         camera: str | None = None,
         refusal: tuple[AccessCode, str] | None = None,
-    ) -> AccessResult:
+        face: DetectedFace | None = None,
+        match: Match | None = None,
+    ) -> tuple[AccessResult, AccessEvent | None]:
         """Sign `person` in or out (or log why not). `refusal`: refused for this code and
-        reason whatever their profile says (a photo held up to the camera)."""
+        reason whatever their profile says (a photo held up to the camera). `face` and `match`:
+        the face the kiosk saw, kept with a new event as its photo (FC_ACCESS_PHOTO_DAYS), and
+        who came second. Returns the result and the event behind it (the earlier one when the
+        decision only repeats), if any."""
         now = utcnow()
         direction = self._resolve_direction(person, mode)
 
@@ -334,7 +418,7 @@ class AccessService:
             and (granted or last.reason_code == code)
             and (mode == "auto" or last.direction == direction or (in_view and other_camera))
         ):
-            return AccessResult(
+            repeated = AccessResult(
                 granted=last.granted,
                 code=code,
                 direction=last.direction,
@@ -342,6 +426,7 @@ class AccessService:
                 at=last.created_at,
                 repeat=True,
             )
+            return repeated, last
         if granted:
             person.is_inside = direction == Direction.IN
             person.last_seen_at = now
@@ -358,11 +443,28 @@ class AccessService:
             camera=camera,
             created_at=now,
         )
+        if match is not None and match.runner_up_id is not None:
+            second = self.db.get(Person, match.runner_up_id)
+            event.runner_up_id = match.runner_up_id
+            event.runner_up_name = second.full_name if second else None
+            event.runner_up_similarity = round(match.runner_up, 4)
         self.db.add(event)
+        if face is not None and self.settings.access_photo_days > 0:
+            self.db.flush()
+            self.db.add(
+                AccessPhoto(
+                    event_id=event.id,
+                    **self.faces.columns(face.embedding),
+                    thumbnail=encode_jpeg(face.thumbnail),
+                    detection_score=face.score,
+                    created_at=now,
+                )
+            )
         self.db.commit()
-        return AccessResult(
+        result = AccessResult(
             granted=granted, code=code, direction=direction, reason=reason, at=now, repeat=False
         )
+        return result, event
 
     @staticmethod
     def _resolve_direction(person: Person, mode: DirectionMode) -> Direction:
@@ -387,8 +489,14 @@ class AccessService:
         direction: Direction | None = None,
         granted: bool | None = None,
         query: str | None = None,
+        close: bool = False,
     ) -> tuple[list[AccessEvent], int]:
+        """`close`: only close calls and names marked wrong (services/corrections.py)."""
+        from app.services.corrections import close_call_condition
+
         conditions = []
+        if close:
+            conditions.append(close_call_condition())
         if person_id is not None:
             conditions.append(AccessEvent.person_id == person_id)
         if direction is not None:
@@ -409,6 +517,7 @@ class AccessService:
         return list(items), total
 
     def clear_events(self) -> int:
+        self.db.execute(delete(AccessPhoto))
         result = self.db.execute(delete(AccessEvent))
         self.db.commit()
         return result.rowcount or 0

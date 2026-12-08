@@ -257,9 +257,11 @@ export class FaceTracks {
       if (face.status === 'recognized') this.#name(track, face, frame, now);
       else if (face.status === 'spoof') {
         if (!track.result && !track.spoof) Object.assign(track, { spoof: true, cardSince: now, dismissed: false });
-      } else if (face.status === 'unsure') {
-        // As like two people as each other: someone on file, but which is too close to call.
-        // Not a stranger (no "guest or team member?"), and not named: keep looking.
+      } else if (face.status === 'unsure' || face.status === 'checking') {
+        // Unsure: as like two people as each other, someone on file but which is too close to
+        // call. Checking: named once, and the server waits for another scan to agree before it
+        // records them. Either way not a stranger (no "guest or team member?"), and not named
+        // yet: keep looking (a face without a name is scanned again at once).
         if (!track.result) track.spoof = false;
       } else if (!track.result) {
         track.spoof = false;

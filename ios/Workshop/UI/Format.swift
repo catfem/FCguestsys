@@ -277,6 +277,7 @@ enum Format {
         case "unregistered": return L("reason_unregistered")
         case "admin_sign_out": return L("reason_admin_sign_out")
         case "spoof": return L("reason_spoof")
+        case "wrong_person": return L("reason_wrong_person")
         default: return fallback ?? code ?? ""
         }
     }
@@ -298,10 +299,12 @@ enum Format {
         return roleLine(role: person["role"].string, subteam: person["subteam"].string, extra: extra)
     }
 
-    /// The name for a scan: the server logs unregistered faces as "Unregistered #12", in English.
+    /// The name for a scan: the server logs unregistered faces as "Unregistered #12", in English
+    /// (also a face an admin said the kiosk named wrongly, "wrong_person").
     static func eventName(_ event: JSON) -> String {
         let name = event["person_name"].text("?")
-        if event["reason_code"].string == "unregistered", !event["person_id"].exists,
+        let code = event["reason_code"].string
+        if code == "unregistered" || code == "wrong_person", !event["person_id"].exists,
            let range = name.range(of: #"#(\d+)"#, options: .regularExpression),
            let number = Int(name[range].dropFirst()) {
             return L("unregistered_n", number)
