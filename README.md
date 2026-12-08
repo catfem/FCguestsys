@@ -507,6 +507,13 @@ long and does no better over a visit, so none is used. Servers whose `.env` stil
 `FC_MATCH_THRESHOLD=0.40` (the old default, written by the installers) switch to 0.50 at their next
 update or installer run.
 
+Checked end to end through the server itself (both models, 0.50, the kiosk's register and scan
+endpoints, anti-spoofing off because the test faces are photos): 100 people registered with three
+photos each and 100 others did not. Of 500 member visits, 498 were named right, 2 never named (0.4%)
+and none named as someone else; of 500 stranger visits none was named as a member. One scan at a time,
+members' clean frames went unnamed 0.5% of the time and their dark, blurred or far frames 23%, never
+under a wrong name: those are the scans the kiosk repeats.
+
 **The live face box** uses a second, lighter path so it can follow a moving face: about ten times
 a second the kiosk sends a 640 px frame to `/api/kiosk/detect`, which runs only YuNet, on the frame and on
 a 400 px copy (about 8 ms; its own detector instance, so a recognition scan never holds it up), and
