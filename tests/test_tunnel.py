@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import importlib.util
+import json
 import socket
 import sys
 import threading
@@ -121,13 +123,65 @@ def test_macos_build_is_unpacked_from_its_archive(tmp_path):
     assert tunnel._single_file_from_tgz(buffer.getvalue(), "cloudflared") == b"#!fake cloudflared"
 
 
+def _made_up_token(secret_bytes: int = 32) -> str:
+    """Shaped like a dashboard token (base64 of JSON), with made-up values."""
+    fields = {"a": "0" * 32, "t": "11111111-2222-3333-4444-555555555555"}
+    fields["s"] = base64.b64encode(bytes(range(secret_bytes))).decode()
+    return base64.b64encode(json.dumps(fields, separators=(",", ":")).encode()).decode()
+
+
 def test_token_accepts_the_whole_install_command_from_the_dashboard():
-    token = "eyJhIjoiNGQ" + "x" * 60
+    token = _made_up_token()
     assert tunnel._token(token) == token
     assert tunnel._token(f"cloudflared.exe service install {token}") == token
     assert tunnel._token(f"sudo cloudflared service install {token}") == token
+    mac = f"brew install cloudflared && sudo cloudflared service install {token}"
+    assert tunnel._token(mac) == token
+    docker = f"docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token {token}"
+    assert tunnel._token(docker) == token
     with pytest.raises(argparse.ArgumentTypeError):
         tunnel._token("not-a-token")
+
+
+@pytest.mark.parametrize("secret_bytes", [32, 33, 34])  # with "=", "==" and no padding
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        '"{}"',
+        "'{}'",
+        "--token={}",
+        "TUNNEL_TOKEN={}",
+        "{}\u200b",  # an invisible character copied from a web page
+        "\ufeff{}\r\n",
+        "sudo cloudflared service install {} Copy",
+        "PS C:\\> cloudflared.exe service install {}",
+    ],
+)
+def test_token_is_found_however_it_was_pasted(pasted, secret_bytes):
+    token = _made_up_token(secret_bytes)
+    assert tunnel._token(pasted.format(token)) == token
+
+
+def test_token_gets_back_lost_padding_and_the_alphabet_cloudflared_reads():
+    token = _made_up_token(33)
+    assert token.endswith("=")
+    assert tunnel._token(token.rstrip("=")) == token
+    urlsafe = token.replace("+", "-").replace("/", "_")
+    assert tunnel._token(urlsafe) == token
+
+
+@pytest.mark.parametrize(
+    "pasted, says",
+    [
+        (_made_up_token()[:90], "cut short"),
+        ("11111111-2222-3333-4444-555555555555", "tunnel's ID"),
+        ("# Add cloudflare gpg key", "not the steps that install cloudflared"),
+        (base64.b64encode(b'{"not": "a tunnel"}' * 3).decode(), "cut short"),
+    ],
+)
+def test_token_refusals_say_what_was_pasted_instead(pasted, says):
+    with pytest.raises(argparse.ArgumentTypeError, match=says):
+        tunnel._token(pasted)
 
 
 def test_foreground_needs_a_token(capsys):
