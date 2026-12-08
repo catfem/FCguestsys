@@ -79,10 +79,10 @@ function faceCard(face, { onRegister, onAssign, onDelete }) {
       face.suggestion && h('span', { class: 'face-suggestion small' },
         t('admin.captures.mayBe', { name: face.suggestion.full_name })),
       h('div', { class: 'face-actions' },
-        h('button', { class: 'btn btn-sm btn-primary', dataset: { requires: 'mentor' }, type: 'button', onclick: () => onRegister(face) }, t('admin.captures.register')),
-        h('button', { class: 'btn btn-sm', dataset: { requires: 'mentor' }, type: 'button', onclick: () => onAssign(face) },
+        h('button', { class: 'btn btn-sm btn-primary', dataset: { requires: 'admin' }, type: 'button', onclick: () => onRegister(face) }, t('admin.captures.register')),
+        h('button', { class: 'btn btn-sm', dataset: { requires: 'admin' }, type: 'button', onclick: () => onAssign(face) },
           face.suggestion ? t('admin.captures.isName', { name: face.suggestion.full_name }) : t('admin.captures.assign')),
-        h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'mentor' }, type: 'button', onclick: (e) => onDelete(face, e.currentTarget) }, t('admin.captures.delete')))));
+        h('button', { class: 'btn btn-sm btn-quiet', dataset: { requires: 'admin' }, type: 'button', onclick: (e) => onDelete(face, e.currentTarget) }, t('admin.captures.delete')))));
 }
 
 function lateNightsSection(report) {

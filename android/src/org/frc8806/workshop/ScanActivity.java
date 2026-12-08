@@ -439,6 +439,15 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
             finish();
             return;
         }
+        if (text.regionMatches(true, 0, SignInActivity.PREFIX, 0, SignInActivity.PREFIX.length())) {
+            // The admin panel's sign-in page: sign that computer in as this app's account.
+            done = true;
+            preview.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            stop();
+            startActivity(new Intent(this, SignInActivity.class).setData(Uri.parse(text)));
+            finish();
+            return;
+        }
         hint.setText(R.string.scan_not_ours);
         Async.cancel(resetHint);
         Async.later(resetHint, 4000);

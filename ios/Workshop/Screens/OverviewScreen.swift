@@ -79,7 +79,7 @@ struct OverviewScreen: View {
         }
         .navigationTitle(L("overview_title"))
         .toolbar {
-            if state.canEdit {
+            if state.isAdmin {
                 ToolbarItem(placement: .primaryAction) {
                     Button { adding = true } label: { Image(systemName: "person.badge.plus") }
                         .accessibilityLabel(L("add_person"))
@@ -139,7 +139,7 @@ struct OverviewScreen: View {
         under += (under.isEmpty ? "" : " · ") + L("registered_when", Format.when(person["created_at"].date))
         return NavigationLink(value: Route.person(person["id"].intValue)) {
             PersonRow(person: person, subtitle: under) {
-                if state.canEdit {
+                if state.isAdmin {
                     Button(L("approve")) { approve(person) }.secondaryButton(.accentFg).controlSize(.small)
                 }
             }

@@ -149,7 +149,7 @@ export function linkMyPhone() {
 export function studentPhones(person) {
   const list = h('ul', { class: 'phone-list' }, h('li', { class: 'empty-line' }, t('common.loading')));
   const active = person.status === 'active';
-  const add = h('button', { class: 'btn btn-sm', type: 'button', dataset: { requires: 'mentor' }, disabled: !active },
+  const add = h('button', { class: 'btn btn-sm', type: 'button', dataset: { requires: 'admin' }, disabled: !active },
     icon('plus'), t('admin.phones.link'));
 
   async function load() {
@@ -169,7 +169,7 @@ export function studentPhones(person) {
         })),
         h('span', { class: 'small muted' }, t('admin.phones.lastSeen', { when: timeAgo(phone.last_seen_at) }))),
       h('button', {
-        class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'mentor' }, onclick: () => unlink(phone),
+        class: 'btn btn-sm btn-quiet', type: 'button', dataset: { requires: 'admin' }, onclick: () => unlink(phone),
       }, t('admin.phones.unlink'))))
       : [h('li', { class: 'empty-line' }, t('admin.phones.none'))]));
   }

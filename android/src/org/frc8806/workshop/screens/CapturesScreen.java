@@ -63,7 +63,7 @@ public final class CapturesScreen extends Screen<List<JSONObject>> {
                 + activity.getString(R.string.last_seen, Format.when(activity, Json.instant(face, "last_seen_at")));
         JSONObject suggestion = face.optJSONObject("suggestion");
         if (suggestion != null) under += "\n" + activity.getString(R.string.face_may_be, Json.str(suggestion, "full_name", "?"));
-        if (!activity.canEdit()) return Rows.item(activity, photo, title, under, null, null);
+        if (!activity.isAdmin()) return Rows.item(activity, photo, title, under, null, null);
         View.OnClickListener who = v -> choose(activity, face, onChange);
         TextView button = Rows.action(activity, activity.getString(R.string.face_who), Ui.Tone.ACCENT, who);
         return Rows.item(activity, photo, title, under, button, who);

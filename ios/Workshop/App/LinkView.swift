@@ -163,8 +163,22 @@ struct ScannerView: View {
 
     private func found(_ text: String) {
         guard !done else { return }
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), var code = LinkCode.parse(url)
-        else {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            notOurs = true
+            return
+        }
+        if let signIn = SignInCode.parse(url) {
+            // The admin panel's sign-in page: sign that computer in as this app's account.
+            done = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            state.showScanner = false
+            Task {
+                try? await Task.sleep(nanoseconds: 650_000_000)
+                state.signInCode = signIn
+            }
+            return
+        }
+        guard var code = LinkCode.parse(url) else {
             notOurs = true
             return
         }

@@ -49,7 +49,7 @@ struct PeopleScreen: View {
         .searchable(text: $query, prompt: L("people_search"))
         .navigationTitle(L("people_title"))
         .toolbar {
-            if state.canEdit {
+            if state.isAdmin {
                 ToolbarItem(placement: .primaryAction) {
                     Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(L("add_person"))
                 }

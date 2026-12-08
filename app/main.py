@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import signal
 import threading
 from collections.abc import AsyncIterator
@@ -19,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
 from app.api import admin, auth, kiosk, messages, phones, schedule, student
@@ -41,6 +42,7 @@ from app.services.export import DataExport
 from app.services.learning import LearningMemory
 from app.services.people import PeopleService
 from app.services.presence import Presence
+from app.services.qr_signin import QrSignIns
 from app.services.updates import Updates
 
 logger = logging.getLogger("fcguestsys")
@@ -208,6 +210,7 @@ def create_app(
         app.state.liveness_memory = LivenessMemory()
         app.state.learning = LearningMemory()
         app.state.login_throttle = LoginThrottle()
+        app.state.qr_signins = QrSignIns()
         app.state.stop_server = stop_server
         Updates(settings).clear_stale_request()
 
@@ -329,12 +332,29 @@ class _Sessions:
     """
 
     def __init__(self, app: ASGIApp, **options) -> None:
+        self.cookie = options["session_cookie"].encode() + b"="
         self.plain = SessionMiddleware(app, https_only=False, **options)
         self.secure = SessionMiddleware(app, https_only=True, **options)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         secure = scope["type"] in {"http", "websocket"} and scope.get("scheme") in {"https", "wss"}
-        await (self.secure if secure else self.plain)(scope, receive, send)
+
+        async def browser_session(message: Message) -> None:
+            # A sign-in from the admin panel (`forget_on_close`) is kept only while the browser
+            # runs: no Max-Age. The signature still expires after session_max_age_seconds.
+            if message["type"] == "http.response.start" and scope.get("session", {}).get("tab"):
+                message["headers"] = [
+                    (name, _NO_MAX_AGE.sub(b"", value))
+                    if name.lower() == b"set-cookie" and value.startswith(self.cookie)
+                    else (name, value)
+                    for name, value in message.get("headers", [])
+                ]
+            await send(message)
+
+        await (self.secure if secure else self.plain)(scope, receive, browser_session)
+
+
+_NO_MAX_AGE = re.compile(rb"Max-Age=\d+; ", re.I)
 
 
 def stop_server() -> None:

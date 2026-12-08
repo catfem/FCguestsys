@@ -80,6 +80,7 @@ enum Errors {
         case "forbidden": return L("error_forbidden")
         case "view_only": return L("error_view_only")
         case "admin_only": return L("error_admin_only")
+        case "signin_expired": return L("error_signin_expired")
         case "password_change_required": return L("error_password_change_required")
         case "placeholder_password_remote": return L("error_placeholder_password_remote")
         case "kiosk_not_paired": return L("error_kiosk_not_paired")

@@ -25,7 +25,7 @@
       <h1 class="display login-title" data-i18n="admin.login.title">Front desk administration.</h1>
       <p class="lede" id="login-lede">Approve new profiles, change who can enter, and read every entry and exit recorded at the workshop.</p>
       <dl class="login-facts">
-        <div><dt data-i18n="admin.login.session">Session</dt><dd data-i18n="admin.login.sessionText">Signs out after 8 hours</dd></div>
+        <div><dt data-i18n="admin.login.session">Session</dt><dd data-i18n="admin.login.sessionText">Ends when you close this tab, or after 8 hours</dd></div>
         <div><dt data-i18n="admin.login.lockout">Lockout</dt><dd data-i18n="admin.login.lockoutText">5 wrong passwords pause sign-in for 5 minutes</dd></div>
         <div><dt data-i18n="admin.login.kiosk">Kiosk</dt><dd><a href="/" data-i18n="admin.login.kioskLink">Back to the sign-in screen</a></dd></div>
       </dl>
@@ -44,6 +44,8 @@
       </label>
       <p class="login-error" id="login-error" role="alert" hidden></p>
       <button class="btn btn-primary btn-lg" type="submit" data-i18n="admin.login.signIn">Sign in</button>
+      <p class="login-or" data-i18n="admin.login.or">or</p>
+      <button class="btn btn-lg" type="button" id="qr-signin" data-i18n="admin.login.withApp">Sign in with the app</button>
     </form>
   </div>
 

@@ -24,12 +24,21 @@ from app.api.deps import (
     CapturesDep,
     DbDep,
     FacesDep,
+    MentorDep,
     PeopleDep,
     SettingsDep,
     read_uploads,
     require_account,
 )
-from app.models import Account, Direction, KioskCamera, KioskDevice, PersonStatus, PersonType
+from app.models import (
+    Account,
+    AccountRole,
+    Direction,
+    KioskCamera,
+    KioskDevice,
+    PersonStatus,
+    PersonType,
+)
 from app.schemas import (
     AccessEventOut,
     AccountCreate,
@@ -72,7 +81,7 @@ from app.services.accounts import KEEP, AccountService
 from app.services.attendance import Attendance
 from app.services.backup import Backups
 from app.services.captures import CaptureService
-from app.services.errors import NotFoundError
+from app.services.errors import ForbiddenError, NotFoundError
 from app.services.export import DataExport
 from app.services.kiosk_devices import (
     COOKIE,
@@ -147,6 +156,7 @@ def list_people(
 
 @router.post("/people", status_code=201)
 def create_person(
+    _: AdminDep,
     people: PeopleDep,
     settings: SettingsDep,
     form: Annotated[AdminCreateForm, Form()],
@@ -168,12 +178,17 @@ def get_person(person_id: int, people: PeopleDep) -> PersonDetail:
 
 
 @router.patch("/people/{person_id}")
-def update_person(person_id: int, changes: PersonUpdate, people: PeopleDep) -> PersonDetail:
+def update_person(
+    person_id: int, changes: PersonUpdate, people: PeopleDep, account: MentorDep
+) -> PersonDetail:
+    """Change a person (admins). Mentors may only sign someone in or out (`is_inside`)."""
+    if account.role != AccountRole.ADMIN and changes.model_fields_set - {"is_inside"}:
+        raise ForbiddenError("Only admins can change people.", "admin_only")
     return PersonDetail.model_validate(people.update(person_id, changes))
 
 
 @router.delete("/people/{person_id}", status_code=204)
-def delete_person(person_id: int, people: PeopleDep) -> Response:
+def delete_person(person_id: int, people: PeopleDep, _: AdminDep) -> Response:
     people.delete(person_id)
     return Response(status_code=204)
 
@@ -203,6 +218,7 @@ def capture_photo(capture_id: int, captures: CapturesDep) -> Response:
 @router.post("/captures/{capture_id}/register", status_code=201)
 def register_capture(
     capture_id: int,
+    _: AdminDep,
     captures: CapturesDep,
     people: PeopleDep,
     form: Annotated[AdminCreateForm, Form()],
@@ -220,7 +236,11 @@ def register_capture(
 
 @router.post("/captures/{capture_id}/assign")
 def assign_capture(
-    capture_id: int, body: CaptureAssign, captures: CapturesDep, people: PeopleDep
+    capture_id: int,
+    body: CaptureAssign,
+    captures: CapturesDep,
+    people: PeopleDep,
+    _: AdminDep,
 ) -> PersonDetail:
     """This face is someone already registered: its photos become more samples of theirs."""
     person, _ = captures.assign(captures.get(capture_id), body.person_id, anyway=body.anyway)
@@ -228,7 +248,7 @@ def assign_capture(
 
 
 @router.delete("/captures/{capture_id}", status_code=204)
-def delete_capture(capture_id: int, captures: CapturesDep) -> Response:
+def delete_capture(capture_id: int, captures: CapturesDep, _: AdminDep) -> Response:
     captures.delete(capture_id)
     return Response(status_code=204)
 
@@ -596,13 +616,14 @@ def remove_kiosk_device(
 @router.post("/people/{person_id}/samples", status_code=201)
 def add_samples(
     person_id: int,
+    _: AdminDep,
     people: PeopleDep,
     settings: SettingsDep,
     images: Annotated[list[UploadFile], File()],
     anyway: Annotated[bool, Form()] = False,
 ) -> list[FaceSampleOut]:
     """More photos of a person. Photos that look like someone else are refused (409
-    `face_registered`, with that person's name) unless `anyway`: the mentor says it is them."""
+    `face_registered`, with that person's name) unless `anyway`: the admin says it is them."""
     samples = people.add_samples(
         person_id, read_uploads(images, settings.max_upload_bytes), anyway=anyway
     )
@@ -620,7 +641,7 @@ def sample_image(sample_id: int, people: PeopleDep) -> Response:
 
 
 @router.delete("/samples/{sample_id}", status_code=204)
-def delete_sample(sample_id: int, people: PeopleDep) -> Response:
+def delete_sample(sample_id: int, people: PeopleDep, _: AdminDep) -> Response:
     people.delete_sample(sample_id)
     return Response(status_code=204)
 

@@ -18,6 +18,7 @@ import messages from './messages.js';
 import overview from './overview.js';
 import people from './people.js';
 import { linkMyPhone } from './phone-link.js';
+import { qrSignIn } from './qr-signin.js';
 import points from './points.js';
 import presence from './presence.js';
 import { errorState, loadingState } from './shared.js';
@@ -145,6 +146,32 @@ document.addEventListener('messages:read', () => refreshBadge());
 
 /* ---------------------------------------------------------------- session */
 
+// A sign-in lasts while its tab is open: the tab that signed in notes it in sessionStorage
+// (kept on reload, gone when the tab closes), and a tab without that note signs out first.
+// The server leaves Max-Age off the cookie (`forget_on_close`), so quitting the browser ends it too.
+const TAB_KEY = 'fc-admin-signed-in';
+
+function markTab(signedIn) {
+  try {
+    if (signedIn) sessionStorage.setItem(TAB_KEY, '1');
+    else sessionStorage.removeItem(TAB_KEY);
+  } catch { /* storage blocked: the session cookie still ends with the browser */ }
+}
+
+function tabSignedIn() {
+  try {
+    return sessionStorage.getItem(TAB_KEY) === '1';
+  } catch {
+    return true; // no storage to remember the tab in: don't sign out on every reload
+  }
+}
+
+/** Signed in in this tab: note it, then open the panel. */
+function signedIn(info) {
+  markTab(true);
+  showApp(info);
+}
+
 function renderLoginCopy() {
   $('#login-lede').replaceChildren(...tNodes('admin.login.lede', {
     location: h('span', {}, locationName() || '—'),
@@ -197,9 +224,9 @@ async function submitLogin(event) {
   }
   button.disabled = true;
   try {
-    const result = await api.post('/api/auth/login', { username, password });
+    const result = await api.post('/api/auth/login', { username, password, forget_on_close: true });
     els.loginForm.reset();
-    showApp(result);
+    signedIn(result);
   } catch (err) {
     els.loginError.textContent = errorText(err);
     els.loginError.hidden = false;
@@ -211,6 +238,7 @@ async function submitLogin(event) {
 
 async function logout() {
   clearInterval(badgeTimer);
+  markTab(false);
   await api.post('/api/auth/logout').catch(() => {});
   setAccount(null);
   showLogin('admin.login.signedOut');
@@ -256,6 +284,10 @@ async function init() {
   });
 
   els.loginForm.addEventListener('submit', submitLogin);
+  $('#qr-signin').addEventListener('click', () => qrSignIn((info) => {
+    els.loginForm.reset();
+    signedIn(info);
+  }));
   $('#logout').addEventListener('click', logout);
   $('#change-password').addEventListener('click', () => changePasswordDialog().then(() => renderAccount()));
   $('#link-phone').addEventListener('click', () => { closeMenu(); linkMyPhone(); });
@@ -270,8 +302,16 @@ async function init() {
 
   try {
     const result = await api.get('/api/auth/session');
-    if (result.authenticated) showApp(result);
-    else showLogin();
+    if (result.authenticated && tabSignedIn()) {
+      showApp(result);
+    } else if (result.authenticated) {
+      // Signed in from a tab that has since closed: sign in again.
+      await api.post('/api/auth/logout').catch(() => {});
+      showLogin();
+    } else {
+      markTab(false);
+      showLogin();
+    }
   } catch (err) {
     showLogin();
     toast(errorText(err), 'error');

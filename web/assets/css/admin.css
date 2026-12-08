@@ -24,6 +24,8 @@
 }
 .login-error, .login-notice { padding: var(--s3) var(--s4); font-size: 14px; border-left: 3px solid var(--danger); background: var(--danger-wash); color: var(--danger-fg); }
 .login-notice { border-color: var(--accent); background: var(--accent-wash); color: var(--fg); }
+.login-or { display: flex; align-items: center; gap: var(--s3); font-size: 13px; color: var(--muted); }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
 
 /* ------------------------------------------------------------------ shell */
 .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }

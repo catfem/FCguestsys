@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.accounts import AccountService, hash_password, verify_password
-from tests.conftest import ADMIN, RED, FakeEngine, LanClient, make_image, register
+from tests.conftest import ADMIN, BLUE, RED, FakeEngine, LanClient, make_image, register
 
 
 def login(client, username, password):
@@ -103,6 +103,58 @@ def test_viewer_can_look_but_not_change(admin_client):
         "/api/admin/points/adjustments", json={"person_id": 1, "points": 5, "reason": "x"}
     )
     assert denied.status_code == 403 and denied.json()["code"] == "view_only"
+
+
+def test_only_admins_change_people_and_their_photos(admin_client):
+    person = register(admin_client, RED, full_name="Ada Chen").json()["person"]
+    pid = person["id"]
+    _, mentor = _sign_in_new(admin_client, "coach-wu")
+    photo = {"images": ("a.jpg", make_image(BLUE), "image/jpeg")}
+    refused = [
+        mentor.patch(f"/api/admin/people/{pid}", json={"full_name": "Someone Else"}),
+        mentor.patch(f"/api/admin/people/{pid}", json={"status": "disabled", "is_inside": False}),
+        mentor.delete(f"/api/admin/people/{pid}"),
+        mentor.post("/api/admin/people", data={"full_name": "New Kid"}, files=photo),
+        mentor.post(f"/api/admin/people/{pid}/samples", files=photo),
+        mentor.delete(
+            f"/api/admin/samples/{mentor.get(f'/api/admin/people/{pid}').json()['samples'][0]['id']}"
+        ),
+        mentor.post(f"/api/admin/people/{pid}/link-code"),
+        mentor.delete(f"/api/admin/people/{pid}/phones/1"),
+        mentor.post("/api/admin/captures/1/register", data={"full_name": "x"}),
+        mentor.post("/api/admin/captures/1/assign", json={"person_id": pid}),
+        mentor.delete("/api/admin/captures/1"),
+    ]
+    assert [r.status_code for r in refused] == [403] * len(refused)
+    assert {r.json()["code"] for r in refused} == {"admin_only"}
+    # Mentors still see people and sign them in and out.
+    assert mentor.get(f"/api/admin/people/{pid}").json()["full_name"] == "Ada Chen"
+    assert mentor.patch(f"/api/admin/people/{pid}", json={"is_inside": True}).json()["is_inside"]
+    assert (
+        admin_client.patch(f"/api/admin/people/{pid}", json={"full_name": "Ada C."}).status_code
+        == 200
+    )
+
+
+def test_the_admin_panel_session_ends_with_the_browser(admin_client):
+    _, password = make_account(admin_client, "coach-tab", "mentor")
+    browser = second_client(admin_client)
+    signed_in = browser.post(
+        "/api/auth/login",
+        json={"username": "coach-tab", "password": password, "forget_on_close": True},
+    )
+    cookie = signed_in.headers["set-cookie"]
+    assert cookie.startswith("fc_admin=") and "max-age" not in cookie.lower()
+    # A new password keeps it a browser session; it still signs in.
+    changed = browser.post(
+        "/api/auth/password",
+        json={"current_password": password, "new_password": "tab-only-password"},
+    )
+    assert changed.status_code == 200 and "max-age" not in changed.headers["set-cookie"].lower()
+    assert browser.get("/api/auth/session").json()["authenticated"]
+    # The apps' sign-in (no forget_on_close) keeps its 8 hours.
+    app = second_client(admin_client)
+    assert "max-age=" in login(app, "coach-tab", "tab-only-password").headers["set-cookie"].lower()
 
 
 def test_reset_role_change_and_deactivation_end_sessions(admin_client):
