@@ -65,10 +65,12 @@ public final class Rows {
         return avatar;
     }
 
-    /** The name for a scan: the server logs unregistered faces as "Unregistered #12", in English. */
+    /** The name for a scan: the server logs unregistered faces as "Unregistered #12", in English
+     *  (also a face an admin said the kiosk named wrongly, "wrong_person"). */
     public static String eventName(Context context, JSONObject event) {
         String name = Json.str(event, "person_name", "?");
-        if ("unregistered".equals(Json.str(event, "reason_code")) && event.isNull("person_id")) {
+        String code = Json.str(event, "reason_code");
+        if (("unregistered".equals(code) || "wrong_person".equals(code)) && event.isNull("person_id")) {
             java.util.regex.Matcher number = java.util.regex.Pattern.compile("#(\\d+)").matcher(name);
             if (number.find()) return context.getString(R.string.unregistered_n, Integer.parseInt(number.group(1)));
         }

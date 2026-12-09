@@ -37,6 +37,7 @@ from app.services.accounts import AccountService
 from app.services.attendance import Attendance
 from app.services.backup import Backups
 from app.services.captures import CaptureService
+from app.services.corrections import purge_photos
 from app.services.errors import ServiceError
 from app.services.export import DataExport
 from app.services.learning import LearningMemory
@@ -385,6 +386,9 @@ async def _closing_watch(
             late = Presence(db, settings).note_late_nights()
             signed_out = Attendance(db, settings).auto_sign_out()
             purged = CaptureService(db, faces, settings).purge()
+            photos = purge_photos(db, settings)
+            if photos:
+                logger.info("Deleted %d sign-in photo(s) past FC_ACCESS_PHOTO_DAYS", photos)
             exported = DataExport(db, settings).auto_export()
         backed_up = Backups(db_engine, settings).auto_backup()
         return late, signed_out, purged, exported, backed_up

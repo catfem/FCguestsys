@@ -70,7 +70,20 @@ def test_upgrade_schema_adds_new_columns_to_old_databases(tmp_path):
             )
         )
 
-    assert upgrade_schema(engine) == ["access_events.reason_code", "access_events.camera"]
+    assert upgrade_schema(engine) == [
+        f"access_events.{column}"
+        for column in (
+            "reason_code",
+            "camera",
+            "runner_up_id",
+            "runner_up_name",
+            "runner_up_similarity",
+            "mistaken_id",
+            "mistaken_name",
+            "corrected_by",
+            "corrected_at",
+        )
+    ]
     assert upgrade_schema(engine) == []  # idempotent
     with engine.connect() as conn:
         old_row = text("SELECT person_name, reason_code, camera FROM access_events")

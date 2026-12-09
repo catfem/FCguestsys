@@ -400,6 +400,23 @@
 
 /* ------------------------------------------------------------- phone links */
 .dialog-qr { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+
+/* Access log: the face the kiosk saw, and names marked wrong. */
+.log-face-cell { width: 56px; padding-right: 0; }
+.log-face { display: block; width: 40px; height: 40px; padding: 0; border: 1px solid var(--rule); background: var(--surface-2); cursor: zoom-in; overflow: hidden; }
+.log-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.log-face-none { cursor: default; border-style: dashed; opacity: 0.4; }
+.log-accuracy { margin-bottom: var(--s3); }
+.wrong-name { color: var(--danger-fg); font-weight: 600; }
+.row-wrong td { opacity: 0.75; }
+.wrong-button { justify-self: start; margin-top: 2px; }
+.dialog-compare { width: min(440px, calc(100vw - 32px)); }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+.compare-face { display: grid; gap: var(--s2); margin: 0; justify-items: center; text-align: center; }
+.compare-photo { width: 100%; max-width: 160px; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid var(--rule); overflow: hidden; }
+.compare-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.compare-photo .portrait { --size: 100% !important; width: 100%; height: 100%; }
+.compare-face figcaption { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .qr-steps { display: grid; gap: var(--s1); padding-left: 1.3em; list-style: decimal; color: var(--fg-2); }
 .qr-frame { display: grid; place-items: center; width: min(272px, 100%); aspect-ratio: 1; margin: var(--s2) auto 0; background: #fff; }
 .qr-frame svg { display: block; width: 100%; height: 100%; transition: opacity 0.2s var(--ease); }

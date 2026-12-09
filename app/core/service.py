@@ -23,6 +23,15 @@ from app.core.recognizers import (
 
 logger = logging.getLogger(__name__)
 
+# Look-alikes: two people whose registered photos are at least this close to each other (0.10
+# under the match threshold: 0.40 with the default 0.50, where SFace alone would already call
+# them the same person) are the pairs the kiosk mixes up. Naming either of them takes a match
+# LOOKALIKE_EXTRA above the threshold and LOOKALIKE_GAP ahead of everyone else, instead of
+# the threshold and FC_MATCH_GAP. Anything less is "unsure": not named, and the kiosk looks again.
+LOOKALIKE_BELOW = 0.10
+LOOKALIKE_EXTRA = 0.05
+LOOKALIKE_GAP = 0.10
+
 
 @dataclass(frozen=True, slots=True)
 class Identification:
@@ -32,8 +41,9 @@ class Identification:
     # How likely the face is a real one rather than a photo or a screen, 0..1 (liveness.py);
     # None when anti-spoofing is off.
     liveness: float | None = None
-    # The face matched someone, but another person came within the match gap: too close to
-    # call, so `match` is None and this is what it would have been.
+    # The face matched someone, but another person came within the match gap, or it is one of
+    # a pair of look-alikes and the match was not clear enough (FaceService.clear_enough): too
+    # close to call, so `match` is None and this is what it would have been.
     unsure: Match | None = None
 
 
@@ -164,7 +174,7 @@ class FaceService:
         unsure: dict[int, Match] = {}
         for face in faces:
             match = self.index.search(face.embedding, self.match_threshold)
-            if match and match.gap < self.match_gap:
+            if match and not self.clear_enough(match):
                 unsure[id(face)] = match
                 match = None
             found.append((face, match))
@@ -183,6 +193,22 @@ class FaceService:
             for face, match in found
             if match is None or best[match.person_id] is face
         ]
+
+    def is_lookalike(self, person_id: int) -> bool:
+        """Whether someone else's registered photos come close to this person's."""
+        return self.index.lookalike(person_id) >= self.match_threshold - LOOKALIKE_BELOW
+
+    def clear_enough(self, match: Match) -> bool:
+        """Whether a match (at least the threshold) is clear enough to name the person: ahead
+        of everyone else by FC_MATCH_GAP, and for a look-alike, LOOKALIKE_EXTRA above the
+        threshold and LOOKALIKE_GAP ahead."""
+        if match.gap < self.match_gap:
+            return False
+        if not self.is_lookalike(match.person_id):
+            return True
+        return match.similarity >= self.match_threshold + LOOKALIKE_EXTRA and match.gap >= max(
+            self.match_gap, LOOKALIKE_GAP
+        )
 
     def identify(self, data: bytes) -> Identification:
         image = self.load_image(data)

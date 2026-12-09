@@ -92,6 +92,8 @@ def settings(tmp_path) -> Settings:
         backup_dir=tmp_path / "backups",
         update_dir=tmp_path / "update",
         auto_update=False,  # a test server never stops itself to update
+        # Most tests scan once and expect a decision; tests of the agreement rule set 2.
+        kiosk_confirm_scans=1,
     )
 
 

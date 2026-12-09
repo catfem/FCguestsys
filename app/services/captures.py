@@ -71,13 +71,18 @@ class CaptureService:
 
     # ---------------------------------------------------------------- capture
     def capture(
-        self, face: DetectedFace, now: datetime | None = None, camera: str | None = None
+        self,
+        face: DetectedFace,
+        now: datetime | None = None,
+        camera: str | None = None,
+        log: bool = True,
     ) -> tuple[UnknownFace, bool]:
         """Save an unrecognised face, or update it if this face was saved before.
 
         Returns the saved face and whether it is new. Every capture is also logged as a refused
         entry, so the access log shows when an unregistered person came in (and, from a kiosk
-        with several cameras, at which one).
+        with several cameras, at which one). `log=False`: the caller has its event already (a
+        sign-in marked as the wrong person, services/corrections.py).
         """
         now = now or utcnow()
         match = self.faces.unknown_index.search(face.embedding, self.faces.match_threshold)
@@ -94,6 +99,14 @@ class CaptureService:
             unknown.sightings = (unknown.sightings or 0) + 1
             if unknown.sample_count < MAX_SAMPLES and match.similarity < NEW_ANGLE_BELOW:
                 new_sample = self._add_sample(unknown, face)
+        if log:
+            self._log(unknown, camera, now)
+        self.db.commit()
+        if new_sample is not None:
+            self.faces.unknown_index.add(new_sample.id, unknown.id, face.embedding)
+        return unknown, created
+
+    def _log(self, unknown: UnknownFace, camera: str | None, now: datetime) -> None:
         self.db.add(
             AccessEvent(
                 person_id=None,
@@ -107,10 +120,6 @@ class CaptureService:
                 created_at=now,
             )
         )
-        self.db.commit()
-        if new_sample is not None:
-            self.faces.unknown_index.add(new_sample.id, unknown.id, face.embedding)
-        return unknown, created
 
     def _add_sample(self, unknown: UnknownFace, face: DetectedFace) -> UnknownSample:
         sample = UnknownSample(
@@ -232,12 +241,13 @@ class CaptureService:
         return detected
 
     def _move_events(self, unknown: UnknownFace, person: Person) -> None:
-        """Their earlier "not on file" visits now belong to them in the access log."""
+        """Their earlier "not on file" visits, and sign-ins the kiosk gave someone else's name
+        (marked wrong), now belong to them in the access log."""
         self.db.execute(
             update(AccessEvent)
             .where(
                 AccessEvent.person_id.is_(None),
-                AccessEvent.reason_code == "unregistered",
+                AccessEvent.reason_code.in_(("unregistered", "wrong_person")),
                 AccessEvent.person_name == event_label(unknown.id),
             )
             .values(person_id=person.id, person_name=person.full_name)

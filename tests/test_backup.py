@@ -40,6 +40,7 @@ def fresh_install(tmp_path, name="fresh", **overrides) -> TestClient:
         match_threshold=0.9,
         export_dir=tmp_path / name / "exports",
         backup_dir=tmp_path / name / "backups",
+        kiosk_confirm_scans=overrides.pop("kiosk_confirm_scans", 1),
         **overrides,
     )
     return LanClient(create_app(settings, FakeEngine()))

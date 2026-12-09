@@ -28,10 +28,13 @@ app connects only to the server you choose (by scanning a QR code from it, or ty
   certainty (up to 100 a person by default, at most one every 5 minutes), and the numbers the recognition models compute from these photos. They
   are used only to recognise people at the kiosk. Recognition runs on the server itself; photos
   are not sent to any recognition service.
-- **Unrecognised faces:** when the kiosk sees a face it does not know, it saves the photo so a
-  mentor can say who it is.
+- **Unrecognised faces:** when the kiosk sees a face it does not know, it saves the photo so an
+  admin can say who it is.
 - **Comings and goings:** when someone signed in or out, and which camera saw them; hours and visits
   are worked out from these. Who was still in after midnight.
+- **The face behind each sign-in:** a small photo of the face the kiosk saw when it signed someone
+  in or out, how sure it was, and who it looked like next, so admins can check that it named the
+  right person and correct it when it did not.
 - **Team life:** points, classes and who came (worked out from sign-ins), "I can't come" notes with
   their reason, messages between students and mentors, and announcements.
 - **Accounts and phones:** usernames, roles and passwords (stored as scrypt hashes, never as
@@ -67,7 +70,8 @@ the app may use; it saves to the photo library only what you ask it to.
 
 ## How long it is kept
 
-- Unrecognised faces: deleted after 30 days, unless a mentor registers them.
+- Unrecognised faces: deleted after 30 days, unless an admin registers them.
+- The face photo kept with each sign-in or sign-out: deleted after 30 days.
 - Daily backups (everything, faces included) and daily exports (tables, no photos) on the server
   computer: the last 7 backups and the last 14 exports are kept; older ones are deleted.
 - Everything else: until a mentor or admin deletes it. Deleting a person deletes at once their face
@@ -121,8 +125,9 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 
 - **人員：** 姓名；隊員或訪客；隊員的身分是學生或導師、小組、班級或職稱、備註；訪客要拜訪誰、來訪原因，以及通行證到期時間。
 - **臉部照片和臉部資料：** 登記時拍的照片（由導師在 App 或管理面板拍攝，或在簽到機上拍攝）；簽到機確定認出某人時另外保留的照片（預設每人最多 100 張，每 5 分鐘最多一張）；以及辨識模型從這些照片算出的數值。這些只用於在簽到機上辨識人。辨識在伺服器本機上進行，照片不會傳給任何辨識服務。
-- **未辨識的臉：** 簽到機看到不認識的臉時，會保存照片，讓導師指認是誰。
+- **未辨識的臉：** 簽到機看到不認識的臉時，會保存照片，讓管理員指認是誰。
 - **進出紀錄：** 簽到和簽退的時間、哪一台相機看到；時數和到訪次數由這些紀錄算出。午夜後還在工作室的人。
+- **每次簽到的臉部照片：** 簽到機替某人簽到或簽退時看到的臉（一張小照片）、它有多確定，以及第二像的是誰，讓管理員檢查它有沒有認對人，認錯時可以更正。
 - **團隊事務：** 積分、課程和出席（由簽到紀錄算出）、「我不能來」的請假和原因、學生與導師之間的訊息，以及公告。
 - **帳號和手機：** 使用者名稱、角色和密碼（以 scrypt 雜湊保存，不存原文）；哪些手機連結到哪位學生；哪些簽到機螢幕已配對。
 - **技術記錄：** 伺服器電腦的記錄檔會保存請求的時間、位址和頁面，用來排除問題。
@@ -145,7 +150,8 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 
 ### 保存多久
 
-- 未辨識的臉：30 天後刪除，除非導師已經登記。
+- 未辨識的臉：30 天後刪除，除非管理員已經登記。
+- 每次簽到或簽退保留的臉部照片：30 天後刪除。
 - 伺服器電腦上的每日備份（全部資料，包括臉部）和每日匯出（表格，不含照片）：保留最近 7 份備份和最近 14 份匯出，較舊的會刪除。
 - 其他資料：保存到導師或管理員刪除為止。刪除一個人時，會立即刪除他的臉部照片和臉部資料、積分、訊息、請假和手機連結。簽到記錄會保留他過去簽到時的姓名，直到管理員清除記錄；在那之前做的備份，也會保有他的資料，直到這些備份被取代。
 - 在 App 中解除手機連結後，連結就結束；學生可以用新的 QR 碼重新連結。

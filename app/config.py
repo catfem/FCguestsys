@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     class_grace_minutes: int = Field(10, ge=0, le=120)
     # Unrecognised faces saved at the kiosk are deleted after this many days unless registered.
     unknown_retention_days: int = Field(30, ge=1, le=365)
+    # The face behind each kiosk sign-in and sign-out is kept this many days, so admins can check
+    # the name in the access log and mark a wrong one (0 keeps none).
+    access_photo_days: int = Field(30, ge=0, le=365)
 
     # Data export: a ZIP of CSV files saved every morning in export_dir; this many are kept
     # (0 turns the automatic export off; the download on the System page always works).
@@ -104,6 +107,10 @@ class Settings(BaseSettings):
     # "unsure" instead of guessed: nobody is signed in by mistake and nothing is learned from
     # it. Learned photos that look this much more like someone else are removed. 0 turns it off.
     match_gap: float = Field(0.05, ge=0.0, le=0.5)
+    # A sign-in or sign-out is recorded only once this many scans (separate frames, within 3 s)
+    # named the same person: one odd frame cannot sign the wrong person in. The kiosk scans an
+    # unnamed face back to back, so the second scan costs well under a second. 1: the first.
+    kiosk_confirm_scans: int = Field(2, ge=1, le=5)
     detection_score_threshold: float = Field(0.85, ge=0.0, le=1.0)
     min_face_size: int = Field(60, ge=10, description="Min face width in pixels")
     max_image_side: int = Field(1280, ge=320, description="Larger images are downscaled first")

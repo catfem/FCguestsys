@@ -141,6 +141,9 @@
     <string name="error_too_many_cameras">A kiosk uses at most %1$d cameras.</string>
     <string name="error_export_not_found">That export no longer exists.</string>
     <string name="error_capture_not_found">That saved photo is no longer available. Take new photos instead.</string>
+    <string name="error_access_photo_not_found">The photo of this entry is no longer kept.</string>
+    <string name="error_access_event_not_found">This entry no longer exists.</string>
+    <string name="error_not_a_kiosk_name">Only a name the kiosk gave can be marked as the wrong person.</string>
     <string name="error_adjustment_not_found">Those points were already removed.</string>
     <string name="error_face_registered">This face is already registered as %1$s.</string>
     <string name="error_member_id_taken">ID %1$s is already in use.</string>
@@ -204,6 +207,7 @@
     <string name="reason_unregistered">Not recognised; the photo was saved.</string>
     <string name="reason_admin_sign_out">Signed out by an admin.</string>
     <string name="reason_spoof">Looked like a photo or a screen, not a face.</string>
+    <string name="reason_wrong_person">Marked by an admin: the kiosk named the wrong person.</string>
     <string name="inside">Inside</string>
     <string name="outside">Out</string>
 

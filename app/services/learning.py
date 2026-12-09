@@ -107,11 +107,18 @@ class KioskLearning:
         )
 
     def learn(
-        self, person: Person, face: DetectedFace, similarity: float, now: datetime | None = None
+        self,
+        person: Person,
+        face: DetectedFace,
+        similarity: float,
+        now: datetime | None = None,
+        event_id: int | None = None,
     ) -> FaceSample | None:
         """Keep `face` as a sample of `person` if it is worth it (see the module docstring).
 
-        The caller has checked that `person` is allowed in. Returns the new sample, if any.
+        The caller has checked that `person` is allowed in. `event_id`: the sign-in it comes
+        from, so marking that sign-in as the wrong person forgets this sample too. Returns the
+        new sample, if any.
         """
         if not self.worth_learning(person.id, face, similarity):
             return None
@@ -141,6 +148,7 @@ class KioskLearning:
             detection_score=face.score,
             source=SOURCE,
             created_at=now,
+            access_event_id=event_id,
         )
         person.samples.append(sample)
         self.db.commit()
