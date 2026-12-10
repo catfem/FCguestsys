@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Sign in with your own account. Someone with a temporary password chooses their own next.
+/// Sign in with your own account. Someone with a temporary password chooses their own next. A
+/// student's own login puts the app in student mode on this phone, as a mentor's QR code would.
 struct LoginView: View {
     @EnvironmentObject private var state: AppState
     let notice: String?
@@ -93,10 +94,13 @@ struct LoginView: View {
         error = nil
         Task {
             do {
-                let session = try await API.shared.login(name, password)
+                let result = try await API.shared.login(name, password, deviceName: AppState.deviceName)
                 Store.lastUsername = name
                 busy = false
-                state.signedIn(session)
+                switch result {
+                case .account(let session): state.signedIn(session)
+                case .student(let student): state.studentSignedIn(student)
+                }
             } catch {
                 busy = false
                 self.error = Errors.message(error)
@@ -150,9 +154,13 @@ struct ChoosePasswordView: View {
         busy = true
         Task {
             do {
-                let session = try await API.shared.changePassword(current: form.current, next: form.next)
+                let result = try await API.shared.choosePassword(current: form.current, next: form.next,
+                                                                 deviceName: AppState.deviceName)
                 state.toast(L("password_changed"))
-                state.signedIn(session)
+                switch result {
+                case .account(let session): state.signedIn(session)
+                case .student(let student): state.studentSignedIn(student)
+                }
             } catch {
                 busy = false
                 form.error = Errors.message(error)

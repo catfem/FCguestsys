@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -199,6 +200,23 @@ public abstract class BaseActivity extends Activity {
         if (notice != 0) intent.putExtra(EXTRA_NOTICE, notice);
         startActivity(intent);
         finish();
+    }
+
+    /** What the admin panel lists this phone as: the name its owner gave it, else the model. */
+    public String deviceName() {
+        String name = null;
+        try {
+            name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
+        } catch (RuntimeException ignored) {
+            // some phones do not let apps read it
+        }
+        if (name == null || name.trim().isEmpty()) {
+            String model = Build.MODEL == null ? "" : Build.MODEL;
+            String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
+            name = model.toLowerCase(java.util.Locale.ROOT).startsWith(maker.toLowerCase(java.util.Locale.ROOT)) ? model : maker + " " + model;
+        }
+        name = name.trim();
+        return name.length() > 80 ? name.substring(0, 80) : name;
     }
 
     /* ------------------------------------------------------------------- dialogs */

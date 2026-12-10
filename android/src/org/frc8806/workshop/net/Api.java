@@ -21,14 +21,20 @@ public final class Api {
     public static final class Session {
         public final String username;
         public final String displayName;
-        public final String role; // admin, mentor or viewer
+        public final String role; // admin, mentor, viewer or student
         public final boolean mustChangePassword;
+        /**
+         * A student's own login: the student this phone is now linked to (student mode), else
+         * null. Student mode is the phone's link, not an account session.
+         */
+        public final JSONObject student;
 
         Session(JSONObject json) {
             username = json.optString("username");
             displayName = Json.str(json, "display_name", username);
             role = json.optString("role", "viewer");
             mustChangePassword = json.optBoolean("must_change_password");
+            student = json.optJSONObject("student");
         }
 
         /** Mentors and admins change things; viewers only look. */
@@ -155,10 +161,24 @@ public final class Api {
 
     /* ------------------------------------------------------------------ signing in */
 
-    public Session login(String username, String password) throws IOException {
-        JSONObject info = object("POST", "/api/auth/login", json("username", username, "password", password));
-        session = new Session(info);
-        return session;
+    /**
+     * Sign in. {@code deviceName} is what the admin panel lists this phone as: a student's own
+     * login links the phone to them (student mode, {@link Session#student}).
+     */
+    public Session login(String username, String password, String deviceName) throws IOException {
+        return signedIn(object("POST", "/api/auth/login",
+                json("username", username, "password", password, "device_name", deviceName)));
+    }
+
+    private Session signedIn(JSONObject info) {
+        Session result = new Session(info);
+        if (result.student != null) {
+            Cookies.get(app).clearSession(); // student mode is the fc_student cookie
+            session = null;
+        } else {
+            session = result;
+        }
+        return result;
     }
 
     /** Who is signed in, or null when nobody is. */
@@ -290,6 +310,25 @@ public final class Api {
         return object("POST", "/api/admin/people/" + personId + "/messages", json("body", body));
     }
 
+    /** Student mode: the student's own login, {"username", "must_change_password"} (username null: none yet). */
+    public JSONObject studentLogin() throws IOException {
+        return object("GET", "/api/student/login", null);
+    }
+
+    /** Student mode: make their own login, for the team website and for signing in on another phone. */
+    public JSONObject studentMakeLogin(String username, String password) throws IOException {
+        return object("POST", "/api/student/login", json("username", username, "password", password));
+    }
+
+    /**
+     * Student mode: another username or password (null: keep it), confirmed by the current
+     * password. A new password signs out the student's other phones that signed in with the old one.
+     */
+    public JSONObject studentChangeLogin(String current, String username, String newPassword) throws IOException {
+        return object("PATCH", "/api/student/login",
+                json("current_password", current, "username", username, "new_password", newPassword));
+    }
+
     /** Student mode: unlink this phone. */
     public void studentUnlink() throws IOException {
         call("POST", "/api/student/unlink", null, null, TIMEOUT);
@@ -325,8 +364,16 @@ public final class Api {
     }
 
     public Session changePassword(String current, String next) throws IOException {
-        session = new Session(object("POST", "/api/auth/password", json("current_password", current, "new_password", next)));
-        return session;
+        return changePassword(current, next, null);
+    }
+
+    /**
+     * Choose your own password. A student who signed in with a temporary one then gets student
+     * mode on this phone ({@code deviceName}, as for {@link #login}).
+     */
+    public Session changePassword(String current, String next, String deviceName) throws IOException {
+        return signedIn(object("POST", "/api/auth/password",
+                json("current_password", current, "new_password", next, "device_name", deviceName)));
     }
 
     /* -------------------------------------------------------------- the workshop */

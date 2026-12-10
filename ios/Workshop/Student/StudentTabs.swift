@@ -65,7 +65,7 @@ struct StudentTabs: View {
 // MARK: - Home
 
 /// Who and where, how many are in, hours and points, the next classes, the days they said they
-/// can't come, the latest announcements, and this phone (app updates, unlink).
+/// can't come, the latest announcements, their own login, and this phone (app updates, unlink).
 struct StudentHome: View {
     @EnvironmentObject private var state: AppState
     @StateObject private var loader = Loader { try await StudentHome.fetch() }
@@ -103,7 +103,10 @@ struct StudentHome: View {
         if me.isObject { Store.setStudent(me) }
         Store.lastPassage = max(Store.lastPassage, me["last_passage"]["id"].intValue)
         Store.lastAnnouncement = max(Store.lastAnnouncement, me["latest_announcement"]["id"].intValue)
-        return home
+        // Their own login, for the bottom of the page (an older server has none: no section).
+        guard var page = home.raw as? [String: Any] else { return home }
+        if let login = try? await API.shared.studentLogin(), login.isObject { page["login"] = login.raw }
+        return JSON(page)
     }
 
     @ViewBuilder
@@ -190,6 +193,12 @@ struct StudentHome: View {
             }
             if !news.isEmpty {
                 Button(L("student_all_messages")) { select(.messages) }.secondaryButton().padding(.top, 10)
+            }
+
+            // Their own login.
+            if home["login"].isObject {
+                Divider().overlay(Color.rule).padding(.top, 32)
+                StudentLoginPanel(login: home["login"]) { Task { await loader.load() } }
             }
 
             // This phone.
@@ -360,7 +369,8 @@ struct AnnouncementCard: View {
     }
 }
 
-/// A mentor unlinked this phone (or the student was deleted): nothing can load any more.
+/// A mentor unlinked this phone, the student's password changed, or the student was deleted:
+/// nothing can load any more. They sign in again, or scan a new QR code.
 struct StudentGoneView: View {
     @EnvironmentObject private var state: AppState
 
@@ -372,10 +382,11 @@ struct StudentGoneView: View {
             Text(L("student_gone_title")).font(.system(size: 30, weight: .heavy)).foregroundStyle(Color.fg).padding(.top, 8)
             Text(L("student_gone")).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
             HStack(spacing: 12) {
-                Button(L("scan_qr")) { state.scan() }.primaryButton()
-                Button(L("settings")) { state.showSettings = true }.secondaryButton()
+                Button(L("login_sign_in")) { state.phase = .login(notice: nil) }.primaryButton()
+                Button(L("scan_qr")) { state.scan() }.secondaryButton()
             }
             .padding(.top, 24)
+            Button(L("settings")) { state.showSettings = true }.secondaryButton().padding(.top, 12)
             Spacer()
         }
         .padding(28)

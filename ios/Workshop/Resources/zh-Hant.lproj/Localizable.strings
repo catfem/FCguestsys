@@ -139,7 +139,7 @@
 "error_camera_needed" = "請至少選擇一台攝影機。";
 "error_camera_not_found" = "這台攝影機已不在這個螢幕上。";
 "error_capture_not_found" = "這張儲存的照片已無法使用，請改拍新照片。";
-"error_card_id_taken" = "成員卡 %1$@ 已經是別人的。";
+"error_card_id_taken" = "隊員名片 %1$@ 已經是別人的了。";
 "error_class_not_found" = "這堂課已經不存在。";
 "error_class_not_that_day" = "這堂課那天沒有上課。";
 "error_class_times" = "課程的結束時間必須晚於開始時間，且在同一天。";
@@ -166,7 +166,7 @@
 "error_message_empty" = "請先輸入訊息。";
 "error_message_too_long" = "訊息最多 %1$ld 個字。";
 "error_no_face" = "找不到清楚的臉部。請使用在光線充足處正對鏡頭的照片。";
-"error_no_member_card" = "你還沒有設定成員卡。";
+"error_no_member_card" = "你還沒有隊員名片。";
 "error_no_student_login" = "你還沒有登入帳號。";
 "error_no_workshop_record" = "這個帳號沒有對應的工作室紀錄。";
 "error_not_a_kiosk_name" = "只有報到機辨識出的姓名可以標記為認錯人。";
@@ -409,7 +409,7 @@
 "log_refused" = "拒絕";
 "log_search" = "以姓名或編號搜尋";
 "log_title" = "出入紀錄";
-"login_lede" = "核准新隊員、維護隊員名單，並查看工作室的每一筆辨識紀錄。";
+"login_lede" = "導師可以查看工作室、隊員名單與每一筆辨識紀錄；學生可以看自己的時數、課程與訊息。";
 "login_missing" = "請輸入使用者名稱和密碼。";
 "login_other_server" = "不是你們隊的伺服器？";
 "login_password" = "密碼";
@@ -732,7 +732,7 @@
 "student_door_in" = "進：%1$@";
 "student_door_out" = "出：%1$@";
 "student_every_team" = "所有小組";
-"student_gone" = "指導老師已取消連結這支手機。請向指導老師索取新的 QR 碼再連結。";
+"student_gone" = "指導老師取消了這支手機的連結，或你的密碼已更改。請用自己的帳號登入，或向指導老師索取新的 QR 碼。";
 "student_gone_title" = "這支手機已取消連結";
 "student_hint" = "寫給指導老師…";
 "student_hours_title" = "你的時數";
@@ -744,6 +744,21 @@
 "student_legend_class" = "即將上的課";
 "student_legend_missed" = "缺席的課";
 "student_legend_team_day" = "團隊日（顏色較淺的日子，點一下看名稱）";
+"student_login_change_username" = "更改帳號";
+"student_login_made" = "登入帳號已建立。";
+"student_login_make" = "建立登入帳號";
+"student_login_mismatch" = "兩次輸入的密碼不一樣。";
+"student_login_new_username" = "新帳號";
+"student_login_none" = "設定自己的帳號和密碼，就能登入隊伍網站，也能在其他手機上登入這個 App。";
+"student_login_password_again" = "再輸入一次密碼";
+"student_login_password_changed" = "密碼已更改。用舊密碼登入的手機都已登出。";
+"student_login_password_first" = "請輸入目前的密碼。";
+"student_login_temporary" = "你的密碼是指導老師給的臨時密碼，請改成你自己的密碼。";
+"student_login_text" = "可以用來登入隊伍網站，也能在其他手機上登入這個 App。";
+"student_login_title" = "你的登入帳號";
+"student_login_username" = "帳號：%1$@";
+"student_login_username_changed" = "帳號已更改。";
+"student_login_username_rule" = "2–40 個小寫英文字母、數字、點、連字號或底線。";
 "student_mentors" = "指導老師";
 "student_messages_empty" = "還沒有訊息。";
 "student_messages_text" = "傳訊息給團隊的指導老師。每位指導老師都看得到，並會在這裡回覆；有回覆時這支手機會通知你。";
@@ -789,7 +804,7 @@
 "student_tab_messages" = "訊息";
 "student_today" = "今天";
 "student_unlink" = "取消連結這支手機";
-"student_unlink_text" = "App 會忘記你的身分。指導老師可以用新的 QR 碼再連結。";
+"student_unlink_text" = "App 會忘記你的身分。要再連結，請用自己的帳號登入，或向指導老師索取新的 QR 碼。";
 "student_unlink_title" = "取消連結這支手機？";
 "student_unlinked" = "這支手機已取消連結。";
 "student_visit_auto" = "未簽退";

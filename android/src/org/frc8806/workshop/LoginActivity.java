@@ -13,10 +13,12 @@ import org.frc8806.workshop.net.Api;
 import org.frc8806.workshop.net.Server;
 import org.frc8806.workshop.ui.Errors;
 import org.frc8806.workshop.ui.Ui;
+import org.json.JSONObject;
 
 /**
  * Sign in with your own account. Someone with a temporary password chooses their own here
- * before anything else.
+ * before anything else. A student's own login puts the app in student mode on this phone, as a
+ * mentor's QR code would.
  */
 public class LoginActivity extends BaseActivity {
     private LinearLayout column;
@@ -109,17 +111,28 @@ public class LoginActivity extends BaseActivity {
         busy = true;
         Ui.enable(button, false);
         showFormError(error, null);
-        Async.run(this, () -> api().login(username, password), session -> {
+        String device = deviceName();
+        Async.run(this, () -> api().login(username, password, device), session -> {
             busy = false;
             Ui.enable(button, true);
             Server.setLastUsername(this, username);
-            if (session.mustChangePassword) showPasswordForm(true);
+            if (session.student != null) openStudentMode(session.student);
+            else if (session.mustChangePassword) showPasswordForm(true);
             else openApp();
         }, failure -> {
             busy = false;
             Ui.enable(button, true);
             showFormError(error, Errors.message(this, failure));
         });
+    }
+
+    /** A student's own login: this phone is now linked to them. */
+    private void openStudentMode(JSONObject student) {
+        Server.setStudent(this, student);
+        LateNightJob.schedule(this); // their sign-ins, announcements and the mentors' answers
+        startActivity(new Intent(this, StudentActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        finish();
     }
 
     private void openApp() {
@@ -140,10 +153,12 @@ public class LoginActivity extends BaseActivity {
             if (busy || !form.valid()) return;
             busy = true;
             Ui.enable(save, false);
-            Async.run(this, () -> api().changePassword(form.current(), form.next()), session -> {
+            String device = deviceName();
+            Async.run(this, () -> api().changePassword(form.current(), form.next(), device), session -> {
                 busy = false;
                 toast(R.string.password_changed);
-                openApp();
+                if (session.student != null) openStudentMode(session.student);
+                else openApp();
             }, failure -> {
                 busy = false;
                 Ui.enable(save, true);

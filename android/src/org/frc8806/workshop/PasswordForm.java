@@ -6,15 +6,15 @@ import android.widget.TextView;
 
 import org.frc8806.workshop.ui.Ui;
 
-/** Current password, new password twice: for a temporary password and for Settings. */
-final class PasswordForm {
-    final LinearLayout view;
+/** Current password, new password twice: for a temporary password, Settings and a student's own login. */
+public final class PasswordForm {
+    public final LinearLayout view;
     private final Ui.Field current;
     private final Ui.Field next;
     private final Ui.Field again;
     private final TextView error;
 
-    PasswordForm(BaseActivity activity, boolean temporary) {
+    public PasswordForm(BaseActivity activity, boolean temporary) {
         int type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
         view = Ui.column(activity);
         current = new Ui.Field(activity, activity.getString(temporary ? R.string.password_temporary : R.string.password_current), "", type);
@@ -28,16 +28,16 @@ final class PasswordForm {
         view.addView(error, Ui.top(activity, 8));
     }
 
-    String current() {
+    public String current() {
         return current.edit.getText().toString();
     }
 
-    String next() {
+    public String next() {
         return next.edit.getText().toString();
     }
 
     /** Checks what can be checked here; the server checks the length. */
-    boolean valid() {
+    public boolean valid() {
         if (current().isEmpty() || next().isEmpty()) {
             showError(view.getContext().getString(R.string.password_missing));
             return false;
@@ -50,7 +50,7 @@ final class PasswordForm {
         return true;
     }
 
-    void showError(CharSequence message) {
+    public void showError(CharSequence message) {
         BaseActivity.showFormError(error, message);
     }
 }

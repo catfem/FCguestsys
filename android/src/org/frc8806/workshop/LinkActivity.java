@@ -2,9 +2,7 @@ package org.frc8806.workshop;
 
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -166,22 +164,5 @@ public class LinkActivity extends BaseActivity {
         close.setOnClickListener(v -> finish());
         buttons.addView(close, Ui.left(this, 12));
         column.addView(buttons, Ui.top(this, 28));
-    }
-
-    /** What the admin panel lists this phone as: the name its owner gave it, else the model. */
-    private String deviceName() {
-        String name = null;
-        try {
-            name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
-        } catch (RuntimeException ignored) {
-            // some phones do not let apps read it
-        }
-        if (name == null || name.trim().isEmpty()) {
-            String model = Build.MODEL == null ? "" : Build.MODEL;
-            String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
-            name = model.toLowerCase(java.util.Locale.ROOT).startsWith(maker.toLowerCase(java.util.Locale.ROOT)) ? model : maker + " " + model;
-        }
-        name = name.trim();
-        return name.length() > 80 ? name.substring(0, 80) : name;
     }
 }

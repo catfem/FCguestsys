@@ -9,6 +9,7 @@ import org.frc8806.workshop.R;
 import org.frc8806.workshop.Screen;
 import org.frc8806.workshop.StudentActivity;
 import org.frc8806.workshop.net.Api;
+import org.frc8806.workshop.net.ApiException;
 import org.frc8806.workshop.net.Json;
 import org.frc8806.workshop.net.Server;
 import org.frc8806.workshop.ui.Format;
@@ -21,9 +22,13 @@ import java.util.List;
 /**
  * The student's home: in or out (and since when), how many are in the workshop now, their hours
  * and points, their next classes, the newest announcements and the days they said they can't come.
+ * At the bottom, their own login (for the team website) and this phone.
  */
 public final class HomeTab extends Screen<JSONObject> {
     private final StudentActivity student;
+    /** Their own login, loaded once and again after a change; NONE on a server without logins. */
+    private volatile JSONObject login;
+    private static final JSONObject NONE = new JSONObject();
 
     public HomeTab(StudentActivity activity) {
         super(activity);
@@ -42,7 +47,19 @@ public final class HomeTab extends Screen<JSONObject> {
 
     @Override
     protected JSONObject fetch(Api api) throws Exception {
-        return api.studentHome();
+        JSONObject home = api.studentHome();
+        JSONObject own = login;
+        if (own == null) {
+            try {
+                own = api.studentLogin();
+            } catch (ApiException e) {
+                if (e.status != 404) throw e;
+                own = NONE; // an older server: no logins of their own
+            }
+            login = own;
+        }
+        if (own != NONE) home.put("login", own);
+        return home;
     }
 
     @Override
@@ -142,6 +159,16 @@ public final class HomeTab extends Screen<JSONObject> {
             body.addView(all, Ui.wrapTop(activity, 6));
         }
         student.markMessages(me.optInt("unread_messages") > 0);
+
+        // Their own login.
+        JSONObject own = home.optJSONObject("login");
+        if (own != null) {
+            Ui.addRule(body, 32);
+            add(LoginSection.view(student, own, () -> {
+                login = null;
+                reload();
+            }), 20);
+        }
 
         // This phone.
         Ui.addRule(body, 32);

@@ -68,7 +68,7 @@
 
     <!-- Sign in and passwords -->
     <string name="login_title">Sign in</string>
-    <string name="login_lede">Approve new members, keep the roster up to date and see every scan at the workshop.</string>
+    <string name="login_lede">Mentors see the workshop, the roster and every scan. Students see their own hours, classes and messages.</string>
     <string name="login_username">Username</string>
     <string name="login_password">Password</string>
     <string name="login_sign_in">Sign in</string>
@@ -651,10 +651,10 @@
     <string name="student_mentors">Mentors</string>
     <string name="student_unlink">Unlink this phone</string>
     <string name="student_unlink_title">Unlink this phone?</string>
-    <string name="student_unlink_text">The app forgets who you are. A mentor can link it again with a new QR code.</string>
+    <string name="student_unlink_text">The app forgets who you are. To link it again, sign in with your own login or ask a mentor for a new QR code.</string>
     <string name="student_unlinked">This phone is no longer linked.</string>
     <string name="student_gone_title">This phone was unlinked</string>
-    <string name="student_gone">A mentor unlinked this phone. Ask a mentor for a new QR code to link it again.</string>
+    <string name="student_gone">A mentor unlinked this phone, or your password was changed. Sign in with your own login, or ask a mentor for a new QR code.</string>
     <string name="student_off">Your profile is turned off for now. Ask a mentor.</string>
     <string name="student_offline">Cannot reach the server. This is what the phone saw last.</string>
     <string name="student_tab_home">Home</string>
@@ -663,6 +663,23 @@
     <string name="student_tab_messages">Messages</string>
     <string name="student_signed_in">Signed in %1$s</string>
     <string name="student_signed_out">Signed out %1$s</string>
+
+    <!-- A student's own login (student mode, home tab) -->
+    <string name="student_login_title">Your login</string>
+    <string name="student_login_none">Make a username and password of your own. With them you sign in on the team website, and in this app on another phone.</string>
+    <string name="student_login_text">Use it to sign in on the team website, and in this app on another phone.</string>
+    <string name="student_login_temporary">Your password is a temporary one from a mentor. Choose your own.</string>
+    <string name="student_login_username">Username: %1$s</string>
+    <string name="student_login_make">Make a login</string>
+    <string name="student_login_change_username">Change username</string>
+    <string name="student_login_new_username">New username</string>
+    <string name="student_login_username_rule">2–40 lowercase letters, digits, dots, dashes or underscores.</string>
+    <string name="student_login_password_again">Password again</string>
+    <string name="student_login_mismatch">The two passwords are not the same.</string>
+    <string name="student_login_password_first">Enter your current password.</string>
+    <string name="student_login_made">Your login is ready.</string>
+    <string name="student_login_username_changed">Username changed.</string>
+    <string name="student_login_password_changed">Password changed. Phones that signed in with the old one were signed out.</string>
     <string name="student_signed_out_mentor">Signed out by a mentor %1$s</string>
     <string name="student_signed_out_auto">You didn\'t sign out: the workshop signed you out at closing time (%1$s). That costs points.</string>
     <string name="student_now_title">In the workshop now</string>
