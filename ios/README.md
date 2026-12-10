@@ -39,8 +39,9 @@ turned on once (the phone restarts). If iOS says the developer is not trusted, o
 General → VPN & Device Management** and trust your Apple ID.
 
 Then open **8806 Workshop**, tap **Scan QR code** and scan the code from **Link my phone** in the
-admin panel (or a student's **Phones → Link a phone**). Linking, certificates and student mode work
-exactly as in the Android app: see [Linking with a QR code](../android/README.md#linking-with-a-qr-code).
+admin panel (or a student's **Phones → Link a phone**). A student with their own login can sign in
+with it instead. Linking, certificates and student mode work exactly as in the Android app: see
+[Linking with a QR code](../android/README.md#linking-with-a-qr-code).
 
 ## What it does
 
@@ -53,8 +54,8 @@ can do only what the account's role allows.
   unregistered faces (**Who is it?**), accounts, kiosk screens and System (workshop rules, exports,
   backups, server updates, maintenance).
 - **Student mode**, four tabs: Home, Calendar (with **I can't come**), Hours (weeks, points,
-  visits) and Messages (announcements and **Ask the mentors**). **Unlink this phone** is at the
-  bottom of Home.
+  visits) and Messages (announcements and **Ask the mentors**). **Your login** (make one, change
+  the username or password) and **Unlink this phone** are at the bottom of Home.
 - **iPhone and iPad extras**: Liquid Glass on iOS 26; the export ZIP and backups go to the share
   sheet (Files, AirDrop, another app); swipe a row for its actions (remove points, cancel a class
   for one day, delete an announcement); pull down to refresh any page; VoiceOver reads every

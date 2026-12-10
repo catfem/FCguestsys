@@ -162,6 +162,15 @@ final class AppState: ObservableObject {
         Task { await start() }
     }
 
+    /// A student signed in with their own login (or a mentor's QR code): this phone is theirs now.
+    func studentSignedIn(_ student: JSON) {
+        session = nil
+        Store.setStudent(student)
+        phase = .student
+        Alerts.schedule()
+        Alerts.askOnce()
+    }
+
     func signedIn(_ session: Session) {
         self.session = session
         Store.setStudent(nil)

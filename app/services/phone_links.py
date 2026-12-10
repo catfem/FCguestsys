@@ -199,6 +199,26 @@ class PhoneLinks:
         self.db.commit()
         return None, (link, token, person)
 
+    def sign_in(
+        self, person: Person, device_name: str, now: datetime | None = None
+    ) -> tuple[PhoneLink, str]:
+        """Link a phone to a student who signed in with their own login (no QR code)."""
+        if person.status != PersonStatus.ACTIVE:
+            raise ForbiddenError("This student is turned off.", "student_not_active")
+        now = now or utcnow()
+        token = secrets.token_urlsafe(32)
+        link = PhoneLink(
+            person_id=person.id,
+            token_hash=_hash(token),
+            name=device_name.strip()[:80] or "Phone",
+            created_by=None,  # their own login, not a mentor's QR code
+            created_at=now,
+            last_seen_at=now,
+        )
+        self.db.add(link)
+        self.db.commit()
+        return link, token
+
     # --------------------------------------------------------------- phones
     def student_for(
         self, token: str | None, now: datetime | None = None

@@ -1,11 +1,12 @@
-"""Admin panel sign-in: accounts with their own passwords (see services.accounts)."""
+"""Signing in: accounts with their own passwords (see services.accounts). Mentors and admins
+use the admin panel and the app; a student's own login opens the app's student mode."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
-from app.api.deps import AccountDep, DbDep, MentorDep, SettingsDep
-from app.models import Account
+from app.api.deps import AccountDep, DbDep, MentorDep, SessionAccountDep, SettingsDep
+from app.models import Account, AccountRole, Person
 from app.schemas import (
     Alerts,
     LoginRequest,
@@ -17,11 +18,14 @@ from app.schemas import (
     QrSignInOut,
     QrSignInStatus,
     SessionInfo,
+    UsernameChange,
 )
 from app.security import on_local_network
 from app.services.accounts import AccountService, is_placeholder
 from app.services.alerts import AlertService
 from app.services.errors import AuthenticationError, ForbiddenError, RateLimitedError
+from app.services.phone_links import STUDENT_COOKIE, STUDENT_COOKIE_MAX_AGE, PhoneLinks
+from app.services.student import StudentRecords
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -53,8 +57,40 @@ def _start_session(request: Request, account: Account, forget_on_close: bool | N
         request.session["tab"] = True  # app.main._Sessions leaves Max-Age off the cookie
 
 
+def _student_signin(
+    request: Request, response: Response, db, settings, account: Account, device_name: str | None
+) -> SessionInfo:
+    """A student signed in with their own login, in the app: link this phone to them (student
+    mode, the fc_student cookie). With a temporary password, only a session to change it."""
+    if device_name is None:
+        raise ForbiddenError(
+            "This is a student's login: sign in on the team website or in the app.",
+            "student_login",
+        )
+    AccountService(db, settings).can_sign_in(account)
+    if account.must_change_password:
+        _start_session(request, account, forget_on_close=False)
+        return _info(account)
+    person = db.get(Person, account.person_id)
+    _, token = PhoneLinks(db, settings).sign_in(person, device_name)
+    request.session.clear()  # student mode is the phone link, not an account session
+    response.set_cookie(
+        STUDENT_COOKIE,
+        token,
+        max_age=STUDENT_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+    info = _info(account)
+    info.student = StudentRecords(db, settings, person).me()
+    return info
+
+
 @router.post("/login")
-def login(body: LoginRequest, request: Request, db: DbDep, settings: SettingsDep) -> SessionInfo:
+def login(
+    body: LoginRequest, request: Request, response: Response, db: DbDep, settings: SettingsDep
+) -> SessionInfo:
     throttle = request.app.state.login_throttle
     client = _client_key(request)
     if throttle.is_blocked(client):
@@ -77,6 +113,8 @@ def login(body: LoginRequest, request: Request, db: DbDep, settings: SettingsDep
         )
 
     throttle.reset(client)
+    if account.role == AccountRole.STUDENT:
+        return _student_signin(request, response, db, settings, account, body.device_name)
     _start_session(request, account, body.forget_on_close)
     return _info(account)
 
@@ -103,13 +141,30 @@ def session(request: Request, db: DbDep) -> SessionInfo:
 
 @router.post("/password")
 def change_password(
-    body: PasswordChange, request: Request, account: AccountDep, db: DbDep, settings: SettingsDep
+    body: PasswordChange,
+    request: Request,
+    response: Response,
+    account: SessionAccountDep,
+    db: DbDep,
+    settings: SettingsDep,
 ) -> SessionInfo:
-    """Change your own password. Signs out your other sessions; this one stays signed in."""
+    """Change your own password. Signs out your other sessions; this one stays signed in. A
+    student who had a temporary password then gets student mode on this phone."""
     account = AccountService(db, settings).change_password(
         account, body.current_password, body.new_password
     )
+    if account.role == AccountRole.STUDENT and body.device_name is not None:
+        return _student_signin(request, response, db, settings, account, body.device_name)
     _start_session(request, account)
+    return _info(account)
+
+
+@router.post("/username")
+def change_username(
+    body: UsernameChange, request: Request, account: AccountDep, db: DbDep, settings: SettingsDep
+) -> SessionInfo:
+    """Choose another username for yourself; your password confirms it."""
+    account = AccountService(db, settings).change_username(account, body.username, body.password)
     return _info(account)
 
 

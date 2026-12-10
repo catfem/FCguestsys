@@ -65,7 +65,7 @@
 
     <!-- 登入與密碼 -->
     <string name="login_title">登入</string>
-    <string name="login_lede">核准新隊員、維護隊員名單，並查看工作室的每一筆辨識紀錄。</string>
+    <string name="login_lede">導師可以查看工作室、隊員名單與每一筆辨識紀錄；學生可以看自己的時數、課程與訊息。</string>
     <string name="login_username">使用者名稱</string>
     <string name="login_password">密碼</string>
     <string name="login_sign_in">登入</string>
@@ -141,6 +141,19 @@
     <string name="error_access_photo_not_found">這筆紀錄的照片已不再保留。</string>
     <string name="error_access_event_not_found">這筆紀錄已不存在。</string>
     <string name="error_not_a_kiosk_name">只有報到機辨識出的姓名可以標記為認錯人。</string>
+    <string name="error_card_id_taken">隊員名片 %1$s 已經是別人的了。</string>
+    <string name="error_invalid_input">這個要求不完整。</string>
+    <string name="error_no_member_card">你還沒有隊員名片。</string>
+    <string name="error_no_student_login">你還沒有登入帳號。</string>
+    <string name="error_no_workshop_record">這個帳號沒有對應的工作室紀錄。</string>
+    <string name="error_server_error">工作室伺服器無法回應。</string>
+    <string name="error_session_ended">請重新登入。</string>
+    <string name="error_student_has_login">%1$s 已經有登入帳號了。</string>
+    <string name="error_student_login">這是學生帳號，請在車隊網站或 App 登入。</string>
+    <string name="error_student_role_fixed">學生帳號不能改成其他種類的帳號，也不能轉給別人。請另外新增一個。</string>
+    <string name="error_unknown_call">網站要求了這台伺服器不認得的功能，請更新伺服器。</string>
+    <string name="error_website_not_set_up">請先設定網站連線。</string>
+    <string name="error_website_url">請輸入網站網址，以 https:// 開頭。</string>
     <string name="error_adjustment_not_found">這筆加減分已不存在。</string>
     <string name="error_face_registered">這張臉已登錄為「%1$s」。</string>
     <string name="error_member_id_taken">編號 %1$s 已被使用。</string>
@@ -158,8 +171,8 @@
     <string name="error_link_code_invalid">這個 QR 碼已經用過或已過期，請重新產生一個。</string>
     <string name="error_link_code_not_found">這個 QR 碼已不存在。</string>
     <string name="error_account_disabled">這個帳號已停用。</string>
-    <string name="error_not_a_student">這裡只能連結學生的手機；指導老師請連結自己的帳號。</string>
-    <string name="error_student_not_active">請先核准或啟用這位學生，再連結手機。</string>
+    <string name="error_not_a_student">只有學生可以連結學生手機或取得學生帳號；指導老師請使用自己的帳號。</string>
+    <string name="error_student_not_active">請先核准或啟用這位學生。</string>
     <string name="error_phone_not_linked">這支手機沒有連結到任何學生。</string>
     <string name="error_class_not_found">這堂課已經不存在。</string>
     <string name="error_class_times">課程的結束時間必須晚於開始時間，且在同一天。</string>
@@ -635,10 +648,10 @@
     <string name="student_mentors">指導老師</string>
     <string name="student_unlink">取消連結這支手機</string>
     <string name="student_unlink_title">取消連結這支手機？</string>
-    <string name="student_unlink_text">App 會忘記你的身分。指導老師可以用新的 QR 碼再連結。</string>
+    <string name="student_unlink_text">App 會忘記你的身分。要再連結，請用自己的帳號登入，或向指導老師索取新的 QR 碼。</string>
     <string name="student_unlinked">這支手機已取消連結。</string>
     <string name="student_gone_title">這支手機已取消連結</string>
-    <string name="student_gone">指導老師已取消連結這支手機。請向指導老師索取新的 QR 碼再連結。</string>
+    <string name="student_gone">指導老師取消了這支手機的連結，或你的密碼已更改。請用自己的帳號登入，或向指導老師索取新的 QR 碼。</string>
     <string name="student_off">你的資料目前已停用，請詢問指導老師。</string>
     <string name="student_offline">無法連線到伺服器，以下是這支手機上次看到的資料。</string>
     <string name="student_tab_home">首頁</string>
@@ -647,6 +660,23 @@
     <string name="student_tab_messages">訊息</string>
     <string name="student_signed_in">%1$s 簽到</string>
     <string name="student_signed_out">%1$s 簽退</string>
+
+    <!-- 學生自己的登入帳號（學生模式首頁） -->
+    <string name="student_login_title">你的登入帳號</string>
+    <string name="student_login_none">設定自己的帳號和密碼，就能登入隊伍網站，也能在其他手機上登入這個 App。</string>
+    <string name="student_login_text">可以用來登入隊伍網站，也能在其他手機上登入這個 App。</string>
+    <string name="student_login_temporary">你的密碼是指導老師給的臨時密碼，請改成你自己的密碼。</string>
+    <string name="student_login_username">帳號：%1$s</string>
+    <string name="student_login_make">建立登入帳號</string>
+    <string name="student_login_change_username">更改帳號</string>
+    <string name="student_login_new_username">新帳號</string>
+    <string name="student_login_username_rule">2–40 個小寫英文字母、數字、點、連字號或底線。</string>
+    <string name="student_login_password_again">再輸入一次密碼</string>
+    <string name="student_login_mismatch">兩次輸入的密碼不一樣。</string>
+    <string name="student_login_password_first">請輸入目前的密碼。</string>
+    <string name="student_login_made">登入帳號已建立。</string>
+    <string name="student_login_username_changed">帳號已更改。</string>
+    <string name="student_login_password_changed">密碼已更改。用舊密碼登入的手機都已登出。</string>
     <string name="student_signed_out_mentor">%1$s 由指導老師幫你簽退</string>
     <string name="student_signed_out_auto">你沒有簽退：工作室在關門時間（%1$s）幫你簽退，會扣積分。</string>
     <string name="student_now_title">現在在工作室</string>
@@ -738,7 +768,7 @@
 
     <!-- 學生頁面上的手機 -->
     <string name="phones_title">手機</string>
-    <string name="phones_help">連結的手機會以學生模式為這位學生開啟 App。更多學生功能即將推出。</string>
+    <string name="phones_help">連結的手機會以學生模式為這位學生開啟 App，顯示他的時數、課程和訊息。有登入帳號的學生也可以自己在 App 登入。</string>
     <string name="phones_none">尚未連結手機。</string>
     <string name="phones_link">連結手機</string>
     <string name="phones_not_active">請先把這位學生設為「啟用」，再連結手機。</string>

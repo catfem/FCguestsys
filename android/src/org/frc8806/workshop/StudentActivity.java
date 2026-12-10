@@ -22,7 +22,8 @@ import org.frc8806.workshop.ui.Ui;
 import java.time.LocalDate;
 
 /**
- * Student mode: the app on a student's own phone, linked by a mentor's QR code. Four tabs: home
+ * Student mode: the app on a student's own phone, linked by a mentor's QR code or by the student
+ * signing in with their own login. Four tabs: home
  * (in or out, how many are in, hours, points, next classes, announcements), the calendar with
  * their classes and "I can't come", hours with visits and points, and messages (announcements and
  * their conversation with the mentors). It never opens the admin screens, and only ever shows the
@@ -187,13 +188,16 @@ public class StudentActivity extends BaseActivity {
         column.addView(Ui.title(this, getString(R.string.student_gone_title), 30), Ui.top(this, 8));
         column.addView(Ui.body(this, getString(R.string.student_gone)), Ui.top(this, 12));
         LinearLayout buttons = Ui.row(this);
-        TextView scan = Ui.button(this, getString(R.string.scan_qr), Ui.Tone.ACCENT);
+        TextView signIn = Ui.button(this, getString(R.string.login_sign_in), Ui.Tone.ACCENT);
+        signIn.setOnClickListener(v -> signIn(0));
+        buttons.addView(signIn);
+        TextView scan = Ui.button(this, getString(R.string.scan_qr), Ui.Tone.NEUTRAL);
         scan.setOnClickListener(v -> startActivity(new Intent(this, ScanActivity.class)));
-        buttons.addView(scan);
-        TextView settings = Ui.button(this, getString(R.string.settings), Ui.Tone.NEUTRAL);
-        settings.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
-        buttons.addView(settings, Ui.left(this, 12));
+        buttons.addView(scan, Ui.left(this, 12));
         column.addView(buttons, Ui.top(this, 24));
+        TextView settings = Ui.button(this, getString(R.string.settings), Ui.Tone.QUIET);
+        settings.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
+        column.addView(settings, Ui.wrapTop(this, 12));
         Ui.padForSystemBars(column, true, true);
         setContentView(column);
     }

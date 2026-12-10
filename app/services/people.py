@@ -15,6 +15,8 @@ from app.core.imaging import InvalidImageError, encode_jpeg
 from app.models import (
     AccessEvent,
     AccessPhoto,
+    Account,
+    AccountRole,
     Direction,
     FaceSample,
     Person,
@@ -262,6 +264,10 @@ class PeopleService:
         data = changes.model_dump(exclude_unset=True)
         if "member_id" in data and data["member_id"] != person.member_id:
             self._ensure_member_id_free(data["member_id"])
+        if data.get("card_id") and data["card_id"] != person.card_id:
+            self._ensure_card_id_free(data["card_id"])
+        if "card_id" in data and data["card_id"] != person.card_id:
+            person.card_status = None  # a new card: they choose again whether it shows status
 
         person_type = data.get("person_type", person.person_type)
         if "role" in data or "person_type" in data:
@@ -304,6 +310,12 @@ class PeopleService:
     def delete(self, person_id: int) -> None:
         person = self.get(person_id)
         forget_photos_of(self.db, person.id)
+        # Their own login goes with them (a mentor's account linked to them only loses the link).
+        self.db.execute(
+            delete(Account).where(
+                Account.person_id == person.id, Account.role == AccountRole.STUDENT
+            )
+        )
         self.db.delete(person)
         self.db.commit()
         self.faces.index.remove_person(person_id)
@@ -388,6 +400,12 @@ class PeopleService:
         )
         numbers = [int(m[len(prefix) :]) for m in taken if m and m[len(prefix) :].isdigit()]
         return f"{prefix}{max(numbers, default=0) + 1:02d}"
+
+    def _ensure_card_id_free(self, card_id: str) -> None:
+        if self.db.scalar(select(Person.id).where(Person.card_id == card_id)):
+            raise ConflictError(
+                f"The member card {card_id} is someone else's.", "card_id_taken", card_id=card_id
+            )
 
     def _ensure_member_id_free(self, member_id: str | None) -> None:
         if member_id and self.db.scalar(select(Person.id).where(Person.member_id == member_id)):

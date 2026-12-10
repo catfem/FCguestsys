@@ -11,7 +11,7 @@ extension Notification.Name {
 struct Session: Equatable, Sendable {
     let username: String
     let displayName: String
-    let role: String // admin, mentor or viewer
+    let role: String // admin, mentor, viewer or student (only while choosing a password)
     let mustChangePassword: Bool
 
     init(_ json: JSON) {
@@ -25,6 +25,13 @@ struct Session: Equatable, Sendable {
     /// Mentors and admins change things; viewers only look.
     var canEdit: Bool { role == "admin" || role == "mentor" }
     var isAdmin: Bool { role == "admin" }
+}
+
+/// What signing in gave: the account's session or, for a student's own login, the student this
+/// phone is now linked to (student mode is the phone's link, not an account session).
+enum SignIn: Sendable {
+    case account(Session)
+    case student(JSON)
 }
 
 /// A file from the server, with the name it suggests.
@@ -134,12 +141,28 @@ final class API: @unchecked Sendable {
 
     // MARK: - signing in
 
-    @discardableResult
-    func login(_ username: String, _ password: String) async throws -> Session {
-        let info = try await object("POST", "/api/auth/login", ["username": username, "password": password])
+    /// Sign in. `deviceName` is what the admin panel lists this phone as: a student's own login
+    /// links the phone to them (student mode), as a mentor's QR code would.
+    func login(_ username: String, _ password: String, deviceName: String) async throws -> SignIn {
+        signedIn(try await object("POST", "/api/auth/login",
+                                  ["username": username, "password": password, "device_name": deviceName]))
+    }
+
+    /// A temporary password: choose your own. A student then gets student mode on this phone.
+    func choosePassword(current: String, next: String, deviceName: String) async throws -> SignIn {
+        signedIn(try await object("POST", "/api/auth/password",
+                                  ["current_password": current, "new_password": next, "device_name": deviceName]))
+    }
+
+    private func signedIn(_ info: JSON) -> SignIn {
+        if info["student"].isObject {
+            Cookies.shared.clearSession() // student mode is the student cookie
+            setSession(nil)
+            return .student(info["student"])
+        }
         let session = Session(info)
         setSession(session)
-        return session
+        return .account(session)
     }
 
     /// Who is signed in, or nil when nobody is.
@@ -245,6 +268,21 @@ final class API: @unchecked Sendable {
     }
 
     func studentRemoveAbsence(_ id: Int) async throws { try await delete("/api/student/absences/\(id)") }
+
+    /// The student's own login: {"username" (nil: none yet), "must_change_password"}.
+    func studentLogin() async throws -> JSON { try await get("/api/student/login") }
+
+    /// The student makes their own login, for the team website and for signing in on another phone.
+    func studentMakeLogin(username: String, password: String) async throws -> JSON {
+        try await object("POST", "/api/student/login", ["username": username, "password": password])
+    }
+
+    /// Another username or password (nil: keep it), confirmed by the current password. A new
+    /// password signs out the student's other phones that signed in with the old one.
+    func studentChangeLogin(current: String, username: String?, newPassword: String?) async throws -> JSON {
+        try await object("PATCH", "/api/student/login",
+                         body(["current_password": current, "username": username, "new_password": newPassword]))
+    }
 
     func studentUnlink() async throws {
         try await call("POST", "/api/student/unlink")

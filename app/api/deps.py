@@ -72,8 +72,9 @@ CorrectionsDep = Annotated[Corrections, Depends(get_corrections)]
 CapturesDep = Annotated[CaptureService, Depends(get_capture_service)]
 
 
-def current_account(request: Request, db: DbDep) -> Account:
-    """The signed-in account. A changed password, role or status ends older sessions."""
+def session_account(request: Request, db: DbDep) -> Account:
+    """Whoever is signed in, students' own logins too (only /api/auth uses this directly). A
+    changed password, role or status ends older sessions."""
     account_id = request.session.get("account")
     account = db.get(Account, account_id) if isinstance(account_id, int) else None
     if (
@@ -83,6 +84,19 @@ def current_account(request: Request, db: DbDep) -> Account:
     ):
         request.session.clear()
         raise AuthenticationError("Admin login required")
+    return account
+
+
+SessionAccountDep = Annotated[Account, Depends(session_account)]
+
+
+def current_account(account: SessionAccountDep) -> Account:
+    """The signed-in mentor, admin or viewer. A student's own login never gets past this: it is
+    for the team website and the app's student mode, not the admin panel."""
+    if account.role == AccountRole.STUDENT:
+        raise ForbiddenError(
+            "This is a student's login: it is for the team website and the app.", "student_login"
+        )
     return account
 
 

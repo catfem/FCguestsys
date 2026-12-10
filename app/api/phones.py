@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.auth import _client_key, _info, _start_session
 from app.api.deps import AccountDep, AdminDep, DbDep, PeopleDep, SettingsDep, require_account
-from app.models import Person, utcnow
+from app.models import AccountRole, Person, utcnow
 from app.schemas import (
+    AccountOut,
+    AccountWithPassword,
     LinkCodeOut,
     LinkCodeStatus,
     LinkRequest,
@@ -15,9 +17,14 @@ from app.schemas import (
     MessageIn,
     MessageOut,
     PhoneLinkOut,
+    StudentLogin,
+    StudentLoginAdmin,
+    StudentLoginChange,
+    StudentLoginCreate,
     StudentMe,
     StudentMessages,
 )
+from app.services.accounts import AccountService
 from app.services.errors import AuthenticationError, RateLimitedError
 from app.services.messages import MessageService
 from app.services.phone_links import (
@@ -132,6 +139,55 @@ def student_send(body: MessageIn, request: Request, db: DbDep, settings: Setting
     return MessageOut.model_validate(MessageService(db, settings).student_sends(person, body.body))
 
 
+# ------------------------------------- a student's own login (the website and the app)
+def _login_out(account) -> StudentLogin:
+    if account is None:
+        return StudentLogin()
+    return StudentLogin(
+        username=account.username, must_change_password=account.must_change_password
+    )
+
+
+@router.get("/api/student/login")
+def student_login(request: Request, db: DbDep, settings: SettingsDep) -> StudentLogin:
+    """The username of the student's own login, if they made one."""
+    _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    return _login_out(AccountService(db, settings).student_login(person.id))
+
+
+@router.post("/api/student/login", status_code=201)
+def make_student_login(
+    body: StudentLoginCreate, request: Request, db: DbDep, settings: SettingsDep
+) -> StudentLogin:
+    """A student makes their own login from their linked phone: a username and password of their
+    choice, for the team website and for signing the app in again later."""
+    _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    account, _ = AccountService(db, settings).create(
+        body.username, "", AccountRole.STUDENT, person.id, password=body.password
+    )
+    return _login_out(account)
+
+
+@router.patch("/api/student/login")
+def change_student_login(
+    body: StudentLoginChange, request: Request, db: DbDep, settings: SettingsDep
+) -> StudentLogin:
+    """Another username or password for the student's own login (the current password first).
+    A new password signs out the student's other phones that signed in with the old one."""
+    link, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    accounts = AccountService(db, settings)
+    account = accounts.student_login(person.id)
+    if account is None:
+        raise AuthenticationError("You have no login yet.", "no_student_login")
+    if body.username is not None:
+        account = accounts.change_username(account, body.username, body.current_password)
+    if body.new_password:
+        account = accounts.change_password(
+            account, body.current_password, body.new_password, keep_phone=link.id
+        )
+    return _login_out(account)
+
+
 @router.post("/api/student/unlink", status_code=204)
 def student_unlink(request: Request, db: DbDep, settings: SettingsDep) -> Response:
     """The student unlinks this phone themselves."""
@@ -170,6 +226,37 @@ def student_phones(
 ) -> list[PhoneLinkOut]:
     people.get(person_id)  # 404 for someone who does not exist
     return [PhoneLinkOut.model_validate(p) for p in PhoneLinks(db, settings).phones(person_id)]
+
+
+@admin_router.get("/people/{person_id}/login")
+def student_login_admin(
+    person_id: int, people: PeopleDep, db: DbDep, settings: SettingsDep, _: AdminDep
+) -> StudentLoginAdmin:
+    """The student's own login for the team website and the app, if they have one (admins)."""
+    people.get(person_id)
+    account = AccountService(db, settings).student_login(person_id)
+    if account is None:
+        return StudentLoginAdmin()
+    return StudentLoginAdmin(
+        account_id=account.id,
+        username=account.username,
+        must_change_password=account.must_change_password,
+        is_active=account.is_active,
+        last_login_at=account.last_login_at,
+    )
+
+
+@admin_router.post("/people/{person_id}/login", status_code=201)
+def give_student_login(
+    person_id: int, people: PeopleDep, db: DbDep, settings: SettingsDep, _: AdminDep
+) -> AccountWithPassword:
+    """A login for the student, with a temporary password they change when they first sign in
+    (on the team website or in the app). The username is made from their name."""
+    person = people.get(person_id)
+    account, password = AccountService(db, settings).create("", "", AccountRole.STUDENT, person.id)
+    return AccountWithPassword(
+        account=AccountOut.model_validate(account), temporary_password=password
+    )
 
 
 @admin_router.delete("/people/{person_id}/phones/{link_id}", status_code=204)

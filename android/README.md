@@ -49,11 +49,17 @@ on request.
   whatever your role. Show this code only to your own phone: whoever scans it is signed in as you.
 - **A student's phone.** A mentor opens the student's page (admin panel or app) → **Phones** →
   **Link a phone**, and the student scans that code with the app on their phone. The app opens in
-  **student mode** (below). Student mode has no account and never opens the admin screens. The
-  student must be *Active*; a student can have more than one phone.
+  **student mode** (below), which never opens the admin screens. The student must be *Active*; a
+  student can have more than one phone.
+- **A student's own login.** A student with a login (made by an admin on their page, or by
+  themselves in student mode: Home → **Your login**) can instead type it on the app's sign-in
+  screen. The server links that phone the same way and the app opens in student mode, with no
+  account session. A temporary password from an admin is changed first, on the same screen.
 - **Unlinking.** The student's page lists their phones (when linked, by whom, last used), each with
   **Unlink**. The student can also unlink in the app. An unlinked phone, or one whose student was
-  turned off, says so the next time the app opens.
+  turned off, says so the next time the app opens and offers **Sign in** and **Scan QR code**. A
+  new password signs out the other phones that signed in with the old one; phones linked with a
+  QR code stay linked.
 
 Phone camera apps can open these QR codes too (`fcguestsys://link?...`); the app then shows the
 server and asks before linking. It also asks before switching a phone from one server to another.
@@ -70,7 +76,8 @@ A student's phone shows only their own records, in four tabs:
 - **Home**: in or out, and their last sign-in or sign-out (which door; red when the workshop signed
   them out at closing time); how many students, mentors and guests are in now; their hours today,
   this week and this season, and their points; their next classes; the days they can't come; the
-  newest announcements. The app updates and **Unlink this phone** are at the bottom.
+  newest announcements. At the bottom: **Your login** (make a username and password, or change
+  either; the same login works on the team website), the app updates and **Unlink this phone**.
 - **Calendar**: the month with their team's classes as small squares (blue: came, red: missed,
   white: coming up, grey: can't come or cancelled), a bar on the days they were in, and team days in
   a lighter shade. Tap a day for its classes (late, left early, the mentors' note) and **I can't

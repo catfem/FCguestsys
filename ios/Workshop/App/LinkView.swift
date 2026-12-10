@@ -82,11 +82,7 @@ struct LinkView: View {
     private func linked(_ result: JSON) {
         dismiss()
         if result["mode"].text == "student" {
-            Store.setStudent(result["student"])
-            state.session = nil
-            state.phase = .student
-            Alerts.schedule()
-            Alerts.askOnce()
+            state.studentSignedIn(result["student"])
         } else if let session = API.shared.session {
             state.toast(L("link_signed_in", session.name))
             state.signedIn(session)

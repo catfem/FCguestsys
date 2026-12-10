@@ -112,8 +112,27 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   mentor's or admin's app approves; only the page holding the request's secret gets the session.
 - **Phones**: a QR code (`fcguestsys://link?s=<server>&t=<code>[&p=<cert pin>]`, one-time, 10 min,
   stored hashed) signs the app in as an account, or links a student's phone (student mode, a
-  long-lived HTTP-only cookie). The apps load a person's photos only when "Show photos" is tapped. Students message mentors from the app. A mentor's app checks
+  long-lived HTTP-only cookie). A student's own login does the same from the sign-in screen: the apps
+  send `device_name` with `/api/auth/login` (and with `/api/auth/password` after a temporary
+  password), and the server links that phone (`PhoneLink.created_by` null) instead of starting a
+  session. The apps load a person's photos only when "Show photos" is tapped. Students message mentors from the app. A mentor's app checks
   `GET /api/auth/alerts` every 15 minutes (`LateNightJob`) for closing-time notifications.
+- **Students' own logins** (`AccountRole.STUDENT`, `Account.person_id`): made by an admin (the
+  student's page, or every student at once, `POST /api/admin/accounts/students`) with a temporary
+  password, or by the student in student mode (`/api/student/login`; the apps' Home → Your login).
+  They work in the apps (student mode) and on the team website, never in the admin panel
+  (`AccountDep` refuses them, 403 `student_login`; `SessionAccountDep` lets them choose a password).
+  A new password ends the phone sign-ins made with the old one (`AccountService._end_phone_sign_ins`,
+  keeping the phone that asked and QR-linked phones); a reset, turning off or deleting ends them all.
+- **Team website** (`catfem/8806web`: a Cloudflare Worker with a Durable Object, `worker/hub.js`):
+  people sign in there with their account here and see what student mode shows, messages included.
+  `services/website_link.py` keeps one outbound WebSocket to `wss://<site>/api/hub/link` (header
+  `Authorization: Workshop <ts>.<hex HMAC-SHA256(key, "8806-link:<ts>")>`; the key is in the
+  `website_link` table and is the Worker's `WORKSHOP_KEY` secret) and runs the calls in
+  `services/website.py` (`METHODS`), each after sign-in naming the account and its `session_version`.
+  The website keeps no personal data, only session hashes and opt-in member-card statuses, and never
+  proxies to this server, so it has no Cloudflare 530: while the link is down its sign-in page says
+  sign-in isn't available. Set up in System → Team website (`/api/admin/website`).
 - **Classes** (`TeamClass`, once or weekly until a date, for some subteams or every team;
   `ClassSkip` cancels one day): set on the admin calendar. Attendance is worked out, never stored:
   a student of the class's teams came if signed in during it (late or left early past
@@ -162,7 +181,8 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   `presence.py` (late nights), `ledger.py` (points, the calendar), `classes.py` (classes, their
   attendance, absences), `announcements.py`, `student.py` (everything a student's phone reads),
   `phone_links.py`, `qr_signin.py`, `corrections.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
-  `backup.py`. `ledger.py` imports `classes.py` inside functions (it imports ledger's `LocalTime`).
+  `backup.py`, `website.py` (what the team website may ask) and `website_link.py` (its WebSocket).
+  `ledger.py` imports `classes.py` inside functions (it imports ledger's `LocalTime`).
 - Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is cached
   with `lru_cache`, so scripts and CLIs construct `Settings()` themselves. Defaults worth knowing:
   `FC_ADMIN_PASSWORD` is `admin`, `FC_KIOSK_ACCESS` is `open`, the season starts 1 September unless
@@ -216,7 +236,10 @@ documentation ranges, so it is not used).
 - `/docs`, `/redoc` and `/openapi.json` are served only on the local network. HSTS is sent only on the
   `FC_PUBLIC_URL` host, never on the LAN, where `--https` uses a self-signed certificate.
 - Sign-in is throttled per client address (5 failures per 5 min, shared by `/api/auth/link`).
+  Sign-ins from the team website are throttled per visitor address and username (`web:` keys).
   Security headers and CSP (`script-src 'self'`, no inline scripts) are in `SECURITY_HEADERS`.
+- The team website link is outbound only: this server dials the website, and nothing here listens for
+  it. Turning the link off in the admin panel closes it.
 - Known limits: the per-address throttle doesn't stop guessing from many addresses (Cloudflare Access
   on `/admin` and `/api/admin` is the suggested second lock). In Docker with cloudflared in another
   container, all tunnel visitors share one address for the throttle.
@@ -312,12 +335,10 @@ checks the `install.ps1` signature.
 
 `docs/plans/` holds ideas written down but not built.
 
-- `shared-hub.md` (next big piece): a hub on the team's own Cloudflare account (Worker, D1, a Durable
-  Object) owns accounts, people and member cards for both this system and the website
-  (`catfem/8806web`, whose `docs/ROADMAP.md` plans the same). The workshop PC opens one WebSocket to it
-  (outbound, numbered outboxes on both sides). Each kind of data has one owner; faces never leave the
-  workshop server. Students sign up with a join code instead of a mentor's QR code. No Supabase or other
-  hosted services.
+- `shared-hub.md` (first part built): accounts stay on this server; the website's hub only relays
+  over the outbound WebSocket (see *Team website* above). Still a plan: people and member cards owned
+  by the hub, numbered outboxes so changes made while the workshop is off are not lost, and students
+  signing up with a join code. No Supabase or other hosted services.
 - `rooms-and-map.md` (on hold): floor plans, rooms and room cameras that record who goes into a
   specific room (`RoomVisit`, apart from `AccessEvent`). Classes are not part of it any more. Already
   done from it: several named cameras per kiosk, a kiosk at each door, paired screens' cameras on the
@@ -338,4 +359,11 @@ the student app's four tabs and its sign-in and announcement notifications; clas
 app's day screen. The latest app release was v2.3.48. Then (one branch): model downloads past
 certificate errors, the Cloudflare 1003 diagnosis in `tunnel.py` (quick tunnels over HTTP/2, a
 watch on the address, a quick-address message in the apps), the server's self-update, and the
-iOS app.
+iOS app (#29). #30, iOS ready for TestFlight and the privacy policy in both apps. #31, iOS
+screenshots wait for each screen's data. #32, quick tunnels only when `.env` allows them. #33 to #35,
+recognition and tunnel fixes (learning from matches of 0.60 up, finding the tunnel token). #36,
+people and photos admin-only, QR sign-in for the admin panel, tab sessions, photos on demand. #37,
+fewer wrong names (two scans agree, look-alikes, the access log's photo and "Not them?"). #38,
+students' own logins, the link to the team website (with catfem/8806web#30, its sign-in page and
+hub), and the apps signing students in to student mode. The latest app releases were v2.3.63
+(Android) and ios-v1.0.31.
