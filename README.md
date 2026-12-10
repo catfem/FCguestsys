@@ -322,7 +322,8 @@ it lets the app run in the background, so they can come late ([what iOS allows](
 Each code works once, for 10 minutes; the panel shows when it was used, and on which phone. See the
 [Android README](android/README.md#linking-with-a-qr-code).
 
-**Student mode.** A student's own phone shows only their own records, in four tabs:
+**Student mode.** A student's own phone shows only their own records, in four tabs. A phone gets
+there from a mentor's QR code, or by signing in with the student's own login (below):
 
 - **Home**: in or out (and when they last signed in or out, at which door), how many students,
   mentors and guests are in the workshop now, their hours today, this week and this season, their
@@ -347,6 +348,37 @@ wrote"*, *"Ms. Chen answered"*), and *Seen* under a message means the other side
 View-only accounts do not see messages. A student can send 10 messages in 10 minutes, each up to
 1,000 characters. Deleting a student deletes their messages.
 
+**Students' own logins.** A student can have a username and password of their own, for the team
+website and the app. An admin makes one on the student's page (**Login → Make a login**) or for every
+student at once (**Accounts → Logins for every student**, with a list of the temporary passwords to
+hand out), or the student makes one in student mode (**Home → Your login**). The student chooses their
+own password the first time they sign in, and can change the username and the password later, in the
+app or on the website. Signing in to the app with it opens student mode on that phone, as a QR code
+would; it never opens the admin panel. A new password signs out the student's other phones that signed
+in with the old one, while phones linked by a mentor's QR code stay linked. Resetting the password or
+turning the login off signs out every phone that signed in with it.
+
+**The team website.** Team members can also sign in on the team website
+([catfem/8806web](https://github.com/catfem/8806web), *Team sign-in*) with the same login, and see what
+student mode shows: their hours, visits and points, the calendar with their classes and *I can't come*,
+announcements, and their conversation with the mentors. They can change their username and password
+there, and turn on a line on their member card that says whether they are in the workshop now.
+Accounts and records stay on this server; the website keeps no passwords, hours or names. This server
+opens one WebSocket to the website (`wss://<site>/api/hub/link`), so nothing here has to be opened to
+the internet, and answers the website's requests over it; the website only passes them on. While this
+server is off or unreachable, the website's sign-in page says sign-in isn't available right now and
+checks again every 30 seconds. To set it up, as an admin:
+
+1. Admin panel → **System → Team website**: check the address (`https://8806web.ctze.workers.dev`
+   by default) and save. That makes the link key; copy it.
+2. In Cloudflare: **Workers & Pages → the website → Settings → Variables and Secrets → Add**, type
+   *Secret*, name `WORKSHOP_KEY`, the key as its value (or `npx wrangler secret put WORKSHOP_KEY` in the
+   website's folder).
+3. Back in the admin panel, turn on **Let people sign in on the website** and save. The state changes to
+   *Connected* within a minute.
+
+**New key** makes another key at once (the old one stops working), for when it may have leaked.
+
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
 | Role | Can |
@@ -354,6 +386,7 @@ View-only accounts do not see messages. A student can send 10 messages in 10 min
 | **Admin** | Everything, plus people and their face photos (adding, changing, approving, deleting, saved faces, students' phones), accounts, kiosk screens, clearing the log and maintenance |
 | **Mentor** | Run the workshop: sign people in and out, hours, points, team days, classes, announcements and messages. People and their photos are read only |
 | **Viewer** | See every page and download exports, but change nothing (a parent rep, a teacher checking hours) |
+| **Student** | Only their own records, in the app (student mode) and on the team website; never the admin panel (see *Students' own logins*) |
 
 Admins add accounts under *Accounts*. Each new account gets a temporary password, which the person
 replaces at their first sign-in. Resetting a password, changing a role or turning an account off signs
@@ -1104,9 +1137,9 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `GET` | `/api/kiosk/cameras` | – | This screen's cameras: `managed` (a paired screen), `device` (its name), `cameras` (`key`, `label`, `name`, `mode` `kiosk`/`in`/`out`, `used`) |
 | `POST` | `/api/kiosk/cameras/report` | – | `{"webcams": [{key, label}], "using": [...]}`: the webcams a paired screen sees and uses. A screen with no cameras set up yet keeps the ones it uses; after that a report only adds webcams. Unpaired kiosks store nothing |
 | `PUT` | `/api/kiosk/cameras` | paired screen | `{"cameras": [{key, label, name, mode, used}]}`: the kiosk's own **Cameras** choice (1 to 4 used) |
-| `POST` | `/api/auth/login` · `/logout` | – | Admin session. `forget_on_close: true` (the admin panel) makes the cookie end with the browser |
+| `POST` | `/api/auth/login` · `/logout` | – | Admin session. `forget_on_close: true` (the admin panel) makes the cookie end with the browser. A student's own login needs `device_name` (the apps send it) and links that phone instead: student mode, the student in `student`; without it, 403 `student_login` |
 | `GET` | `/api/auth/session` | – | Who is signed in: username, name, role, whether the password must change |
-| `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions) |
+| `POST` | `/api/auth/password` | account | Change your own password (ends your other sessions). A student with a temporary password who sends `device_name` then gets student mode on that phone |
 | `POST` | `/api/auth/link-code` | account | A QR code that signs a phone in as you: `payload`, `server`, `expires_in` |
 | `GET` | `/api/auth/link-code/{id}` | account | Whether a code you showed was used (`used`, `expired`, `device_name`) |
 | `POST` | `/api/auth/link` | – | The app uses a code (`code`, `device_name`): signed in as the account, or the student's phone cookie (student mode). Throttled like sign-in |
@@ -1124,9 +1157,14 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `DELETE` | `/api/student/absences/{id}` | student's phone | They can come after all |
 | `GET/POST` | `/api/student/messages` | student's phone | The conversation with the mentors (reading marks their answers read) / write to them: `{"body"}`, up to 1,000 characters, 10 per 10 minutes |
 | `POST` | `/api/student/unlink` | student's phone | The student unlinks their phone |
+| `GET/POST/PATCH` | `/api/student/login` | student's phone | Their own login (`username`, null when none yet; `must_change_password`) / make one: `{"username", "password"}` / change it: `{"current_password", "username", "new_password"}` (a new password signs out their other phones that signed in with the old one) |
 | `POST` | `/api/admin/people/{id}/link-code` | admin role | A QR code that links an active student's phone |
 | `GET` | `/api/admin/people/{id}/phones` | admin | The phones linked to a student |
 | `DELETE` | `/api/admin/people/{id}/phones/{link}` | admin role | Unlink one |
+| `GET/POST` | `/api/admin/people/{id}/login` | admin role | A student's own login (`username`, `last_login_at`, …) / make one, with a temporary password and a username made from their name |
+| `POST` | `/api/admin/accounts/students` | admin role | A login for every active student without one; the answer has the temporary passwords, once |
+| `GET/PUT` | `/api/admin/website` | admin role | The link to the team website: `url`, `enabled`, `key`, `status` (connected or not, since when, requests answered, the last error) / save `{"url", "enabled"}` |
+| `POST` | `/api/admin/website/key` | admin role | A new link key; the old one stops working at once |
 | `GET` | `/api/admin/messages` | mentor | Every student's conversation, newest first, with unread counts |
 | `GET/POST` | `/api/admin/people/{id}/messages` | mentor | One student's conversation (reading marks the student's messages read) / answer: `{"body"}`, signed with your name |
 | `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |
@@ -1283,6 +1321,14 @@ Keep it true when the system changes what it stores.
   points, classes, the days they can't come, their messages), the announcements for their team, and
   how many people are in, never another student's name or records; mentors see every linked phone
   and can unlink it, and turning the student off locks it out.
+- **The team website** never sees a password hash, a face or another student's records. It passes a
+  sign-in on to this server over the link; when this server accepts it, the website gives the browser
+  a random session token (cookie `__Host-session`, HTTP-only, 30 days) and keeps only its SHA-256 with
+  the account's number and `session_version`. Every page asks this server again with those, so a
+  changed password or a turned-off login ends website sessions too. Wrong passwords from the website are
+  throttled here per address and username, and by the website per address. The link is a WebSocket
+  this server opens, signed with the key (HMAC-SHA256 of a timestamp, used once), and switching it off
+  in the admin panel ends it.
 - Responses include a strict Content-Security-Policy and other hardening headers.
 - **Photos and screens** held up to the camera are refused (see [Photos and screens](#photos-and-screens)),
   but no check on an ordinary camera stops everything: a large, sharp print can get through. For

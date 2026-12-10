@@ -1,8 +1,30 @@
 # Plan: one hub for the website and the workshop, with one login
 
-Status: an idea, not built. Written down so it can be picked up later. The team's website
-([`catfem/8806web`](https://github.com/catfem/8806web), see its `docs/ROADMAP.md`) plans the same thing
-from its side: one back system shared by both, one login, and login pages on the back system.
+Status: the first part is built, differently from the plan below; the rest is still an idea. The team's
+website ([`catfem/8806web`](https://github.com/catfem/8806web), see its `docs/ROADMAP.md`) plans the same
+thing from its side: one back system shared by both, one login, and login pages on the back system.
+
+## What was built
+
+One login for both, with the accounts **on the workshop server**, not on the hub:
+
+- The workshop server opens one WebSocket to the website (`wss://<site>/api/hub/link`, signed with a
+  key the website holds as the secret `WORKSHOP_KEY`; `app/services/website_link.py`). Nothing on the
+  workshop network is opened to the internet.
+- The website's Worker has a small hub (one Durable Object, `worker/hub.js` in 8806web) that relays
+  sign-ins and personal pages over that link and keeps only session hashes and the member-card statuses
+  people turned on. It holds no passwords, names or hours.
+- Team members sign in on the website's *Team sign-in* page (`/account/`) with the same username and
+  password as the app, and see what student mode shows: hours, visits, points, the calendar with
+  classes and *I can't come*, announcements and messages with the mentors. Students have logins of
+  their own (`AccountRole.STUDENT`), and sign in to the apps with them too.
+- While the workshop server is off, the website says sign-in isn't available right now instead of
+  failing: it never proxies to the workshop's tunnel, so there is no Cloudflare 530.
+
+So the trade-off went the other way from "Why the accounts live on Cloudflare" below: signing in needs
+the workshop server to be on, and in return no account data lives anywhere but the workshop. Still
+open from this plan: people and member cards owned by the hub, outboxes so changes made while the
+workshop is off reach it later, join codes, and the shop.
 
 ## The idea
 
