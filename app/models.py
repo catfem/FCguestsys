@@ -93,6 +93,11 @@ class Person(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
+    # Their member card on the team website (m/?u=<card_id>), set by an admin, and whether the
+    # card may show if they are in the workshop (they choose, on the website; off by default).
+    card_id: Mapped[str | None] = mapped_column(String(32))
+    card_status: Mapped[bool | None] = mapped_column(Boolean)
+
     samples: Mapped[list[FaceSample]] = relationship(
         back_populates="person", cascade="all, delete-orphan", order_by="FaceSample.id"
     )
@@ -291,10 +296,14 @@ class AccountRole(enum.StrEnum):
     ADMIN = "admin"  # everything, including accounts and maintenance
     MENTOR = "mentor"  # people, approvals, points, calendar, sign-outs
     VIEWER = "viewer"  # looks only: presence, calendar, points, hours, log
+    # A student's own login (their person_id): the team website and the app's student mode.
+    # Never the admin panel or anything under /api/admin.
+    STUDENT = "student"
 
 
 class Account(Base):
-    """Someone who signs in to the admin panel. Passwords are stored as scrypt hashes."""
+    """Someone who signs in: mentors and admins to the admin panel and the app, students to the
+    team website and the app's student mode. Passwords are stored as scrypt hashes."""
 
     __tablename__ = "accounts"
 
@@ -490,3 +499,21 @@ class Announcement(Base):
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
     author_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class WebsiteLink(Base):
+    """The link to the team website's hub (services.website_link): one row, id 1.
+
+    The workshop server opens a WebSocket to `url` and signs in with `key`, which an admin also
+    puts in Cloudflare as the website's WORKSHOP_KEY secret. Through it the website signs people
+    in and shows them their own hours, visits, points and classes.
+    """
+
+    __tablename__ = "website_link"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    url: Mapped[str] = mapped_column(String(255))
+    key: Mapped[str] = mapped_column(String(100))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

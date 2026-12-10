@@ -23,7 +23,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
-from app.api import admin, auth, kiosk, messages, phones, schedule, student
+from app.api import admin, auth, kiosk, messages, phones, schedule, student, website
 from app.config import PROJECT_ROOT, Settings, get_settings
 from app.core import FaceEngine, FaceService, OpenCVFaceEngine
 from app.core.imaging import InvalidImageError
@@ -45,6 +45,7 @@ from app.services.people import PeopleService
 from app.services.presence import Presence
 from app.services.qr_signin import QrSignIns
 from app.services.updates import Updates
+from app.services.website_link import WebsiteLink
 
 logger = logging.getLogger("fcguestsys")
 
@@ -232,8 +233,11 @@ def create_app(
                 db_engine, session_factory, faces, settings, lambda: app.state.stop_server()
             )
         )
+        app.state.website_link = WebsiteLink(session_factory, settings, app.state.login_throttle)
+        linker = asyncio.create_task(app.state.website_link.run())
         yield
         watcher.cancel()
+        linker.cancel()
         db_engine.dispose()
 
     app = FastAPI(
@@ -312,6 +316,7 @@ def create_app(
     app.include_router(messages.router)
     app.include_router(schedule.router)
     app.include_router(student.router)
+    app.include_router(website.router)
 
     @app.get("/api/health", tags=["system"])
     def health() -> dict[str, str]:

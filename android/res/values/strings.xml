@@ -144,6 +144,19 @@
     <string name="error_access_photo_not_found">The photo of this entry is no longer kept.</string>
     <string name="error_access_event_not_found">This entry no longer exists.</string>
     <string name="error_not_a_kiosk_name">Only a name the kiosk gave can be marked as the wrong person.</string>
+    <string name="error_card_id_taken">The member card %1$s is someone else\'s.</string>
+    <string name="error_invalid_input">That request is not complete.</string>
+    <string name="error_no_member_card">No member card is set up for you yet.</string>
+    <string name="error_no_student_login">You have no login yet.</string>
+    <string name="error_no_workshop_record">This login has no workshop record.</string>
+    <string name="error_server_error">The workshop server could not answer.</string>
+    <string name="error_session_ended">Sign in again.</string>
+    <string name="error_student_has_login">%1$s already has a login.</string>
+    <string name="error_student_login">This is a student\'s login: sign in on the team website or in the app.</string>
+    <string name="error_student_role_fixed">A student\'s login cannot become another kind of account or move to someone else. Make a new one instead.</string>
+    <string name="error_unknown_call">The website asked for something this server does not know. Update the server.</string>
+    <string name="error_website_not_set_up">Set up the website link first.</string>
+    <string name="error_website_url">Give the website\'s address, starting with https://.</string>
     <string name="error_adjustment_not_found">Those points were already removed.</string>
     <string name="error_face_registered">This face is already registered as %1$s.</string>
     <string name="error_member_id_taken">ID %1$s is already in use.</string>
@@ -161,8 +174,8 @@
     <string name="error_link_code_invalid">This QR code was already used or has expired. Show a new one.</string>
     <string name="error_link_code_not_found">This QR code no longer exists.</string>
     <string name="error_account_disabled">This account is turned off.</string>
-    <string name="error_not_a_student">Only a student\'s phone can be linked here. Mentors link their own account.</string>
-    <string name="error_student_not_active">Approve or turn on this student before linking a phone.</string>
+    <string name="error_not_a_student">Only students get a student\'s phone link or login. Mentors use their own account.</string>
+    <string name="error_student_not_active">Approve or turn on this student first.</string>
     <string name="error_phone_not_linked">This phone is not linked to a student.</string>
     <string name="error_class_not_found">That class doesn\'t exist any more.</string>
     <string name="error_class_times">A class must end after it starts, on the same day.</string>
@@ -741,7 +754,7 @@
 
     <!-- A student's phones, on their page -->
     <string name="phones_title">Phones</string>
-    <string name="phones_help">A linked phone opens the app in student mode for this student. More student features are coming.</string>
+    <string name="phones_help">A linked phone opens the app in student mode for this student: their hours, classes and messages. Students with a login can also sign in to the app themselves.</string>
     <string name="phones_none">No phone linked yet.</string>
     <string name="phones_link">Link a phone</string>
     <string name="phones_not_active">Set this student to Active before linking a phone.</string>

@@ -5,6 +5,7 @@ import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import { formatDate, formatStamp } from '../lib/format.js';
 import { downloadBlob, emptyLine, sectionHead } from './shared.js';
+import { loadWebsite, websiteSection } from './website.js';
 
 const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
@@ -458,6 +459,7 @@ export default {
       render();
     };
     let devices = await api.get('/api/admin/kiosk-devices', null, { signal });
+    let website = await loadWebsite(signal);
     const reloadDevices = async () => {
       devices = await api.get('/api/admin/kiosk-devices', null, { signal });
       render();
@@ -508,6 +510,7 @@ export default {
           [t('admin.system.timezone'), 'FC_TIMEZONE', info.timezone],
         ])),
       kioskSection(info, devices, reloadDevices),
+      websiteSection(website, (latest) => { website = latest; }),
       h('section', {},
         sectionHead(t('admin.system.export'), h('span', { class: 'eyebrow' }, exports.keep_days
           ? t('admin.system.exportAuto', { days: exports.keep_days })

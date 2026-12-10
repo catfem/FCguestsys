@@ -151,3 +151,35 @@ export function toCsv(rows) {
   };
   return `﻿${rows.map((row) => row.map(cell).join(',')).join('\r\n')}`;
 }
+
+/**
+ * Show a temporary password once, with a copy button. A student's new login also shows its
+ * username, which the student does not know yet.
+ */
+export function passwordDialog(name, password, username = null) {
+  return new Promise((resolve) => {
+    const copyButton = (text) => {
+      const button = h('button', { class: 'btn btn-sm', type: 'button' }, t('admin.accounts.copy'));
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          button.textContent = t('admin.accounts.copied');
+        } catch { /* clipboard blocked: it is on screen to type */ }
+      });
+      return button;
+    };
+    const dialog = h('dialog', { class: 'dialog dialog-form', 'aria-labelledby': 'temp-title' },
+      h('div', { class: 'dialog-body' },
+        h('h3', { id: 'temp-title' }, t('admin.accounts.tempTitle', { name })),
+        h('p', { class: 'muted' }, t(username ? 'admin.studentLogin.tempText' : 'admin.accounts.tempText')),
+        username && h('span', { class: 'field-label' }, t('admin.accounts.username')),
+        username && h('div', { class: 'temp-password' }, h('code', {}, username), copyButton(username)),
+        username && h('span', { class: 'field-label' }, t('admin.studentLogin.password')),
+        h('div', { class: 'temp-password' }, h('code', {}, password), copyButton(password))),
+      h('div', { class: 'dialog-actions' },
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => dialog.close() }, t('admin.accounts.done'))));
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(); });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}

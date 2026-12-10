@@ -125,6 +125,8 @@ class PersonUpdate(BaseModel):
     is_inside: bool | None = None
     role: Role | None = None
     subteam: Subteam | None = None
+    # The member card's ID on the team website: m/?u=<card_id> (a-z, 0-9 and -, 2-32).
+    card_id: Annotated[str | None, Field(max_length=32, pattern=r"^[a-z0-9-]{2,32}$")] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -146,6 +148,12 @@ class PersonUpdate(BaseModel):
     @classmethod
     def _strip(cls, value: object) -> object:
         return _blank_to_none(value)
+
+    @field_validator("card_id", mode="before")
+    @classmethod
+    def _card_id(cls, value: object) -> object:
+        value = _blank_to_none(value)
+        return value.lower() if isinstance(value, str) else value
 
     @field_validator("full_name", mode="before")
     @classmethod
@@ -207,6 +215,10 @@ class PersonAdmin(PersonPublic):
     updated_at: UTCDateTime
     sample_count: int
     photo_sample_id: int | None
+    # Their member card on the team website (m/?u=<card_id>), and whether they let it show if
+    # they are in the workshop (their choice, on the website).
+    card_id: str | None = None
+    card_status: bool | None = None
 
 
 class PersonDetail(PersonAdmin):
@@ -394,6 +406,9 @@ class LoginRequest(BaseModel):
     # The admin panel in a browser: the session ends when the browser tab is closed (the page
     # signs out a tab that did not sign in itself) or the browser quits (no Max-Age on the cookie).
     forget_on_close: bool = False
+    # The apps send the phone's name: a student's own login then links this phone to them
+    # (student mode), as a mentor's QR code would. Without it, a student's login is refused.
+    device_name: str | None = Field(default=None, max_length=80)
 
 
 class QrSignInOut(BaseModel):
@@ -428,6 +443,8 @@ class SessionInfo(BaseModel):
     display_name: str | None = None
     role: AccountRole | None = None
     must_change_password: bool = False
+    # A student's own login in the app: the phone is now linked to them (student mode).
+    student: StudentMe | None = None
 
 
 class QrSignInStatus(BaseModel):
@@ -571,6 +588,30 @@ class PhoneLinkOut(BaseModel):
 class PasswordChange(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: str = Field(max_length=200)
+    device_name: str | None = Field(default=None, max_length=80)  # as in LoginRequest
+
+
+class UsernameChange(BaseModel):
+    username: str = Field(max_length=40)
+    password: str = Field(max_length=200)  # the current password confirms it
+
+
+class StudentLogin(BaseModel):
+    """A student's own login for the team website and the app (null username: none yet)."""
+
+    username: str | None = None
+    must_change_password: bool = False
+
+
+class StudentLoginCreate(BaseModel):
+    username: str = Field(max_length=40)
+    password: str = Field(max_length=200)
+
+
+class StudentLoginChange(BaseModel):
+    current_password: str = Field(max_length=200)
+    username: str | None = Field(default=None, max_length=40)
+    new_password: str | None = Field(default=None, max_length=200)
 
 
 class AccountOut(BaseModel):
@@ -589,7 +630,7 @@ class AccountOut(BaseModel):
 
 
 class AccountCreate(BaseModel):
-    username: str = Field(min_length=2, max_length=40)
+    username: str = Field(default="", max_length=40)  # a student's login: empty suggests one
     display_name: str = Field(default="", max_length=120)
     role: AccountRole = AccountRole.MENTOR
     person_id: int | None = None
@@ -598,6 +639,7 @@ class AccountCreate(BaseModel):
 class AccountUpdate(BaseModel):
     """Only the fields sent change; `person_id: null` unlinks the kiosk profile."""
 
+    username: str | None = Field(default=None, max_length=40)
     display_name: str | None = Field(default=None, max_length=120)
     role: AccountRole | None = None
     is_active: bool | None = None
@@ -608,6 +650,25 @@ class AccountWithPassword(BaseModel):
     """A new or reset account, with the temporary password shown once."""
 
     account: AccountOut
+    temporary_password: str
+
+
+class StudentLoginAdmin(BaseModel):
+    """A student's own login, as their page in the admin panel shows it (all null: none)."""
+
+    account_id: int | None = None
+    username: str | None = None
+    must_change_password: bool = False
+    is_active: bool = True
+    last_login_at: UTCDateTime | None = None
+
+
+class StudentLoginMade(BaseModel):
+    """One of the logins made for every student at once, with its temporary password."""
+
+    person_id: int
+    full_name: str
+    username: str
     temporary_password: str
 
 
@@ -1271,3 +1332,27 @@ class StudentHome(BaseModel):
 
 
 CalendarDayDetail.model_rebuild()  # ClassSummary and AbsenceOut come after it
+
+
+class WebsiteLinkStatus(BaseModel):
+    state: Literal["off", "connecting", "connected", "waiting"]
+    since: UTCDateTime | None = None
+    error: str | None = None  # why the last try failed (key_refused, unreachable, ...)
+    calls: int = 0
+    last_call_at: UTCDateTime | None = None
+
+
+class WebsiteLinkOut(BaseModel):
+    """The link to the team website (admins): its address, the key to put in Cloudflare, and
+    whether it is connected."""
+
+    url: str
+    enabled: bool
+    key: str | None = None  # None: never set up
+    default_url: str
+    status: WebsiteLinkStatus
+
+
+class WebsiteLinkIn(BaseModel):
+    url: str = Field(max_length=255)
+    enabled: bool

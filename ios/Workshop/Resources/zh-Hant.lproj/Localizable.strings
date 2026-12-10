@@ -139,6 +139,7 @@
 "error_camera_needed" = "請至少選擇一台攝影機。";
 "error_camera_not_found" = "這台攝影機已不在這個螢幕上。";
 "error_capture_not_found" = "這張儲存的照片已無法使用，請改拍新照片。";
+"error_card_id_taken" = "成員卡 %1$@ 已經是別人的。";
 "error_class_not_found" = "這堂課已經不存在。";
 "error_class_not_that_day" = "這堂課那天沒有上課。";
 "error_class_times" = "課程的結束時間必須晚於開始時間，且在同一天。";
@@ -153,6 +154,7 @@
 "error_images_required" = "請至少加入一張臉部照片。";
 "error_invalid_credentials" = "使用者名稱或密碼不正確。";
 "error_invalid_image" = "伺服器無法讀取這個檔案，請使用 JPEG、PNG 或 WebP 照片。";
+"error_invalid_input" = "這個要求不完整。";
 "error_invalid_username" = "帳號須為 2–40 個小寫英文字母、數字、點、連字號或底線。";
 "error_kiosk_not_paired" = "這個螢幕尚未設定為簽到機。";
 "error_last_admin" = "至少要保留一位啟用中的管理員。";
@@ -164,8 +166,11 @@
 "error_message_empty" = "請先輸入訊息。";
 "error_message_too_long" = "訊息最多 %1$ld 個字。";
 "error_no_face" = "找不到清楚的臉部。請使用在光線充足處正對鏡頭的照片。";
+"error_no_member_card" = "你還沒有設定成員卡。";
+"error_no_student_login" = "你還沒有登入帳號。";
+"error_no_workshop_record" = "這個帳號沒有對應的工作室紀錄。";
 "error_not_a_kiosk_name" = "只有報到機辨識出的姓名可以標記為認錯人。";
-"error_not_a_student" = "這裡只能連結學生的手機；指導老師請連結自己的帳號。";
+"error_not_a_student" = "只有學生可以連結學生手機或取得學生帳號；指導老師請使用自己的帳號。";
 "error_offline" = "無法連線到伺服器。";
 "error_own_account" = "你不能更改自己的角色，也不能停用或刪除自己的帳號。";
 "error_password_change_required" = "請先設定你自己的密碼。";
@@ -179,8 +184,13 @@
 "error_same_password" = "新密碼不能和目前的密碼相同。";
 "error_sample_not_found" = "這張照片已被移除。";
 "error_server" = "伺服器發生問題（%1$ld），請再試一次。";
+"error_server_error" = "工作室伺服器無法回應。";
+"error_session_ended" = "請重新登入。";
 "error_signin_expired" = "這個登入碼已過期，或屬於另一台伺服器。請在電腦上顯示新的登入碼。";
-"error_student_not_active" = "請先核准或啟用這位學生，再連結手機。";
+"error_student_has_login" = "%1$@ 已經有登入帳號了。";
+"error_student_login" = "這是學生帳號，請在車隊網站或 App 登入。";
+"error_student_not_active" = "請先核准或啟用這位學生。";
+"error_student_role_fixed" = "學生帳號不能改成其他種類的帳號，也不能轉給別人。請另外新增一個。";
 "error_timeout" = "伺服器回應逾時。";
 "error_too_many_attempts" = "密碼錯誤次數過多，請等 5 分鐘後再試。";
 "error_too_many_cameras" = "一台簽到機最多使用 %1$ld 台攝影機。";
@@ -188,6 +198,7 @@
 "error_too_many_messages" = "短時間內訊息太多了，請等幾分鐘再傳。";
 "error_tunnel_down" = "通往工作室伺服器的通道沒有連線（Cloudflare 錯誤 1033）。工作室電腦上的 cloudflared 有在執行嗎？";
 "error_unexpected" = "發生錯誤，請再試一次。";
+"error_unknown_call" = "網站要求了這台伺服器不認得的功能，請更新伺服器。";
 "error_update_blocked" = "這份伺服器程式無法自行更新（見管理介面的「系統 → 更新」）。";
 "error_update_none" = "沒有較新的版本可以安裝。";
 "error_update_pending" = "更新已經開始了。";
@@ -195,6 +206,8 @@
 "error_username_taken" = "帳號 %1$@ 已有人使用。";
 "error_view_only" = "這個帳號只能檢視，無法修改。";
 "error_weak_password" = "密碼至少要 %1$ld 個字元。";
+"error_website_not_set_up" = "請先設定網站連線。";
+"error_website_url" = "請輸入網站網址，以 https:// 開頭。";
 "error_wrong_password" = "目前的密碼不正確。";
 "event_in" = "進入";
 "event_out" = "離開";
@@ -517,7 +530,7 @@
 "period_week" = "本週";
 "person_added" = "已新增 %1$@。";
 "person_title" = "人員";
-"phones_help" = "連結的手機會以學生模式為這位學生開啟 App。更多學生功能即將推出。";
+"phones_help" = "連結的手機會以學生模式為這位學生開啟 App，顯示他的時數、課程和訊息。有登入帳號的學生也可以自己在 App 登入。";
 "phones_last_seen" = "最後使用：%1$@";
 "phones_link" = "連結手機";
 "phones_linked_at" = "連結於 %1$@";

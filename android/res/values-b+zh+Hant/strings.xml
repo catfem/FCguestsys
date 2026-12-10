@@ -141,6 +141,19 @@
     <string name="error_access_photo_not_found">這筆紀錄的照片已不再保留。</string>
     <string name="error_access_event_not_found">這筆紀錄已不存在。</string>
     <string name="error_not_a_kiosk_name">只有報到機辨識出的姓名可以標記為認錯人。</string>
+    <string name="error_card_id_taken">成員卡 %1$s 已經是別人的。</string>
+    <string name="error_invalid_input">這個要求不完整。</string>
+    <string name="error_no_member_card">你還沒有設定成員卡。</string>
+    <string name="error_no_student_login">你還沒有登入帳號。</string>
+    <string name="error_no_workshop_record">這個帳號沒有對應的工作室紀錄。</string>
+    <string name="error_server_error">工作室伺服器無法回應。</string>
+    <string name="error_session_ended">請重新登入。</string>
+    <string name="error_student_has_login">%1$s 已經有登入帳號了。</string>
+    <string name="error_student_login">這是學生帳號，請在車隊網站或 App 登入。</string>
+    <string name="error_student_role_fixed">學生帳號不能改成其他種類的帳號，也不能轉給別人。請另外新增一個。</string>
+    <string name="error_unknown_call">網站要求了這台伺服器不認得的功能，請更新伺服器。</string>
+    <string name="error_website_not_set_up">請先設定網站連線。</string>
+    <string name="error_website_url">請輸入網站網址，以 https:// 開頭。</string>
     <string name="error_adjustment_not_found">這筆加減分已不存在。</string>
     <string name="error_face_registered">這張臉已登錄為「%1$s」。</string>
     <string name="error_member_id_taken">編號 %1$s 已被使用。</string>
@@ -158,8 +171,8 @@
     <string name="error_link_code_invalid">這個 QR 碼已經用過或已過期，請重新產生一個。</string>
     <string name="error_link_code_not_found">這個 QR 碼已不存在。</string>
     <string name="error_account_disabled">這個帳號已停用。</string>
-    <string name="error_not_a_student">這裡只能連結學生的手機；指導老師請連結自己的帳號。</string>
-    <string name="error_student_not_active">請先核准或啟用這位學生，再連結手機。</string>
+    <string name="error_not_a_student">只有學生可以連結學生手機或取得學生帳號；指導老師請使用自己的帳號。</string>
+    <string name="error_student_not_active">請先核准或啟用這位學生。</string>
     <string name="error_phone_not_linked">這支手機沒有連結到任何學生。</string>
     <string name="error_class_not_found">這堂課已經不存在。</string>
     <string name="error_class_times">課程的結束時間必須晚於開始時間，且在同一天。</string>
@@ -738,7 +751,7 @@
 
     <!-- 學生頁面上的手機 -->
     <string name="phones_title">手機</string>
-    <string name="phones_help">連結的手機會以學生模式為這位學生開啟 App。更多學生功能即將推出。</string>
+    <string name="phones_help">連結的手機會以學生模式為這位學生開啟 App，顯示他的時數、課程和訊息。有登入帳號的學生也可以自己在 App 登入。</string>
     <string name="phones_none">尚未連結手機。</string>
     <string name="phones_link">連結手機</string>
     <string name="phones_not_active">請先把這位學生設為「啟用」，再連結手機。</string>

@@ -12,6 +12,7 @@ import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { can } from './auth.js';
 import { studentPhones } from './phone-link.js';
+import { studentLogin } from './student-login.js';
 import { captureUrl, confirmLookAlike, sampleUrl, statusTag, teamNumber, typeTag } from './shared.js';
 
 const TEXT_FIELDS = ['full_name', 'member_id', 'job_title', 'department', 'description', 'host_name', 'visit_purpose'];
@@ -103,6 +104,9 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
           h('label', { class: 'field', dataset: { field: 'subteam' } }, h('span', { class: 'field-label' }, t('admin.editor.subteam')), subteamSelect),
           field('job_title', t('admin.editor.jobTitle'), { value: person?.job_title, placeholder: t('admin.editor.phJobTitle') }),
           field('department', t('admin.editor.department'), { value: person?.department }),
+          !isNew && field('card_id', t('admin.editor.cardId'), {
+            value: person.card_id, mono: true, max: 32, placeholder: 'amy-lin', hint: t('admin.editor.cardIdHint'),
+          }),
           field('description', t('admin.editor.note'), { value: person?.description, wide: true, textarea: true }))),
       h('div', { class: 'guest-only' }, section('01b', t('admin.editor.guestPass'),
         h('div', { class: 'grid-2' },
@@ -128,7 +132,9 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
           fileInput),
         cameraBox),
       !isNew && person.person_type === 'user' && person.role === 'student'
-        && section('04', t('admin.phones.section'), studentPhones(person))),
+        && section('04', t('admin.phones.section'), studentPhones(person)),
+      !isNew && person.person_type === 'user' && person.role === 'student' && can('admin')
+        && section('05', t('admin.studentLogin.section'), studentLogin(person))),
     h('footer', { class: 'drawer-foot' },
       !isNew && h('button', { class: 'btn btn-danger', type: 'button', dataset: { act: 'delete', requires: 'admin' } }, t('common.delete')),
       !can('admin') && h('p', { class: 'small muted' }, t('admin.editor.adminOnly')),
@@ -159,6 +165,8 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     $('[data-field="department"] .field-label', form).textContent = t(guest ? 'admin.editor.company' : 'admin.editor.department');
     $('[data-field="department"] input', form).placeholder = t(guest ? 'admin.editor.phCompany' : 'admin.editor.phDepartment');
     $('[data-field="job_title"]', form).hidden = guest;
+    const card = $('[data-field="card_id"]', form);
+    if (card) card.hidden = guest;
     $('[data-field="description"] textarea', form).placeholder = t(guest ? 'admin.editor.phGuestNote' : 'admin.editor.phNote');
   }
 
@@ -321,7 +329,10 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     values.valid_until = type === 'guest' ? fromLocalInputValue(data.valid_until) : null;
     if (type !== 'guest') { values.host_name = null; values.visit_purpose = null; }
     else values.job_title = null;
-    if (!isNew) values.is_inside = form.elements.is_inside.checked;
+    if (!isNew) {
+      values.is_inside = form.elements.is_inside.checked;
+      values.card_id = type === 'user' ? (data.card_id ?? '').trim().toLowerCase() || null : null;
+    }
     return values;
   }
 
@@ -343,6 +354,14 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
     if (!values.full_name) {
       toast(t('admin.editor.needName'), 'error');
       nameInput.focus();
+      return;
+    }
+    const cardInput = form.elements.card_id;
+    const cardOk = !values.card_id || /^[a-z0-9-]{2,32}$/.test(values.card_id);
+    cardInput?.setAttribute('aria-invalid', String(!cardOk));
+    if (!cardOk) {
+      toast(t('admin.editor.cardIdInvalid'), 'error');
+      cardInput.focus();
       return;
     }
     if (isNew && !capture && !queued.length) {

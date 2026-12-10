@@ -71,6 +71,7 @@ from app.schemas import (
     PresenceReport,
     RestoreResult,
     Stats,
+    StudentLoginMade,
     SystemInfo,
     TeamDayIn,
     UnknownFaceOut,
@@ -512,6 +513,21 @@ def create_account(
     )
 
 
+@router.post("/accounts/students", status_code=201)
+def make_student_logins(db: DbDep, settings: SettingsDep, _: AdminDep) -> list[StudentLoginMade]:
+    """A login for every active student who has none, each with a temporary password (shown
+    once: hand them out, and each student chooses their own at the first sign-in)."""
+    return [
+        StudentLoginMade(
+            person_id=person.id,
+            full_name=person.full_name,
+            username=account.username,
+            temporary_password=password,
+        )
+        for person, account, password in AccountService(db, settings).make_student_logins()
+    ]
+
+
 @router.patch("/accounts/{account_id}")
 def update_account(
     account_id: int, body: AccountUpdate, db: DbDep, settings: SettingsDep, actor: AdminDep
@@ -519,6 +535,7 @@ def update_account(
     account = AccountService(db, settings).update(
         account_id,
         actor,
+        username=body.username,
         display_name=body.display_name,
         role=body.role,
         is_active=body.is_active,
