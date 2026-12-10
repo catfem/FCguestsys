@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.services.phone_links import STUDENT_COOKIE
 from tests.conftest import BLUE, GREEN, RED
 from tests.test_accounts import login, make_account, second_client
-from tests.test_phone_links import approved_student
+from tests.test_phone_links import approved_student, code_of
 
 NEW_PASSWORD = "my own password 1"
 
@@ -204,3 +204,44 @@ def test_deleting_a_student_deletes_their_login(admin_client):
     assert admin_client.delete(f"/api/admin/people/{person['id']}").status_code == 204
     accounts = admin_client.get("/api/admin/accounts").json()
     assert account["id"] not in [a["id"] for a in accounts]
+
+
+def test_a_new_password_signs_out_phones_that_used_the_old_one(admin_client):
+    person = approved_student(admin_client, RED, name="Amy Lin")
+    account, temporary = give_login(admin_client, person)
+    first = second_client(admin_client)
+    first.post(
+        "/api/auth/login",
+        json={"username": "amy.lin", "password": temporary, "device_name": "Old phone"},
+    )
+    first.post(
+        "/api/auth/password",
+        json={"current_password": temporary, "new_password": NEW_PASSWORD, "device_name": "Old"},
+    )
+    assert first.get("/api/student/me").status_code == 200
+    # A phone a mentor linked with a QR code is not signed in with the password.
+    code = admin_client.post(f"/api/admin/people/{person['id']}/link-code").json()
+    linked = second_client(admin_client)
+    linked.post("/api/auth/link", json={"code": code_of(code), "device_name": "Linked"})
+    assert linked.get("/api/student/me").status_code == 200
+
+    # Another phone changes the password: the old phone is out, the linked one stays.
+    second = second_client(admin_client)
+    second.post(
+        "/api/auth/login",
+        json={"username": "amy.lin", "password": NEW_PASSWORD, "device_name": "New phone"},
+    )
+    changed = second.patch(
+        "/api/student/login",
+        json={"current_password": NEW_PASSWORD, "new_password": "another password 2"},
+    )
+    assert changed.status_code == 200, changed.text
+    assert first.get("/api/student/me").status_code == 401
+    assert second.get("/api/student/me").status_code == 200
+    assert linked.get("/api/student/me").status_code == 200
+
+    # A mentor resets the password: phones signed in with it are out too.
+    reset = admin_client.post(f"/api/admin/accounts/{account['id']}/reset-password")
+    assert reset.status_code == 200
+    assert second.get("/api/student/me").status_code == 401
+    assert linked.get("/api/student/me").status_code == 200

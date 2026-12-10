@@ -71,15 +71,17 @@ def test_signing_in_on_the_website_checks_the_password_here(admin_client):
     # The old session ended with the old password.
     assert error_code(lambda: website.run("me", me)) == "session_ended"
 
-    # Wrong passwords are throttled per visitor address.
+    # Wrong passwords are throttled per visitor address and username (a school shares one address).
     for _ in range(5):
         assert error_code(
             lambda: website.run("login", {"username": "amy.lin", "password": "x", "client": "b"})
         ) == ("invalid_credentials")
-    blocked = {"username": "amy.lin", "password": NEW_PASSWORD, "client": "b"}
+    blocked = {"username": "Amy.Lin ", "password": NEW_PASSWORD, "client": "b"}
     assert error_code(lambda: website.run("login", blocked)) == "too_many_attempts"
     elsewhere = {"username": "amy.lin", "password": NEW_PASSWORD, "client": "c"}
     assert website.run("login", elsewhere)["account"]["username"] == "amy.lin"
+    classmate = {"username": "ben.chen", "password": "x", "client": "b"}
+    assert error_code(lambda: website.run("login", classmate)) == "invalid_credentials"
 
     assert error_code(lambda: website.run("drop_tables", {})) == "unknown_call"
 
@@ -154,6 +156,22 @@ def test_usernames_can_change_on_the_website(admin_client):
     done = website.run("username", {**session, "username": "Amy", "password": NEW_PASSWORD})
     assert done["account"]["username"] == "amy"
     assert website.run("me", session)["account"]["username"] == "amy"  # the session stays
+
+
+def test_messages_to_the_mentors_from_the_website(admin_client):
+    person, account = ready_student(admin_client)
+    website = calls(admin_client)
+    session = {"account": account["id"], "version": account["version"]}
+    sent = website.run("message", {**session, "body": "  Can I come on Sunday?  "})
+    assert sent["from_student"] and sent["body"] == "Can I come on Sunday?"
+    assert error_code(lambda: website.run("message", {**session, "body": "   "})) == "message_empty"
+    answer = admin_client.post(f"/api/admin/people/{person['id']}/messages", json={"body": "Yes"})
+    assert answer.status_code == 201
+    assert website.run("me", session)["home"]["me"]["unread_messages"] == 1
+    thread = website.run("messages", session)["messages"]
+    assert [m["body"] for m in thread] == ["Can I come on Sunday?", "Yes"]
+    # Shown on the website, the answer counts as read, as in the app.
+    assert website.run("me", session)["home"]["me"]["unread_messages"] == 0
 
 
 def test_member_cards_show_status_only_when_the_student_says_so(admin_client):

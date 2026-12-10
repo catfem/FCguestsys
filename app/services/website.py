@@ -2,9 +2,9 @@
 
 The website (catfem/8806web, a Cloudflare Worker) has no accounts of its own: people sign in there
 with their account on this server, and their personal page shows what the app's student mode
-shows (their hours, visits, points, classes and the mentors' announcements). Every call after
-signing in names the account and the session version the website holds, so a changed password, a
-turned-off account or a turned-off student ends the website's session too.
+shows (their hours, visits, points, classes, the mentors' announcements and their messages).
+Every call after signing in names the account and the session version the website holds, so a
+changed password, a turned-off account or a turned-off student ends the website's session too.
 
 Faces never go to the website. Nor does anything about anyone but the person signed in, apart
 from how many people are in, and the member-card status of people who turned it on.
@@ -30,7 +30,7 @@ from app.models import (
     WebsiteLink,
     utcnow,
 )
-from app.schemas import AbsenceIn
+from app.schemas import AbsenceIn, MessageOut
 from app.security import LoginThrottle
 from app.services.accounts import AccountService, is_placeholder
 from app.services.announcements import Announcements
@@ -42,6 +42,7 @@ from app.services.errors import (
     NotFoundError,
     RateLimitedError,
 )
+from app.services.messages import MessageService
 from app.services.student import StudentRecords
 from app.services.team import site_status
 
@@ -84,6 +85,8 @@ class WebsiteCalls:
             "absence",
             "absence_remove",
             "card",
+            "messages",
+            "message",
         }
     )
 
@@ -119,11 +122,14 @@ class WebsiteCalls:
 
     # ---------------------------------------------------------------- calls
     def login(self, username: str, password: str, client: str = "") -> dict[str, Any]:
-        """Check a username and password typed on the website (throttled per visitor address)."""
-        key = f"web:{client or 'unknown'}"
+        """Check a username and password typed on the website. Wrong passwords are throttled per
+        visitor address and username: a whole school can share one address (the website also
+        limits wrong passwords per address, across usernames)."""
+        username = str(username)[:80].strip()
+        key = f"web:{client or 'unknown'}:{username.lower()}"
         if self.throttle.is_blocked(key):
             raise RateLimitedError("Too many attempts. Try again later.")
-        account = self.accounts.authenticate(str(username)[:80], str(password)[:200])
+        account = self.accounts.authenticate(username, str(password)[:200])
         if account is None:
             self.throttle.record_failure(key)
             raise AuthenticationError("Invalid username or password", "invalid_credentials")
@@ -139,7 +145,7 @@ class WebsiteCalls:
         return {"account": account_out(account)}
 
     def me(self, account: int, version: int) -> dict[str, Any]:
-        """Everything the personal page shows, in one answer (the website keeps a copy)."""
+        """Everything the personal page shows, in one answer (the website keeps no copy)."""
         row = self._account(account, version)
         now = utcnow()
         out: dict[str, Any] = {
@@ -210,6 +216,19 @@ class WebsiteCalls:
         person = self._person(self._account(account, version))
         Absences(self.db, self.settings).remove(person, int(absence))
         return {"removed": int(absence)}
+
+    def messages(self, account: int, version: int) -> dict[str, Any]:
+        """Their conversation with the mentors, oldest first, as in the app (the mentors' answers
+        count as read once shown)."""
+        person = self._person(self._account(account, version))
+        items = MessageService(self.db, self.settings).for_student(person)
+        return {"messages": [_dump(MessageOut.model_validate(m)) for m in items]}
+
+    def message(self, account: int, version: int, body: str) -> dict[str, Any]:
+        """A message to the mentors, as from the app."""
+        person = self._person(self._account(account, version))
+        sent = MessageService(self.db, self.settings).student_sends(person, str(body)[:4000])
+        return _dump(MessageOut.model_validate(sent))
 
     def card(self, account: int, version: int, show: bool) -> dict[str, Any]:
         """Whether their member card may show if they are in the workshop (their choice)."""

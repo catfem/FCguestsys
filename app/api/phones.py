@@ -172,8 +172,9 @@ def make_student_login(
 def change_student_login(
     body: StudentLoginChange, request: Request, db: DbDep, settings: SettingsDep
 ) -> StudentLogin:
-    """Another username or password for the student's own login (the current password first)."""
-    _, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
+    """Another username or password for the student's own login (the current password first).
+    A new password signs out the student's other phones that signed in with the old one."""
+    link, person = PhoneLinks(db, settings).student_for(request.cookies.get(STUDENT_COOKIE))
     accounts = AccountService(db, settings)
     account = accounts.student_login(person.id)
     if account is None:
@@ -181,7 +182,9 @@ def change_student_login(
     if body.username is not None:
         account = accounts.change_username(account, body.username, body.current_password)
     if body.new_password:
-        account = accounts.change_password(account, body.current_password, body.new_password)
+        account = accounts.change_password(
+            account, body.current_password, body.new_password, keep_phone=link.id
+        )
     return _login_out(account)
 
 

@@ -4,8 +4,8 @@ The workshop opens one WebSocket to the website (wss://<website>/api/hub/link) a
 no open ports and no tunnel are needed, and it works behind the school's network. The website
 sends calls through it (sign in, a personal page, a new password: services.website.WebsiteCalls)
 and the workshop answers each one. It also sends the member cards' workshop status when it
-changes. Accounts, passwords and records stay here; the website keeps only its own sessions and
-a copy of each signed-in person's page.
+changes. Accounts, passwords and records stay here; the website keeps only its own sessions (an
+account number and session version each) and the status of member cards that show it.
 
 The link signs in with a key both sides know: the workshop keeps it in its database, the website
 as its WORKSHOP_KEY secret. Each connection proves it with an HMAC of the current time, so the

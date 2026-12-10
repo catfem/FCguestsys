@@ -17,11 +17,20 @@ import secrets
 import unicodedata
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Account, AccountRole, Person, PersonStatus, PersonType, Role, utcnow
+from app.models import (
+    Account,
+    AccountRole,
+    Person,
+    PersonStatus,
+    PersonType,
+    PhoneLink,
+    Role,
+    utcnow,
+)
 from app.services.errors import ConflictError, ForbiddenError, InvalidInputError, NotFoundError
 
 MIN_PASSWORD = 10
@@ -180,7 +189,11 @@ class AccountService:
             username, number = f"{base}{number}", number + 1
         return username
 
-    def change_password(self, account: Account, current: str, new: str) -> Account:
+    def change_password(
+        self, account: Account, current: str, new: str, keep_phone: int | None = None
+    ) -> Account:
+        """A new password ends the account's other sessions, and a student's phones that signed in
+        with the old one (but `keep_phone`, the phone asking)."""
         if not verify_password(current, account.password_hash):
             raise InvalidInputError("The current password is not right.", "wrong_password")
         self._check_new_password(new)
@@ -189,8 +202,21 @@ class AccountService:
         account.password_hash = hash_password(new)
         account.must_change_password = False
         account.session_version += 1
+        self._end_phone_sign_ins(account, keep=keep_phone)
         self.db.commit()
         return account
+
+    def _end_phone_sign_ins(self, account: Account, keep: int | None = None) -> None:
+        """Phones a student signed in to with this login's password stop working (a new password,
+        a reset, a turned-off or deleted login). Phones a mentor linked with a QR code stay."""
+        if account.role != AccountRole.STUDENT or account.person_id is None:
+            return
+        query = delete(PhoneLink).where(
+            PhoneLink.person_id == account.person_id, PhoneLink.created_by.is_(None)
+        )
+        if keep is not None:
+            query = query.where(PhoneLink.id != keep)
+        self.db.execute(query)
 
     @staticmethod
     def _check_new_password(password: str) -> None:
@@ -323,6 +349,7 @@ class AccountService:
             if is_active is not None:
                 account.is_active = is_active
             account.session_version += 1
+            self._end_phone_sign_ins(account)
         self.db.commit()
         return account
 
@@ -332,6 +359,7 @@ class AccountService:
         account.password_hash = hash_password(password)
         account.must_change_password = True
         account.session_version += 1
+        self._end_phone_sign_ins(account)
         self.db.commit()
         return account, password
 
@@ -341,6 +369,7 @@ class AccountService:
             raise ForbiddenError("You cannot delete your own account.", "own_account")
         if account.role == AccountRole.ADMIN:
             self._keep_an_admin(account)
+        self._end_phone_sign_ins(account)
         self.db.delete(account)
         self.db.commit()
 
