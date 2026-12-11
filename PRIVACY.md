@@ -42,8 +42,12 @@ app connects only to the server you choose (by scanning a QR code from it, or ty
 - **Accounts and phones:** usernames, roles and passwords (stored as scrypt hashes, never as
   text), for mentors and for students who have their own login; which phones are linked to which
   student; which kiosk screens are paired.
-- **Member cards:** if an admin sets one up, the address of a member's card on the team website,
-  and whether the member lets it show when they are in the workshop.
+- **Member cards:** the address of a member's card on the team website, and whether the member
+  lets it show when they are in the workshop. A member who makes their own card on the website
+  also has here what they typed on it (nickname, names, role, a short bio, links to their
+  accounts) and the photo they chose for it, if any, plus the kind of physical card they asked
+  for. The photo is cut square and saved again, which drops the details a camera adds (such as
+  where it was taken). Nobody checks a card before it goes live; an admin can take one down.
 - **Technical logs:** the server computer's logs record the time, address and page of requests,
   for fixing problems.
 
@@ -71,7 +75,12 @@ the connection to the website, never the other way round. While it is on:
 - A member who turns it on lets their member card show whether they are in the workshop now, since
   when, and their hours this season, to anyone with the card's link. It is off until they turn it
   on, and the website forgets it whenever the link is down.
-- Faces, face data and photos never go to the website.
+- A member card someone made on the website is a public page: anyone with its link sees what
+  they put on it, and its photo. The website keeps a copy of each card (and its photo) so cards
+  open while the server is off, and drops it when the member deletes the card, an admin takes it
+  down or turns the member off. The kind of physical card they asked for stays on the server.
+- Faces, face data and kiosk photos never go to the website. A card's photo is one the member
+  uploads for the card; it is never used to recognise anyone.
 
 The website's own [privacy page](https://8806web.ctze.workers.dev/privacy/) covers the rest of the site.
 
@@ -110,6 +119,8 @@ The website's own [privacy page](https://8806web.ctze.workers.dev/privacy/) cove
   by signing in with their own login. A new password ends the other sign-ins made with the old one,
   on phones and on the website.
 - Sign-ins on the team website: 30 days, or until you sign out.
+- A member card: until its owner deletes it, or until they are deleted. Deleting the card keeps
+  its address theirs, so an NFC tag never opens someone else's card.
 
 ## Your choices
 
@@ -120,7 +131,8 @@ Ask a mentor of your team to:
 - delete you from the system altogether.
 
 Students with their own login can change their username and password themselves, in the app or
-on the team website, and turn their member card's status on or off there.
+on the team website, and turn their member card's status on or off there. They make, change or
+delete their own member card there too.
 
 Parents can ask for the same on behalf of their child. Mentors agree to the system's use for the
 team; the team tells members about it when they join. You can stop using the app at any time:
@@ -165,7 +177,7 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 - **每次簽到的臉部照片：** 簽到機替某人簽到或簽退時看到的臉（一張小照片）、它有多確定，以及第二像的是誰，讓管理員檢查它有沒有認對人，認錯時可以更正。
 - **團隊事務：** 積分、課程和出席（由簽到紀錄算出）、「我不能來」的請假和原因、學生與導師之間的訊息，以及公告。
 - **帳號和手機：** 導師的帳號，以及有自己登入帳號的學生的帳號：使用者名稱、角色和密碼（以 scrypt 雜湊保存，不存原文）；哪些手機連結到哪位學生；哪些簽到機螢幕已配對。
-- **隊員名片：** 如果管理員設定了，隊員在團隊網站上的名片網址，以及隊員是否允許名片顯示他在工作室裡。
+- **隊員名片：** 隊員在團隊網站上的名片網址，以及隊員是否允許名片顯示他在工作室裡。隊員在網站上自己做名片時，這裡也會保存他填寫的內容（暱稱、姓名、身分、簡短介紹、他的帳號連結）、他為名片選的照片（如果有），以及他申請的實體名片種類。照片會裁成正方形並重新存檔，相機加上的資訊（例如拍攝地點）會被移除。名片上線前沒有人審核；管理員可以把名片下架。
 - **技術記錄：** 伺服器電腦的記錄檔會保存請求的時間、位址和頁面，用來排除問題。
 
 ### App 在手機上保存的資料
@@ -179,7 +191,8 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 - 隊員用自己的登入帳號在網站上登入。網站向伺服器取得 App 學生模式顯示的內容（自己的時數、到訪、積分、課程、請假和訊息，以及公告），直接傳給瀏覽器，不會保存。密碼由伺服器核對。
 - 每一次登入，網站只保存存在 Cookie 裡的一組隨機代碼的指紋（SHA-256）、帳號編號，以及登入何時結束（30 天後，或登出時）。為了防止有人猜密碼，網站會依位址計算密碼錯誤的次數，位址只以雜湊值保存 10 分鐘；伺服器也會收到訪客的位址，用途相同。
 - 隊員自己開啟後，他的隊員名片會向任何拿到名片連結的人顯示他現在是否在工作室、從什麼時候開始，以及本賽季的時數。在他開啟之前都是關閉的；連結中斷時，網站就會刪除這項狀態。
-- 臉部、臉部資料和照片從不會傳到網站。
+- 隊員在網站上做的名片是公開頁面：任何拿到連結的人都能看到他放上去的內容和照片。網站會保存每張名片（和照片）的副本，讓伺服器關閉時名片仍能打開；隊員刪除名片、管理員下架名片或停用該隊員時，網站就會刪除副本。他申請的實體名片種類只保存在伺服器上。
+- 臉部、臉部資料和簽到機拍的照片從不會傳到網站。名片照片是隊員自己為名片上傳的，不會用來辨識任何人。
 
 網站其他部分的說明，請見網站自己的[隱私權政策](https://8806web.ctze.workers.dev/zh/privacy/)。
 
@@ -203,6 +216,7 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 - 其他資料：保存到導師或管理員刪除為止。刪除一個人時，會立即刪除他的臉部照片和臉部資料、積分、訊息、請假和手機連結。簽到記錄會保留他過去簽到時的姓名，直到管理員清除記錄；在那之前做的備份，也會保有他的資料，直到這些備份被取代。
 - 在 App 中解除手機連結後，連結就結束；學生可以用新的 QR 碼，或用自己的登入帳號重新連結。改密碼後，其他用舊密碼登入的手機和網站都會登出。
 - 團隊網站上的登入：30 天，或直到你登出。
+- 隊員名片：保存到本人刪除，或本人被刪除為止。刪除名片後，名片網址仍然屬於他，所以 NFC 標籤永遠不會打開別人的名片。
 
 ### 你的選擇
 
@@ -212,7 +226,7 @@ FCguestsys 是開放原始碼：任何團隊都能架設自己的伺服器，由
 - 刪除你的臉部照片。之後簽到機就認不出你，也就無法記錄你的時數；
 - 把你從系統中完全刪除。
 
-有自己登入帳號的學生，可以在 App 或團隊網站上自己更改帳號和密碼，也可以在網站上開啟或關閉隊員名片的狀態。
+有自己登入帳號的學生，可以在 App 或團隊網站上自己更改帳號和密碼，也可以在網站上開啟或關閉隊員名片的狀態，以及製作、修改或刪除自己的隊員名片。
 
 家長可以代替孩子提出同樣的要求。導師同意團隊使用這套系統；團隊會在成員加入時說明。你隨時可以停止使用 App：從手機刪除 App，就會刪除它在手機上保存的資料。
 

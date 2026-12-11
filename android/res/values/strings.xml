@@ -147,6 +147,10 @@
     <string name="error_card_id_taken">The member card %1$s is someone else\'s.</string>
     <string name="error_invalid_input">That request is not complete.</string>
     <string name="error_no_member_card">No member card is set up for you yet.</string>
+    <string name="error_card_invalid">Some of the card\'s details are too long or not allowed.</string>
+    <string name="error_card_photo_invalid">That photo can\'t be used. Try another one.</string>
+    <string name="error_card_kind_unknown">That kind of card is not offered.</string>
+    <string name="error_card_already_made">Your physical card is already made. Ask a mentor to change it.</string>
     <string name="error_no_student_login">You have no login yet.</string>
     <string name="error_no_workshop_record">This login has no workshop record.</string>
     <string name="error_server_error">The workshop server could not answer.</string>

@@ -12,6 +12,7 @@ import { hydrateIcons, toast } from '../lib/ui.js';
 import accounts from './accounts.js';
 import { account, can, changePasswordDialog, setAccount } from './auth.js';
 import calendar from './calendar.js';
+import cards from './cards.js';
 import hours from './hours.js';
 import log from './log.js';
 import messages from './messages.js';
@@ -24,7 +25,7 @@ import presence from './presence.js';
 import { errorState, loadingState } from './shared.js';
 import system from './system.js';
 
-const ROUTES = { overview, presence, messages, people, calendar, points, hours, log, accounts, system };
+const ROUTES = { overview, presence, messages, people, cards, calendar, points, hours, log, accounts, system };
 const DEFAULT_ROUTE = 'overview';
 
 const els = {

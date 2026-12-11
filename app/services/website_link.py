@@ -4,8 +4,10 @@ The workshop opens one WebSocket to the website (wss://<website>/api/hub/link) a
 no open ports and no tunnel are needed, and it works behind the school's network. The website
 sends calls through it (sign in, a personal page, a new password: services.website.WebsiteCalls)
 and the workshop answers each one. It also sends the member cards' workshop status when it
-changes. Accounts, passwords and records stay here; the website keeps only its own sessions (an
-account number and session version each) and the status of member cards that show it.
+changes, and the member cards people made for themselves (services.member_cards), which the
+website keeps so they still open while the workshop is off. Accounts, passwords and records stay
+here; the website keeps only its own sessions (an account number and session version each), the
+status of member cards that show it, and the published cards with their photos.
 
 The link signs in with a key both sides know: the workshop keeps it in its database, the website
 as its WORKSHOP_KEY secret. Each connection proves it with an HMAC of the current time, so the
@@ -18,11 +20,17 @@ Messages (JSON text frames):
                         "error": {"detail": "...", "code": "...", "params": {...}}}
                        {"type": "hello", "app": "fcguestsys", "version": "..."}
                        {"type": "cards", "cards": {"<card id>": {"state": "in", ...}}}
+                       {"type": "profiles", "profiles": {"<card id>": {...}}, "all": [...]}
+                         (in parts under PROFILES_PART bytes; the last part lists every card
+                         id in "all", and the website drops the cards not in it)
+  website → workshop   {"type": "need_photos", "hashes": ["<hash>", ...]}
+  workshop → website   {"type": "photo", "hash": "<hash>", "data": "<base64 JPEG>"}
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -43,6 +51,7 @@ from app.config import Settings
 from app.models import utcnow
 from app.security import LoginThrottle
 from app.services.errors import ServiceError
+from app.services.member_cards import photos_by_hash, published_cards, published_signature
 from app.services.website import WebsiteCalls, WebsiteSettings, card_signature, card_statuses
 
 logger = logging.getLogger(__name__)
@@ -51,6 +60,9 @@ PATH = "/api/hub/link"
 RETRY_SECONDS = (5, 10, 30, 60)  # after a failed or dropped connection, longer each time
 CARDS_EVERY = 30  # seconds between looks at the member cards' status
 CARDS_REFRESH = 600  # the cards (hours this season) are sent again at least this often
+PROFILES_PART = 200_000  # bytes of published cards per message (the website takes up to 1 MiB)
+PHOTOS_PER_ASK = 50  # photos sent for one need_photos message
+CARD_CALLS = frozenset({"card_save", "card_photo", "card_delete", "card_physical"})
 
 
 def link_url(url: str) -> str:
@@ -94,6 +106,7 @@ class WebsiteLink:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake: asyncio.Event | None = None
         self._cards_changed: asyncio.Event | None = None
+        self._profiles_changed: asyncio.Event | None = None
         self._tasks: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------ control
@@ -107,6 +120,11 @@ class WebsiteLink:
         if self._loop is not None and self._cards_changed is not None:
             self._loop.call_soon_threadsafe(self._cards_changed.set)
 
+    def profiles_changed(self) -> None:
+        """A member card was saved, taken down or put back: send the cards now. Any thread."""
+        if self._loop is not None and self._profiles_changed is not None:
+            self._loop.call_soon_threadsafe(self._profiles_changed.set)
+
     def _set(self, state: str, error: str | None = None) -> None:
         if state != self.status.state:
             self.status.since = utcnow()
@@ -119,6 +137,7 @@ class WebsiteLink:
         self._loop = asyncio.get_running_loop()
         self._wake = asyncio.Event()
         self._cards_changed = asyncio.Event()
+        self._profiles_changed = asyncio.Event()
         failures = 0
         while True:
             self._wake.clear()
@@ -181,9 +200,10 @@ class WebsiteLink:
         await ws.send(json.dumps({"type": "hello", "app": "fcguestsys", "version": __version__}))
         receiver = asyncio.create_task(self._receive(ws))
         cards = asyncio.create_task(self._send_cards(ws))
+        profiles = asyncio.create_task(self._send_profiles(ws))
         woken = asyncio.create_task(self._wake.wait())
         done, pending = await asyncio.wait(
-            {receiver, cards, woken}, return_when=asyncio.FIRST_COMPLETED
+            {receiver, cards, profiles, woken}, return_when=asyncio.FIRST_COMPLETED
         )
         for task in pending:
             task.cancel()
@@ -203,10 +223,17 @@ class WebsiteLink:
                 message = json.loads(raw)
             except (TypeError, ValueError):
                 continue
-            if isinstance(message, dict) and message.get("type") == "call":
+            if not isinstance(message, dict):
+                continue
+            if message.get("type") == "call":
                 task = asyncio.create_task(self._answer(ws, message))
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
+            elif message.get("type") == "need_photos" and isinstance(message.get("hashes"), list):
+                hashes = [h for h in message["hashes"][:PHOTOS_PER_ASK] if isinstance(h, str)]
+                task = asyncio.create_task(self._send_photos(ws, hashes))
+            else:
+                continue
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
 
     async def _answer(self, ws: ClientConnection, message: dict[str, Any]) -> None:
         call_id = message.get("id")
@@ -220,6 +247,8 @@ class WebsiteLink:
             reply.update(ok=True, data=data)
             if method == "card":
                 self.cards_changed()
+            elif method in CARD_CALLS:
+                self.profiles_changed()
         except ServiceError as exc:
             reply.update(ok=False, status=exc.status_code, error=exc.to_body())
         except (TypeError, ValueError):  # missing or wrong params (pydantic's errors too)
@@ -269,3 +298,53 @@ class WebsiteLink:
     def _card_statuses(self) -> dict:
         with self.session_factory() as db:
             return card_statuses(db, self.settings)
+
+    # ------------------------------------------------------- published member cards
+    async def _send_profiles(self, ws: ClientConnection) -> None:
+        """Every published card when the link opens, and again whenever one changes."""
+        signature: Any = object()
+        while True:
+            self._profiles_changed.clear()
+            now_signature = await run_in_threadpool(self._profile_signature)
+            if now_signature != signature:
+                cards = await run_in_threadpool(self._published)
+                for message in profile_messages(cards):
+                    await ws.send(json.dumps(message, ensure_ascii=False))
+                signature = now_signature
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._profiles_changed.wait(), CARDS_EVERY)
+
+    async def _send_photos(self, ws: ClientConnection, hashes: list[str]) -> None:
+        photos = await run_in_threadpool(self._photos, hashes)
+        for photo_hash, data in photos.items():
+            message = {"type": "photo", "hash": photo_hash, "data": base64.b64encode(data).decode()}
+            with contextlib.suppress(ConnectionClosed):
+                await ws.send(json.dumps(message))
+
+    def _profile_signature(self) -> Any:
+        with self.session_factory() as db:
+            return published_signature(db)
+
+    def _published(self) -> dict:
+        with self.session_factory() as db:
+            return published_cards(db)
+
+    def _photos(self, hashes: list[str]) -> dict[str, bytes]:
+        with self.session_factory() as db:
+            return photos_by_hash(db, hashes)
+
+
+def profile_messages(cards: dict[str, dict]) -> list[dict[str, Any]]:
+    """The published cards in parts of about PROFILES_PART bytes; the last one lists them all."""
+    messages: list[dict[str, Any]] = []
+    part: dict[str, dict] = {}
+    size = 0
+    for card_id, card in cards.items():
+        length = len(json.dumps(card, ensure_ascii=False).encode())
+        if part and size + length > PROFILES_PART:
+            messages.append({"type": "profiles", "profiles": part})
+            part, size = {}, 0
+        part[card_id] = card
+        size += length
+    messages.append({"type": "profiles", "profiles": part, "all": sorted(cards)})
+    return messages
