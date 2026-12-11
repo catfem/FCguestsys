@@ -116,6 +116,42 @@ def test_check_says_what_is_available(github):
     assert (diverged["state"], diverged["blocked"]) == ("diverged", "diverged")
 
 
+def test_latest_passing_picks_the_newest_passed_run(tmp_path):
+    """GitHub's status=success filter lagged hours behind, so the runs are picked here."""
+    copy = update.Copy(tmp_path, repo="team/FCguestsys", branch="main")
+    asked = []
+
+    def run(sha, created, status="completed", conclusion="success", branch="main"):
+        return {
+            "head_sha": sha,
+            "head_branch": branch,
+            "status": status,
+            "conclusion": conclusion,
+            "created_at": created,
+            "head_commit": {"timestamp": created, "message": f"Version {sha}\n\nbody"},
+        }
+
+    runs = [
+        run("e", "2026-12-11T09:00:00Z", status="in_progress", conclusion=None),
+        run("d", "2026-12-11T08:00:00Z", conclusion="failure"),
+        run("x", "2026-12-11T07:30:00Z", branch="other"),
+        run("c", "2026-12-10T20:04:04Z"),
+        run("b", "2026-12-09T08:28:59Z"),
+    ]
+
+    def github(path):
+        asked.append(path)
+        return {"workflow_runs": runs}
+
+    copy.github = github
+    latest = copy.latest_passing()
+    assert latest == {"commit": "c", "date": "2026-12-10T20:04:04Z", "title": "Version c"}
+    assert "status=" not in asked[0] and "branch=main" in asked[0] and "event=push" in asked[0]
+
+    runs[:] = [run("d", "2026-12-11T08:00:00Z", conclusion="failure")]
+    assert copy.latest_passing() is None
+
+
 def test_check_reports_github_out_of_reach(github):
     origin, install, first = github
     copy = copy_for(install, origin, first)
