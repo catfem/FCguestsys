@@ -46,6 +46,7 @@ REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # A ZIP update never touches these: the data, the models, the virtualenv and the settings.
 KEEP = {"data", "models", ".venv", ".env", ".tools", ".git"}
 MAX_CHANGES = 30
+RUNS_LOOKED_AT = 30  # the newest CI runs on the branch searched for one that passed
 # Settings that .env.example once wrote out with their default, and the default they had then.
 # Where .env still holds that old value, the line is turned into a comment so the server takes
 # the new default (and a version before it, which had the old default, behaves the same).
@@ -202,15 +203,25 @@ class Copy:
 
     def latest_passing(self) -> dict | None:
         """The newest commit on the branch whose CI run (a push) passed."""
+        # The newest runs, picked here. GitHub's own status=success filter lags behind: it went on
+        # listing an older run for hours after a newer one had passed, so servers saw no update.
         runs = self.github(
             f"/repos/{self.repo}/actions/workflows/{WORKFLOW}/runs"
-            f"?branch={self.branch}&event=push&status=success&per_page=1"
+            f"?branch={self.branch}&event=push&per_page={RUNS_LOOKED_AT}"
         ).get("workflow_runs", [])
-        if not runs:
+        passed = [
+            r
+            for r in runs
+            if r.get("status") == "completed"
+            and r.get("conclusion") == "success"
+            and r.get("head_branch", self.branch) == self.branch
+        ]
+        if not passed:
             return None
-        head = runs[0].get("head_commit") or {}
+        run = max(passed, key=lambda r: r.get("created_at") or "")
+        head = run.get("head_commit") or {}
         return {
-            "commit": runs[0]["head_sha"],
+            "commit": run["head_sha"],
             "date": head.get("timestamp"),
             "title": first_line(head.get("message")),
         }
