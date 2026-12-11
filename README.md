@@ -379,6 +379,18 @@ checks again every 30 seconds. To set it up, as an admin:
 
 **New key** makes another key at once (the old one stops working), for when it may have leaked.
 
+**Member cards.** Signed in on the website, members make their own member card (the page their NFC pin
+or QR code opens, `m/?u=<name>`) in its card maker: nickname, names, role, a short bio, links to their
+accounts, a style and, if they like, a photo. It is saved here and goes live at once: this server sends
+every published card to the website, which keeps a copy so cards still open while the workshop is off.
+The photo is cut square (at most 512 px) and saved again as a JPEG, which drops the camera's details.
+The link name is chosen once (a tag may already open it; an admin can still change it on the person's
+page). Members can also ask for a physical card of a kind the team makes. The admin panel's **Member
+cards** page lists every card, who wants which physical card with its fee and who doesn't need one, and
+the fees of cards not yet handed over; payments are not recorded. Mentors mark a physical card made,
+then handed over (after that, the member can't change their choice). Admins set up the kinds and their
+fees, and can take any card down (nobody checks a card before it goes live) and put it back.
+
 **Accounts.** Everyone who uses the admin panel has their own account, with a role:
 
 | Role | Can |
@@ -1165,6 +1177,11 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/admin/accounts/students` | admin role | A login for every active student without one; the answer has the temporary passwords, once |
 | `GET/PUT` | `/api/admin/website` | admin role | The link to the team website: `url`, `enabled`, `key`, `status` (connected or not, since when, requests answered, the last error) / save `{"url", "enabled"}` |
 | `POST` | `/api/admin/website/key` | admin role | A new link key; the old one stops working at once |
+| `GET` | `/api/admin/member-cards` | any account | Every member card (`person_id`, `full_name`, `card_id`, `nickname`, `hidden`, `physical`: kind, `fee`, `state`), the kinds, `totals` (`wanted`, `made`, `handed_over`, `fees_open`) and the website's address |
+| `PATCH` | `/api/admin/member-cards/{person_id}` | admin role | Take a card down or put it back: `{"hidden"}` |
+| `PUT` | `/api/admin/member-cards/{person_id}/physical` | mentor | A physical card's state: `{"state": "wanted" \| "made" \| "handed_over" \| null}` (null cancels it) |
+| `GET` | `/api/admin/member-cards/{person_id}/photo` | any account | The card's photo (JPEG) |
+| `POST/PUT` | `/api/admin/member-cards/kinds[/{id}]` | admin role | Add or change a kind of physical card: `{"name_en", "name_zh", "fee", "note_en", "note_zh", "active"}` |
 | `GET` | `/api/admin/messages` | mentor | Every student's conversation, newest first, with unread counts |
 | `GET/POST` | `/api/admin/people/{id}/messages` | mentor | One student's conversation (reading marks the student's messages read) / answer: `{"body"}`, signed with your name |
 | `GET/POST` | `/api/admin/accounts` | admin role | List or add accounts (the answer includes a temporary password) |

@@ -144,6 +144,10 @@
     <string name="error_card_id_taken">隊員名片 %1$s 已經是別人的了。</string>
     <string name="error_invalid_input">這個要求不完整。</string>
     <string name="error_no_member_card">你還沒有隊員名片。</string>
+    <string name="error_card_invalid">名片上有些內容太長或不允許。</string>
+    <string name="error_card_photo_invalid">這張照片無法使用，請換一張。</string>
+    <string name="error_card_kind_unknown">沒有提供這種名片。</string>
+    <string name="error_card_already_made">你的實體名片已經做好了。要更改請找導師。</string>
     <string name="error_no_student_login">你還沒有登入帳號。</string>
     <string name="error_no_workshop_record">這個帳號沒有對應的工作室紀錄。</string>
     <string name="error_server_error">工作室伺服器無法回應。</string>

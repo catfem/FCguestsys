@@ -115,7 +115,7 @@ def test_the_personal_page_has_what_the_app_shows(admin_client):
     assert {"hours", "visits", "points", "calendar", "classes", "announcements"} <= set(me)
     assert me["visits"]["items"][0]["end"] is None  # in now
     assert me["team"]["students_inside"] == 1
-    assert me["person"]["card"] is None
+    assert me["person"]["card"] == {"id": None, "made": False, "kinds": []}
     json.dumps(me)  # all of it is JSON
 
     # "I can't come", as in the app.
@@ -191,7 +191,8 @@ def test_member_cards_show_status_only_when_the_student_says_so(admin_client):
     scan(admin_client, RED)
     db = admin_client.app.state.session_factory()
     assert card_statuses(db, admin_client.app.state.settings) == {}  # not turned on yet
-    assert website.run("card", {**session, "show": True}) == {"card": {"id": "bolt", "show": True}}
+    card = website.run("card", {**session, "show": True})["card"]
+    assert (card["id"], card["show"], card["made"]) == ("bolt", True, False)
     db.expire_all()
     cards = card_statuses(db, admin_client.app.state.settings)
     assert cards["bolt"]["state"] == "in" and cards["bolt"]["hours"] == 0
@@ -269,7 +270,9 @@ def test_the_workshop_answers_the_websites_calls_over_the_socket(tmp_path, setti
             await ws.close(4001)
             return
         seen["hello"] = json.loads(await ws.recv())
-        seen["cards"] = json.loads(await ws.recv())
+        for _ in range(2):  # the cards' status and the published cards, in either order
+            message = json.loads(await ws.recv())
+            seen[message["type"]] = message
         await ws.send(
             json.dumps(
                 {
@@ -299,6 +302,7 @@ def test_the_workshop_answers_the_websites_calls_over_the_socket(tmp_path, setti
     asyncio.run(main())
     assert seen["hello"]["type"] == "hello" and seen["hello"]["app"] == "fcguestsys"
     assert seen["cards"] == {"type": "cards", "cards": {}}
+    assert seen["profiles"] == {"type": "profiles", "profiles": {}, "all": []}
     assert seen["refused"]["id"] == 1 and not seen["refused"]["ok"]
     assert seen["refused"]["status"] == 401
     assert seen["refused"]["error"]["code"] == "invalid_credentials"

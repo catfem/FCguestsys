@@ -139,7 +139,11 @@
 "error_camera_needed" = "請至少選擇一台攝影機。";
 "error_camera_not_found" = "這台攝影機已不在這個螢幕上。";
 "error_capture_not_found" = "這張儲存的照片已無法使用，請改拍新照片。";
+"error_card_already_made" = "你的實體名片已經做好了。要更改請找導師。";
 "error_card_id_taken" = "隊員名片 %1$@ 已經是別人的了。";
+"error_card_invalid" = "名片上有些內容太長或不允許。";
+"error_card_kind_unknown" = "沒有提供這種名片。";
+"error_card_photo_invalid" = "這張照片無法使用，請換一張。";
 "error_class_not_found" = "這堂課已經不存在。";
 "error_class_not_that_day" = "這堂課那天沒有上課。";
 "error_class_times" = "課程的結束時間必須晚於開始時間，且在同一天。";

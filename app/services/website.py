@@ -7,11 +7,14 @@ Every call after signing in names the account and the session version the websit
 changed password, a turned-off account or a turned-off student ends the website's session too.
 
 Faces never go to the website. Nor does anything about anyone but the person signed in, apart
-from how many people are in, and the member-card status of people who turned it on.
+from how many people are in, the member-card status of people who turned it on, and the member
+cards people made for themselves (services.member_cards), which are public pages.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import secrets
 from datetime import UTC, datetime
 from typing import Any
@@ -42,6 +45,7 @@ from app.services.errors import (
     NotFoundError,
     RateLimitedError,
 )
+from app.services.member_cards import MemberCards
 from app.services.messages import MessageService
 from app.services.student import StudentRecords
 from app.services.team import site_status
@@ -85,6 +89,11 @@ class WebsiteCalls:
             "absence",
             "absence_remove",
             "card",
+            "card_mine",
+            "card_save",
+            "card_photo",
+            "card_delete",
+            "card_physical",
             "messages",
             "message",
         }
@@ -167,9 +176,7 @@ class WebsiteCalls:
             "subteam": str(person.subteam) if person.subteam else None,
             "role": str(person.role) if person.role else None,
             "is_inside": person.is_inside,
-            "card": (
-                {"id": person.card_id, "show": bool(person.card_status)} if person.card_id else None
-            ),
+            "card": self._card_summary(person),
         }
         out["home"] = _dump(records.home(now))
         out["hours"] = _dump(records.hours(now))
@@ -237,7 +244,72 @@ class WebsiteCalls:
             raise NotFoundError("No member card is set up for you yet.", "no_member_card")
         person.card_status = bool(show)
         self.db.commit()
-        return {"card": {"id": person.card_id, "show": bool(person.card_status)}}
+        return {"card": self._card_summary(person)}
+
+    def _card_summary(self, person: Person) -> dict[str, Any] | None:
+        """The account page's "Your member card": its link, whether it shows the workshop status,
+        whether they made it here (and an admin took it down), and the physical card they want."""
+        mine = MemberCards(self.db).mine(person)
+        if not mine["id"] and mine["card"] is None:
+            return {"id": None, "made": False, "kinds": mine["kinds"]}
+        return {
+            "id": mine["id"],
+            "show": mine["show"],
+            "made": mine["card"] is not None,
+            "nickname": (mine["card"] or {}).get("nickname"),
+            "hidden": mine["hidden"],
+            "physical": mine["physical"],
+            "kinds": mine["kinds"],
+        }
+
+    # Member cards they make themselves (services.member_cards). Each answer is what card_mine
+    # gives, so the page shows what was saved; the website also takes "published" to show the
+    # card at once.
+    def card_mine(self, account: int, version: int) -> dict[str, Any]:
+        person = self._person(self._account(account, version))
+        return MemberCards(self.db).mine(person)
+
+    def _mine(self, person: Person) -> dict[str, Any]:
+        out = MemberCards(self.db).mine(person)
+        visible = (
+            out["card"] is not None and not out["hidden"] and person.status == PersonStatus.ACTIVE
+        )
+        out["published"] = (
+            {**out["card"], **({"photo": out["photo"]} if out["photo"] else {})}
+            if visible
+            else None
+        )
+        return out
+
+    def card_save(self, account: int, version: int, card: dict, card_id: str = "") -> dict:
+        person = self._person(self._account(account, version))
+        MemberCards(self.db).save(person, card_id, card)
+        return self._mine(person)
+
+    def card_photo(self, account: int, version: int, photo: str | None) -> dict[str, Any]:
+        """A new photo (a base64 JPEG, cut square and saved again here), or none (null)."""
+        person = self._person(self._account(account, version))
+        data = None
+        if photo is not None:
+            try:
+                data = base64.b64decode(str(photo), validate=True)
+            except (binascii.Error, ValueError):
+                raise InvalidInputError(
+                    "That photo can't be used. Try another one.", "card_photo_invalid"
+                ) from None
+        MemberCards(self.db).set_photo(person, data)
+        return self._mine(person)
+
+    def card_delete(self, account: int, version: int) -> dict[str, Any]:
+        person = self._person(self._account(account, version))
+        MemberCards(self.db).delete(person)
+        return self._mine(person)
+
+    def card_physical(self, account: int, version: int, kind: int | None) -> dict[str, Any]:
+        """The physical card they want (a kind's number), or None: they don't need one."""
+        person = self._person(self._account(account, version))
+        MemberCards(self.db).want_physical(person, kind if isinstance(kind, int) else None)
+        return self._mine(person)
 
 
 # ------------------------------------------------------------------ member cards

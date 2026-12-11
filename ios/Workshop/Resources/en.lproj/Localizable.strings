@@ -144,7 +144,11 @@
 "error_camera_needed" = "Choose at least one camera.";
 "error_camera_not_found" = "That camera is no longer on this screen.";
 "error_capture_not_found" = "That saved photo is no longer available. Take new photos instead.";
+"error_card_already_made" = "Your physical card is already made. Ask a mentor to change it.";
 "error_card_id_taken" = "The member card %1$@ is someone else's.";
+"error_card_invalid" = "Some of the card's details are too long or not allowed.";
+"error_card_kind_unknown" = "That kind of card is not offered.";
+"error_card_photo_invalid" = "That photo can't be used. Try another one.";
 "error_class_not_found" = "That class doesn't exist any more.";
 "error_class_not_that_day" = "The class doesn't take place that day.";
 "error_class_times" = "A class must end after it starts, on the same day.";

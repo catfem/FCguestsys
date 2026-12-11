@@ -58,6 +58,10 @@ public final class Errors {
             case "card_id_taken": return context.getString(R.string.error_card_id_taken, e.params.optString("card_id"));
             case "invalid_input": return context.getString(R.string.error_invalid_input);
             case "no_member_card": return context.getString(R.string.error_no_member_card);
+            case "card_invalid": return context.getString(R.string.error_card_invalid);
+            case "card_photo_invalid": return context.getString(R.string.error_card_photo_invalid);
+            case "card_kind_unknown": return context.getString(R.string.error_card_kind_unknown);
+            case "card_already_made": return context.getString(R.string.error_card_already_made);
             case "no_student_login": return context.getString(R.string.error_no_student_login);
             case "no_workshop_record": return context.getString(R.string.error_no_workshop_record);
             case "server_error": return context.getString(R.string.error_server_error);

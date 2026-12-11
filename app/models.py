@@ -1,5 +1,5 @@
 """ORM models: people, face samples, access events, unregistered faces, team days, points,
-classes, absences and announcements."""
+classes, absences, announcements and member cards."""
 
 from __future__ import annotations
 
@@ -517,3 +517,59 @@ class WebsiteLink(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class CardKind(Base):
+    """A kind of physical member card the team makes (a printed card, an NFC pin, ...) and what it
+    costs. Students choose one on the team website; the admin panel lists who wants which. The
+    fee is only shown: nothing here records payments."""
+
+    __tablename__ = "card_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name_en: Mapped[str] = mapped_column(String(60))
+    name_zh: Mapped[str] = mapped_column(String(60), default="")
+    fee: Mapped[int] = mapped_column(Integer, default=0)  # New Taiwan dollars
+    note_en: Mapped[str] = mapped_column(String(200), default="")
+    note_zh: Mapped[str] = mapped_column(String(200), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)  # offered to students
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PhysicalCard(enum.StrEnum):
+    WANTED = "wanted"
+    MADE = "made"
+    HANDED_OVER = "handed_over"
+
+
+class MemberCard(Base):
+    """A member card someone made for themselves on the team website (services.member_cards).
+
+    Its address is the person's `card_id` (m/?u=<card_id>). `data` is the card as the website's
+    m/members.js writes an entry (nickname, name, role, bio, style, links, ...), checked here. It
+    goes live as soon as it is saved: the link sends it to the website, which keeps a copy so cards
+    work while the workshop server is off. An admin can take a card down (`hidden`).
+    """
+
+    __tablename__ = "member_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(
+        ForeignKey("people.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    data: Mapped[str] = mapped_column(Text)  # JSON
+    photo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)  # JPEG, square
+    photo_hash: Mapped[str | None] = mapped_column(String(64))
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # The physical card they asked for (null: they don't need one) and how far it has got.
+    physical_kind_id: Mapped[int | None] = mapped_column(
+        ForeignKey("card_kinds.id", ondelete="SET NULL")
+    )
+    physical_state: Mapped[PhysicalCard | None] = mapped_column(
+        Enum(PhysicalCard, native_enum=False, length=20)
+    )
+    physical_at: Mapped[datetime | None] = mapped_column(DateTime)  # when that state began
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

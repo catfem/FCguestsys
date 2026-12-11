@@ -101,7 +101,7 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   get a phone notification; anyone in after midnight shows red ("late night"). People who never signed
   out are signed out at `FC_AUTO_SIGN_OUT_TIME` (06:00) with the exit recorded at closing time. A
   closing time before 06:00 belongs to the previous evening.
-- **Admin panel** (`/admin`): overview, in & out (presence, late nights), people, hours, calendar,
+- **Admin panel** (`/admin`): overview, in & out (presence, late nights), people, member cards, hours, calendar,
   points ledger, access log, accounts, messages, system (kiosk screens, data export, backup and
   restore). Account roles: viewer (read only), mentor (changes, but people and their photos are
   read only apart from signing someone in or out), admin (people, photos, saved faces, students'
@@ -133,6 +133,14 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   The website keeps no personal data, only session hashes and opt-in member-card statuses, and never
   proxies to this server, so it has no Cloudflare 530: while the link is down its sign-in page says
   sign-in isn't available. Set up in System → Team website (`/api/admin/website`).
+- **Member cards** (`services/member_cards.py`, `MemberCard`, `CardKind`): people make their own card in
+  the website's card maker while signed in (calls `card_mine/save/photo/delete/physical`). Live at once,
+  no review; admins take one down (`hidden`). The link sends published cards (`{"type": "profiles"}` in
+  parts, the last with `all`) and photos when the website asks (`need_photos` → `photo`); the website
+  keeps them while the link is down. Photos: JPEG only, header size checked before decoding, cut square
+  to 512 px and re-encoded. The card ID (`Person.card_id`) is chosen once; `demo…` and the website's own
+  `m/members.js` IDs are refused. Physical cards: a kind with a fee (shown only, payments not
+  recorded), states wanted → made → handed over (mentors). Admin page: Member cards (`admin/cards.js`).
 - **Classes** (`TeamClass`, once or weekly until a date, for some subteams or every team;
   `ClassSkip` cancels one day): set on the admin calendar. Attendance is worked out, never stored:
   a student of the class's teams came if signed in during it (late or left early past
@@ -180,7 +188,7 @@ old captures, the daily export and the daily backup. A failure is logged and ret
   `captures.py` (unknown faces), `learning.py`, `attendance.py` (hours, auto sign-out),
   `presence.py` (late nights), `ledger.py` (points, the calendar), `classes.py` (classes, their
   attendance, absences), `announcements.py`, `student.py` (everything a student's phone reads),
-  `phone_links.py`, `qr_signin.py`, `corrections.py`, `messages.py`, `alerts.py` (what the app notifies about), `export.py`,
+  `phone_links.py`, `qr_signin.py`, `corrections.py`, `messages.py`, `member_cards.py`, `alerts.py` (what the app notifies about), `export.py`,
   `backup.py`, `website.py` (what the team website may ask) and `website_link.py` (its WebSocket).
   `ledger.py` imports `classes.py` inside functions (it imports ledger's `LocalTime`).
 - Settings are `FC_*` environment variables or `.env` (`app/config.py`). `get_settings()` is cached
@@ -366,4 +374,6 @@ people and photos admin-only, QR sign-in for the admin panel, tab sessions, phot
 fewer wrong names (two scans agree, look-alikes, the access log's photo and "Not them?"). #38,
 students' own logins, the link to the team website (with catfem/8806web#30, its sign-in page and
 hub), and the apps signing students in to student mode. The latest app releases were v2.3.63
-(Android) and ios-v1.0.31.
+(Android) and ios-v1.0.31. #39, updates found the newest passed CI run without GitHub's lagging
+filter. Then: self-service member cards (made on the website, physical cards and fees in the admin
+panel).
