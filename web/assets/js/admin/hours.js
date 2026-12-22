@@ -1,7 +1,7 @@
 // Hours: time in the workshop per team member — today, this week, this season.
 import { api } from '../lib/api.js';
 import { h } from '../lib/dom.js';
-import { formatDate, formatDuration, formatHours, formatStamp } from '../lib/format.js';
+import { formatDate, formatDuration, formatHours, formatStamp, isoDate } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { toast, withBusy } from '../lib/ui.js';
 import {
@@ -99,7 +99,7 @@ export default {
           decimalHours(r.today), decimalHours(r.week), decimalHours(r.season), r.days,
         ]);
       }
-      downloadText(`workshop-hours-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(csv));
+      downloadText(`workshop-hours-${isoDate()}.csv`, toCsv(csv));
       toast(t('admin.hours.exported', { count: csv.length - 1 }), 'success');
     }
 

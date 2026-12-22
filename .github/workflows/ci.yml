@@ -49,6 +49,8 @@ jobs:
         run: node scripts/check_qr.mjs
       - name: The kiosk names people walking past, and only takes those who stop for strangers
         run: node scripts/check_tracks.mjs
+      - name: Times are shown in the workshop's time zone from any browser
+        run: node scripts/check_format.mjs
       - name: Every script parses
         run: git ls-files 'web/*.js' | xargs -n1 node --check
       - name: The iOS app's strings match the Android app's, in both languages

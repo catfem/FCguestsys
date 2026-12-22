@@ -98,7 +98,7 @@ export default {
           figure(t('admin.cards.cards'), totals.cards, totals.hidden ? t('admin.cards.hiddenCount', { count: totals.hidden }) : t('admin.cards.allLive')),
           figure(t('admin.cards.wanted'), totals.wanted, t('admin.cards.notNeededCount', { count: notNeeded.length })),
           figure(t('admin.cards.madeHanded'), totals.made + totals.handed_over, t('admin.cards.madeNote', { made: totals.made, handed: totals.handed_over })),
-          figure(t('admin.cards.feesOpen'), fee(totals.fees_open), t('admin.cards.feesNote'))),
+          figure(t('admin.cards.feesOpen'), totals.fees_open.toLocaleString(), t('admin.cards.feesNote'))),
 
         h('section', {},
           sectionHead(t('admin.cards.physicalTitle'), h('span', { class: 'eyebrow' }, String(wanting.length))),
@@ -107,8 +107,8 @@ export default {
             ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
               h('thead', {}, h('tr', {},
                 h('th', {}, t('admin.cards.person')),
-                h('th', {}, t('admin.cards.kind')),
-                h('th', { class: 'r' }, t('admin.cards.kindFee')),
+                h('th', { class: 'hide-sm' }, t('admin.cards.kind')),
+                h('th', { class: 'r hide-sm' }, t('admin.cards.kindFee')),
                 h('th', {}, t('admin.cards.state')),
                 h('th', { class: 'hide-sm' }, t('admin.cards.since')))),
               h('tbody', {}, wanting.map(physicalRow))))
@@ -153,9 +153,10 @@ export default {
         h('option', { value: '' }, t('admin.cards.cancel')));
       select.addEventListener('change', () => setState(c, select.value || null, select));
       return h('tr', {},
-        h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, c.full_name), h('span', { class: 'muted' }, c.nickname))),
-        h('td', {}, pick(c.physical.kind)),
-        h('td', { class: 'r mono nowrap' }, fee(c.physical.fee)),
+        h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, c.full_name), h('span', { class: 'muted' }, c.nickname),
+          h('span', { class: 'only-sm' }, `${pick(c.physical.kind)} · ${fee(c.physical.fee)}`))),
+        h('td', { class: 'hide-sm' }, pick(c.physical.kind)),
+        h('td', { class: 'r mono nowrap hide-sm' }, fee(c.physical.fee)),
         h('td', {}, can('mentor') ? select : t(`admin.cards.states.${c.physical.state}`)),
         h('td', { class: 'mono nowrap hide-sm' }, formatStamp(c.physical.since)));
     }

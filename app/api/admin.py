@@ -124,8 +124,11 @@ def system_info(request: Request, settings: SettingsDep, faces: FacesDep, db: Db
         scan_cooldown_seconds=settings.scan_cooldown_seconds,
         guest_pass_hours=settings.guest_pass_hours,
         require_user_approval=settings.require_user_approval,
+        # A temporary password on an account that can open this panel (a student's own login can't).
         default_admin_password=any(
-            a.must_change_password for a in AccountService(db, settings).list() if a.is_active
+            a.must_change_password
+            for a in AccountService(db, settings).list()
+            if a.is_active and a.role != AccountRole.STUDENT
         ),
         timezone=settings.timezone,
         closing_time=settings.closing_time.strftime("%H:%M"),

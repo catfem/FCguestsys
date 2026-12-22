@@ -64,7 +64,7 @@
 "channel_messages_text" = "學生傳給指導老師的訊息，以及指導老師的回覆";
 "channel_name" = "關門提醒";
 "channel_passages_name" = "簽到與簽退";
-"channel_passages_text" = "報到機每次幫你簽到或簽退時通知";
+"channel_passages_text" = "簽到機每次幫你簽到或簽退時通知";
 "channel_text" = "過了關門時間，你或學生仍在工作室";
 "channel_updates_name" = "App 更新";
 "channel_updates_text" = "已安裝新版本，或新版本可以安裝了";
@@ -139,7 +139,7 @@
 "error_camera_needed" = "請至少選擇一台攝影機。";
 "error_camera_not_found" = "這台攝影機已不在這個螢幕上。";
 "error_capture_not_found" = "這張儲存的照片已無法使用，請改拍新照片。";
-"error_card_already_made" = "你的實體名片已經做好了。要更改請找導師。";
+"error_card_already_made" = "你的實體名片已經做好了。要更改請找指導老師。";
 "error_card_id_taken" = "隊員名片 %1$@ 已經是別人的了。";
 "error_card_invalid" = "名片上有些內容太長或不允許。";
 "error_card_kind_unknown" = "沒有提供這種名片。";
@@ -148,7 +148,7 @@
 "error_class_not_that_day" = "這堂課那天沒有上課。";
 "error_class_times" = "課程的結束時間必須晚於開始時間，且在同一天。";
 "error_class_until_before_start" = "最後一週不能早於第一週。";
-"error_cloudflare_blocked" = "Cloudflare 的機器人檢查擋下了 App。導師可以為 /api/ 關閉 Bot Fight Mode（見 README）。";
+"error_cloudflare_blocked" = "Cloudflare 的機器人檢查擋下了 App。指導老師可以為 /api/ 關閉 Bot Fight Mode（見 README）。";
 "error_cloudflare_ip" = "伺服器位址是 IP 數字，Cloudflare 拒絕連線（錯誤 1003）。請改用名稱，例如 https://8806.example.org。";
 "error_device_not_found" = "這個簽到螢幕已被移除。";
 "error_export_not_found" = "這份匯出檔已不存在。";
@@ -173,7 +173,7 @@
 "error_no_member_card" = "你還沒有隊員名片。";
 "error_no_student_login" = "你還沒有登入帳號。";
 "error_no_workshop_record" = "這個帳號沒有對應的工作室紀錄。";
-"error_not_a_kiosk_name" = "只有報到機辨識出的姓名可以標記為認錯人。";
+"error_not_a_kiosk_name" = "只有簽到機辨識出的姓名可以標記為認錯人。";
 "error_not_a_student" = "只有學生可以連結學生手機或取得學生帳號；指導老師請使用自己的帳號。";
 "error_offline" = "無法連線到伺服器。";
 "error_own_account" = "你不能更改自己的角色，也不能停用或刪除自己的帳號。";
@@ -273,7 +273,7 @@
 "inside" = "在場";
 "ios_alerts_off_text" = "請在「設定」App 的「通知」中打開。";
 "ios_alerts_off_title" = "這個 App 的通知已關閉";
-"ios_alerts_text" = "導師：打烊後仍有人在工作室，以及學生傳來的新訊息。學生：你的簽到與簽退、公告和導師的回覆。iOS 會在背景不定時檢查，所以通知可能晚幾分鐘；打開 App 會立刻檢查。";
+"ios_alerts_text" = "指導老師：打烊後仍有人在工作室，以及學生傳來的新訊息。學生：你的簽到與簽退、公告和指導老師的回覆。iOS 會在背景不定時檢查，所以通知可能晚幾分鐘；打開 App 會立刻檢查。";
 "ios_announce_body" = "內容";
 "ios_announce_by" = "%1$@ · %2$@";
 "ios_announce_delete_text" = "學生將無法在 App 中看到它。";
@@ -413,7 +413,7 @@
 "log_refused" = "拒絕";
 "log_search" = "以姓名或編號搜尋";
 "log_title" = "出入紀錄";
-"login_lede" = "導師可以查看工作室、隊員名單與每一筆辨識紀錄；學生可以看自己的時數、課程與訊息。";
+"login_lede" = "指導老師可以查看工作室、隊員名單與每一筆辨識紀錄；學生可以看自己的時數、課程與訊息。";
 "login_missing" = "請輸入使用者名稱和密碼。";
 "login_other_server" = "不是你們隊的伺服器？";
 "login_password" = "密碼";
@@ -468,7 +468,7 @@
 "note_hint" = "只有能登入管理後台的人看得到";
 "notice_expired" = "登入已逾時，請重新登入以繼續。";
 "notify_announcement_title" = "%1$@ 的公告";
-"notify_auto_out_text" = "工作室在關門時間（%1$@）幫你簽退。下次請在報到機簽退：未簽退會扣積分。";
+"notify_auto_out_text" = "工作室在關門時間（%1$@）幫你簽退。下次請在簽到機簽退：未簽退會扣積分。";
 "notify_auto_out_title" = "你沒有簽退";
 "notify_message_title" = "%1$@ 傳來訊息";
 "notify_reply_title" = "%1$@ 回覆了";
@@ -618,7 +618,7 @@
 "reason_pending" = "資料等待管理員核准。";
 "reason_spoof" = "看起來像照片或螢幕，不是真人。";
 "reason_unregistered" = "查無資料，已儲存照片。";
-"reason_wrong_person" = "管理員標記：報到機認錯人。";
+"reason_wrong_person" = "管理員標記：簽到機認錯人。";
 "recent_scans" = "最近的辨識紀錄";
 "refresh" = "重新整理";
 "register" = "登記";
@@ -703,7 +703,7 @@
 "signin_from_internet" = "透過網際網路";
 "signin_from_workshop" = "在工作坊網路上";
 "signin_kicker" = "管理後台";
-"signin_need_account" = "請先讓這個 App 以導師或管理員身分登入，再掃描一次登入碼。";
+"signin_need_account" = "請先讓這個 App 以指導老師或管理員身分登入，再掃描一次登入碼。";
 "signin_title" = "要在這台電腦上登入嗎？";
 "signin_unknown_browser" = "網頁瀏覽器";
 "signin_warning" = "只核准你面前電腦上顯示的登入碼。傳登入碼給你的人，是在索取你的帳號。";

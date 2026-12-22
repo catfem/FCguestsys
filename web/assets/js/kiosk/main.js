@@ -24,7 +24,7 @@
 import { api, buildForm } from '../lib/api.js';
 import { listCameras } from '../lib/camera.js';
 import { $, $$ } from '../lib/dom.js';
-import { formatLongDay, formatTime, percent } from '../lib/format.js';
+import { formatLongDay, formatTime, percent, setTimeZone, wallClock } from '../lib/format.js';
 import {
   applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t,
 } from '../lib/i18n.js';
@@ -675,7 +675,8 @@ const minutesIntoDay = (hours, minutes) => (((hours - 6) * 60 + minutes) % 1440 
 function renderOpenNote(now = new Date()) {
   const closing = state.config.closing_time;
   const [ch, cm] = closing.split(':').map(Number);
-  const past = state.site?.past_closing ?? (minutesIntoDay(now.getHours(), now.getMinutes()) >= minutesIntoDay(ch, cm));
+  const { hour, minute } = wallClock(now);
+  const past = state.site?.past_closing ?? (minutesIntoDay(hour, minute) >= minutesIntoDay(ch, cm));
   const site = state.site;
   const inside = site ? site.students_inside + site.mentors_inside + site.guests_inside : 0;
   const key = !past ? (closing === '00:00' ? 'kiosk.openUntilMidnight' : 'kiosk.openUntil')
@@ -717,6 +718,7 @@ function onLanguage() {
 async function loadConfig(attempt = 0) {
   try {
     state.config = { ...state.config, ...(await api.get('/api/kiosk/config')) };
+    setTimeZone(state.config.timezone);
     $$('[data-config]').forEach((el) => { el.textContent = state.config[el.dataset.config] ?? el.textContent; });
     renderLocation();
     renderOpenNote();

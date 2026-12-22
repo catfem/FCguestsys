@@ -49,6 +49,7 @@ pytest
 ```bash
 node scripts/check_i18n.mjs
 node scripts/check_tracks.mjs
+node scripts/check_format.mjs
 ```
 
 The API tests use a fake face engine, so they run anywhere. `tests/test_engine_integration.py` uses

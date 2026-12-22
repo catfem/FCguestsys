@@ -1300,6 +1300,7 @@ scripts/update.py            check | apply | rollback | status: updates from Git
 scripts/minifasnet.py        Turn the anti-spoofing networks' PyTorch weights into ONNX (no PyTorch)
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
+scripts/check_format.mjs     Checks that the pages show times in the workshop's time zone from any browser
 scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
 .github/workflows/           CI (lint, tests, translations, installers), the Android APK and the iOS IPA
 docs/plans/                  Ideas written down for later: a map of the workshop, sign-ins by room

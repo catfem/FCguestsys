@@ -181,7 +181,7 @@
 .photo-frame { position: relative; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--rule-3); background: var(--surface); }
 .photo-frame img { width: 100%; height: 100%; object-fit: cover; }
 .photo.pending .photo-frame { border-style: dashed; border-color: var(--accent); }
-.photo-tag { position: absolute; left: 4px; top: 4px; font-size: 10px; }
+.photo-tag { position: absolute; left: 4px; top: 4px; font-size: 11px; }
 .photos-note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
 .photos-learned { grid-column: 1 / -1; display: grid; gap: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--rule); }
 .photos-learned > summary { cursor: pointer; font-size: 14px; }
@@ -239,6 +239,7 @@
   .table-wrap { overflow-x: auto; }
   .drawer-head, .drawer-body, .drawer-foot { padding-left: var(--s4); padding-right: var(--s4); }
 }
+@media (min-width: 561px) { .only-sm { display: none !important; } }
 @media (max-width: 560px) {
   .hide-sm { display: none; }
   /* Phones: name, today, week, season fit without scrolling; the bars go, the numbers stay. */
@@ -320,7 +321,7 @@
 .cal-cell.is-selected { box-shadow: inset 0 0 0 2px var(--fg); }
 .cal-num { font-family: var(--font-display); font-stretch: 115%; font-weight: 800; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
 .cal-cell.is-today .cal-num { display: inline-grid; place-items: center; justify-self: start; min-width: 32px; height: 32px; padding: 0 6px; background: var(--accent); color: var(--on-accent); }
-.cal-team { align-self: start; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border: 1px solid var(--accent); color: var(--accent-fg); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+.cal-team { align-self: start; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border: 1px solid var(--accent); color: var(--accent-fg); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
 .cal-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .cal-count { font-size: 12px; color: var(--fg-2); }
 .cal-late { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--danger-fg); }
@@ -366,7 +367,8 @@
 .class-team-boxes { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
 .check { display: inline-flex; align-items: center; gap: var(--s2); font-size: 14px; cursor: pointer; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-.class-when { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); }
+.class-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.class-when > :first-child { grid-column: 1 / -1; }
 .class-note { padding: var(--s3); border-left: 3px solid var(--rule-3); background: var(--bg); white-space: pre-line; overflow-wrap: anywhere; }
 .class-teams-count { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .class-list .flags { align-items: baseline; }
@@ -403,6 +405,8 @@
 
 /* Access log: the face the kiosk saw, and names marked wrong. */
 .log-face-cell { width: 56px; padding-right: 0; }
+.log-result { white-space: nowrap; }
+@media (max-width: 560px) { .log-result { white-space: normal; } }
 .log-face { display: block; width: 40px; height: 40px; padding: 0; border: 1px solid var(--rule); background: var(--surface-2); cursor: zoom-in; overflow: hidden; }
 .log-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .log-face-none { cursor: default; border-style: dashed; opacity: 0.4; }
@@ -444,8 +448,6 @@
   .cal-num { font-size: 16px; }
   .cal-cell.is-today .cal-num { min-width: 24px; height: 24px; }
   .cal-team, .cal-count, .cal-late, .cal-classes-text { display: none; }
-  .class-when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .class-when > :first-child { grid-column: 1 / -1; }
   .cal-weekday { padding: 6px; }
   .cal-title { font-size: 22px; min-width: 0; }
   .day-panel { padding: var(--s4); }
