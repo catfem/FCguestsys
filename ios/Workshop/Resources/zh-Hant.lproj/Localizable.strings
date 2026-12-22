@@ -725,6 +725,16 @@
 "student_cant_come_short" = "你請假";
 "student_cant_come_text" = "指導老師會看到你 %1$@ 不能來，那天的課會算請假，不算缺席。";
 "student_cant_come_title" = "你請假的日子";
+"student_card_edit" = "到網站上編輯";
+"student_card_handed_over" = "%1$@（NT$ %2$@）：已經交給你了。";
+"student_card_hidden" = "指導老師已將你的名片下架，目前打不開。請詢問原因。";
+"student_card_live" = "你的名片已在隊伍網站上。有連結的人都能打開。";
+"student_card_made" = "%1$@（NT$ %2$@）：已經做好了，指導老師會交給你。";
+"student_card_make" = "製作我的名片";
+"student_card_none" = "你在隊伍網站上的個人頁面，用連結或 NFC 標籤就能打開。請在網站上製作，並用下方的登入帳號登入。";
+"student_card_open" = "打開我的名片";
+"student_card_title" = "隊員名片";
+"student_card_wanted" = "%1$@（NT$ %2$@）：已登記需要，隊伍會製作。";
 "student_classes_came" = "出席";
 "student_classes_excused" = "請假";
 "student_classes_late" = "遲到";

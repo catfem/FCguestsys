@@ -195,6 +195,12 @@ struct StudentHome: View {
                 Button(L("student_all_messages")) { select(.messages) }.secondaryButton().padding(.top, 10)
             }
 
+            // Their member card, when the server is linked to the team website.
+            if home["member_card"].isObject {
+                Divider().overlay(Color.rule).padding(.top, 32)
+                StudentCardPanel(card: home["member_card"])
+            }
+
             // Their own login.
             if home["login"].isObject {
                 Divider().overlay(Color.rule).padding(.top, 32)

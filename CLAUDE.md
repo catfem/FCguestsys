@@ -141,6 +141,8 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   to 512 px and re-encoded. The card ID (`Person.card_id`) is chosen once; `demo…` and the website's own
   `m/members.js` IDs are refused. Physical cards: a kind with a fee (shown only, payments not
   recorded), states wanted → made → handed over (mentors). Admin page: Member cards (`admin/cards.js`).
+  The apps' student Home shows the card's state (`MemberCards.for_app`) and opens the website's
+  `account/?next=card`, which goes on to the card maker after signing in.
 - **Classes** (`TeamClass`, once or weekly until a date, for some subteams or every team;
   `ClassSkip` cancels one day): set on the admin calendar. Attendance is worked out, never stored:
   a student of the class's teams came if signed in during it (late or left early past

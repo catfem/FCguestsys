@@ -665,6 +665,18 @@
     <string name="student_signed_in">%1$s 簽到</string>
     <string name="student_signed_out">%1$s 簽退</string>
 
+    <!-- 學生在隊伍網站上的隊員名片（學生模式首頁） -->
+    <string name="student_card_title">隊員名片</string>
+    <string name="student_card_none">你在隊伍網站上的個人頁面，用連結或 NFC 標籤就能打開。請在網站上製作，並用下方的登入帳號登入。</string>
+    <string name="student_card_make">製作我的名片</string>
+    <string name="student_card_live">你的名片已在隊伍網站上。有連結的人都能打開。</string>
+    <string name="student_card_hidden">指導老師已將你的名片下架，目前打不開。請詢問原因。</string>
+    <string name="student_card_wanted">%1$s（NT$ %2$s）：已登記需要，隊伍會製作。</string>
+    <string name="student_card_made">%1$s（NT$ %2$s）：已經做好了，指導老師會交給你。</string>
+    <string name="student_card_handed_over">%1$s（NT$ %2$s）：已經交給你了。</string>
+    <string name="student_card_open">打開我的名片</string>
+    <string name="student_card_edit">到網站上編輯</string>
+
     <!-- 學生自己的登入帳號（學生模式首頁） -->
     <string name="student_login_title">你的登入帳號</string>
     <string name="student_login_none">設定自己的帳號和密碼，就能登入隊伍網站，也能在其他手機上登入這個 App。</string>

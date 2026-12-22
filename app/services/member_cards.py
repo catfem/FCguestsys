@@ -21,6 +21,7 @@ import json
 import re
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 import cv2
 import numpy as np
@@ -33,8 +34,10 @@ from app.models import (
     Person,
     PersonStatus,
     PhysicalCard,
+    WebsiteLink,
     utcnow,
 )
+from app.schemas import StudentCard, StudentPhysicalCard
 from app.services.errors import (
     ConflictError,
     InvalidInputError,
@@ -282,6 +285,29 @@ class MemberCards:
             ),
             "kinds": [kind_out(k) for k in self.kinds(active_only=True)],
         }
+
+    def for_app(self, person: Person) -> StudentCard | None:
+        """What the app's home screen shows of their card; None while no website is linked."""
+        link = self.db.get(WebsiteLink, 1)
+        if link is None or not link.enabled:
+            return None
+        site = link.url.rstrip("/")
+        out = StudentCard(make_url=f"{site}/account/?next=card")
+        card = self.of(person)
+        if card is None:
+            return out
+        out.url = f"{site}/m/?u={quote(person.card_id or '')}"
+        out.nickname = json.loads(card.data).get("nickname")
+        out.hidden = card.hidden
+        kind = self.db.get(CardKind, card.physical_kind_id) if card.physical_kind_id else None
+        if kind is not None and card.physical_state is not None:
+            out.physical = StudentPhysicalCard(
+                name_en=kind.name_en,
+                name_zh=kind.name_zh or kind.name_en,
+                fee=kind.fee,
+                state=card.physical_state,
+            )
+        return out
 
     def save(self, person: Person, card_id: Any, data: Any) -> MemberCard:
         """Save their card (live at once). The link name is chosen once: an NFC tag may already

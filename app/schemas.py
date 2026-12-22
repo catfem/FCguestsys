@@ -1322,6 +1322,25 @@ class StudentHoursBrief(BaseModel):
 
 class StudentHome(BaseModel):
     me: StudentMe
+class StudentPhysicalCard(BaseModel):
+    """The physical card a student asked for, and how far it has got."""
+
+    name_en: str
+    name_zh: str
+    fee: int  # New Taiwan dollars
+    state: PhysicalCard
+
+
+class StudentCard(BaseModel):
+    """A student's member card on the team website, for the app: where to open it or make it."""
+
+    make_url: str  # the website's sign-in, then its card maker: to make it or edit it
+    url: str | None = None  # their card's page; null: they haven't made one
+    nickname: str | None = None
+    hidden: bool = False  # an admin took it down
+    physical: StudentPhysicalCard | None = None
+
+
     timezone: str  # the workshop's: the phone shows times in it
     workshop: SiteStatus  # how many are in now
     hours: StudentHoursBrief
@@ -1331,6 +1350,7 @@ class StudentHome(BaseModel):
     absences: list[AbsenceOut]  # days ahead they said they can't come
 
 
+    member_card: StudentCard | None = None  # null: this server isn't linked to the team website
 CalendarDayDetail.model_rebuild()  # ClassSummary and AbsenceOut come after it
 
 

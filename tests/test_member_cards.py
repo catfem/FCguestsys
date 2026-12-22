@@ -5,14 +5,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import csv
+import io
 import json
+import zipfile
 
 import cv2
 import numpy as np
 import pytest
 from websockets.asyncio.server import serve
 
-from app.models import Person, PersonStatus
+from app.models import Person, PersonStatus, WebsiteLink
 from app.services.member_cards import (
     clean_card,
     jpeg_size,
@@ -21,8 +24,8 @@ from app.services.member_cards import (
 )
 from app.services.website_link import PROFILES_PART, profile_messages
 from tests.conftest import GREEN
-from tests.test_accounts import _sign_in_new
-from tests.test_website_link import _link_for, calls, error_code, ready_student
+from tests.test_accounts import _sign_in_new, second_client
+from tests.test_website_link import NEW_PASSWORD, _link_for, calls, error_code, ready_student
 
 CARD = {
     "nickname": "Bolt",
@@ -164,6 +167,14 @@ def test_physical_cards_are_listed_with_their_fees(admin_client):
     _, other = ready_student(admin_client, GREEN, name="Bo Chen")
     website.run("card_save", {**session_of(other), "card_id": "bo", "card": {"nickname": "Bo"}})
 
+    # The data export lists both.
+    exported = zipfile.ZipFile(io.BytesIO(admin_client.get("/api/admin/export").content))
+    rows = list(csv.DictReader(io.StringIO(exported.read("member_cards.csv").decode("utf-8-sig"))))
+    assert [
+        (r["name"], r["card_id"], r["physical_card"], r["fee_ntd"], r["physical_state"])
+        for r in rows
+    ] == [("Amy Lin", "bolt", "NFC pin", "150", "wanted"), ("Bo Chen", "bo", "", "", "not needed")]
+
     listed = admin_client.get("/api/admin/member-cards").json()
     assert listed["totals"] == {
         "cards": 2,
@@ -200,6 +211,48 @@ def test_physical_cards_are_listed_with_their_fees(admin_client):
     mentor.put(url, json={"state": None})
     website.db.expire_all()  # each call has its own session on the server
     assert website.run("card_physical", {**me, "kind": None})["physical"] is None
+
+
+def test_the_app_shows_the_students_card(admin_client):
+    person, account = ready_student(admin_client)
+    phone = second_client(admin_client)
+    signed_in = phone.post(
+        "/api/auth/login",
+        json={"username": account["username"], "password": NEW_PASSWORD, "device_name": "Phone"},
+    )
+    assert signed_in.status_code == 200, signed_in.text
+
+    def shown() -> dict | None:
+        return phone.get("/api/student/home").json()["member_card"]
+
+    assert shown() is None  # no website linked: nothing to open
+    with admin_client.app.state.session_factory() as db:
+        db.add(WebsiteLink(id=1, url="https://team.example/", key="k", enabled=True))
+        db.commit()
+    assert shown() == {
+        "make_url": "https://team.example/account/?next=card",
+        "url": None,
+        "nickname": None,
+        "hidden": False,
+        "physical": None,
+    }
+
+    website, me = calls(admin_client), session_of(account)
+    pin = admin_client.post(
+        "/api/admin/member-cards/kinds", json={"name_en": "NFC pin", "fee": 150}
+    ).json()
+    website.run("card_save", {**me, "card_id": "bolt", "card": CARD})
+    website.run("card_physical", {**me, "kind": pin["id"]})
+    admin_client.patch(f"/api/admin/member-cards/{person['id']}", json={"hidden": True})
+    card = shown()
+    assert (card["url"], card["nickname"]) == ("https://team.example/m/?u=bolt", "Bolt")
+    assert card["hidden"] is True
+    assert card["physical"] == {
+        "name_en": "NFC pin",
+        "name_zh": "NFC pin",
+        "fee": 150,
+        "state": "wanted",
+    }
 
 
 def test_admins_take_a_card_down(admin_client):

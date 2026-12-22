@@ -1261,7 +1261,7 @@ export default {
     system: {
       export: '匯出資料',
       exportAll: '下載全部資料',
-      exportText: '人員、出入紀錄、時數、每日出席、積分、團隊日、深夜留校與未登記臉孔，全部存成試算表（CSV）並打包為一個 ZIP。不含臉部照片。',
+      exportText: '人員、出入紀錄、時數、每日出席、積分、團隊日、深夜留校、隊員名片與未登記臉孔，全部存成試算表（CSV）並打包為一個 ZIP。不含臉部照片。',
       exportButton: '下載 ZIP',
       exportAuto: '每天早上也會自動儲存 · 保留最近 {days} 天',
       exportAutoOff: '每日自動匯出已關閉（FC_AUTO_EXPORT_DAYS=0）。',

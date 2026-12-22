@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import zipfile
 from datetime import UTC, date, datetime
@@ -23,7 +24,9 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import Settings
 from app.models import (
     AccessEvent,
+    CardKind,
     LateNight,
+    MemberCard,
     Person,
     PersonType,
     PointAdjustment,
@@ -92,6 +95,7 @@ class DataExport:
             "point_awards.csv": self._awards(),
             "team_days.csv": self._team_days(),
             "late_nights.csv": self._late_nights(),
+            "member_cards.csv": self._member_cards(),
             "unregistered_faces.csv": self._unregistered(),
         }
         buffer = io.BytesIO()
@@ -118,6 +122,7 @@ class DataExport:
             "point_awards.csv       Points mentors awarded or deducted by hand",
             "team_days.csv          Days marked as team days",
             "late_nights.csv        People still signed in after midnight",
+            "member_cards.csv       Member cards, and who wants which physical card at what fee",
             "unregistered_faces.csv Faces the kiosk saved but nobody registered (no photos)",
             "",
             *[f"{name}: {rows} rows" for name, rows in counts.items()],
@@ -279,6 +284,37 @@ class DataExport:
             )
         ]
         return _csv(["night_of", "name", "came_in", "still_in_at"], rows)
+
+    def _member_cards(self) -> bytes:
+        rows = []
+        cards = self.db.execute(
+            select(MemberCard, Person, CardKind)
+            .join(Person, Person.id == MemberCard.person_id)
+            .outerjoin(CardKind, CardKind.id == MemberCard.physical_kind_id)
+            .order_by(Person.full_name, Person.id)
+        )
+        for card, person, kind in cards:
+            wanted = kind is not None and card.physical_state is not None
+            rows.append(
+                [
+                    person.full_name,
+                    person.member_id,
+                    person.subteam,
+                    person.card_id,
+                    json.loads(card.data).get("nickname"),
+                    "yes" if card.hidden else "no",
+                    kind.name_en if wanted else "",
+                    kind.fee if wanted else "",
+                    card.physical_state if wanted else "not needed",
+                    self._local(card.physical_at) if wanted else "",
+                    self._local(card.updated_at),
+                ]
+            )
+        header = [
+            "name", "member_id", "subteam", "card_id", "nickname", "taken_down", "physical_card",
+            "fee_ntd", "physical_state", "state_since", "card_updated",
+        ]  # fmt: skip
+        return _csv(header, rows)
 
     def _unregistered(self) -> bytes:
         faces = self.db.scalars(
