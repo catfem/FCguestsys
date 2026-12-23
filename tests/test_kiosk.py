@@ -19,6 +19,7 @@ def test_config(client):
     assert body["team_number"] == "8806"
     assert body["location_name_zh"] == "崇光高中 · 機器人工作室"
     assert body["closing_time"] == "00:00"
+    assert body["timezone"] == "Asia/Taipei"  # the pages show times in it
     assert body["registration_samples"] >= 1
     assert body["guest_pass_hours"] == 24
 

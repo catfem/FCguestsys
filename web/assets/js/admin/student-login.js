@@ -4,7 +4,7 @@
 // in. Admins only: the server refuses everyone else.
 import { api } from '../lib/api.js';
 import { h } from '../lib/dom.js';
-import { formatStamp } from '../lib/format.js';
+import { formatStamp, isoDate } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { downloadText, passwordDialog, toCsv } from './shared.js';
@@ -93,7 +93,7 @@ export function studentLogin(person) {
 /** The new logins with their temporary passwords, shown once, with a CSV to hand them out. */
 function madeDialog(made) {
   return new Promise((resolve) => {
-    const download = () => downloadText(`student-logins-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([
+    const download = () => downloadText(`student-logins-${isoDate()}.csv`, toCsv([
       [t('admin.accounts.name'), t('admin.accounts.username'), t('admin.studentLogin.password')],
       ...made.map((m) => [m.full_name, m.username, m.temporary_password]),
     ]));

@@ -761,6 +761,16 @@
 "student_cant_come_short" = "you can't come";
 "student_cant_come_text" = "The mentors see that you can't come on %1$@, and your classes that day count as excused, not missed.";
 "student_cant_come_title" = "Days you can't come";
+"student_card_edit" = "Edit it on the website";
+"student_card_handed_over" = "%1$@ (NT$ %2$@): you have it.";
+"student_card_hidden" = "A mentor took your card down, so it doesn't open right now. Ask them why.";
+"student_card_live" = "Your card is on the team website. Anyone with its link can open it.";
+"student_card_made" = "%1$@ (NT$ %2$@): it is made. A mentor will hand it to you.";
+"student_card_make" = "Make my card";
+"student_card_none" = "Your own page on the team website, opened from a link or an NFC tag. Make it there; you sign in with your login below.";
+"student_card_open" = "Open my card";
+"student_card_title" = "Member card";
+"student_card_wanted" = "%1$@ (NT$ %2$@): you asked for one, and the team will make it.";
 "student_classes_came" = "Came";
 "student_classes_excused" = "Can't come";
 "student_classes_late" = "Late";

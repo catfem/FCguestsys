@@ -268,7 +268,8 @@ notifies them.
 
 **Export data.** *System → Export data* (or *Export data* on the overview) downloads everything as
 spreadsheet files in one ZIP: people, the whole access log, hours, attendance day by day with points,
-the points leaderboard and awards, team days, late nights and unregistered faces (no face photos).
+the points leaderboard and awards, team days, late nights, member cards (with who wants which physical
+card and its fee) and unregistered faces (no face photos).
 Times are local, and the CSV files open in Excel with Chinese names intact. A copy is also saved every
 morning, after the night's sign-outs, in `data/exports/`; the last 14 are kept and listed on the
 System page.
@@ -327,7 +328,9 @@ there from a mentor's QR code, or by signing in with the student's own login (be
 
 - **Home**: in or out (and when they last signed in or out, at which door), how many students,
   mentors and guests are in the workshop now, their hours today, this week and this season, their
-  points, their next classes, the days they said they can't come, and the newest announcements.
+  points, their next classes, the days they said they can't come, and the newest announcements. When a
+  team website is linked, also their member card: a button to make or edit it on the website, one to
+  open it, and how far their physical card is.
 - **Calendar**: the month with their team's classes, coloured by whether they came, a bar on the days
   they were in, team days, and their season's classes (came, missed, can't come, late). Tap a day for
   its classes and **I can't come**.
@@ -1160,7 +1163,7 @@ threshold. If people arrive already wearing safety glasses, enrol one photo with
 | `POST` | `/api/auth/qr-signin/approve` | mentor | `{"code"}`: sign that page in as you |
 | `POST` | `/api/auth/qr-signin/{id}` | – | `{"secret"}`: the page asks whether it was approved (`waiting`, `signed_in` with the session, `expired`) |
 | `GET` | `/api/student/me` | student's phone | The student this phone is linked to: name, member ID, subteam, whether they are in, unread answers (`unread_messages`, `latest_reply`), `latest_announcement`, `last_passage` (their last sign-in or sign-out) |
-| `GET` | `/api/student/home` | student's phone | The app's first screen in one answer: `me`, `workshop` (how many are in), `hours`, `points`, `next_classes`, `absences`, `announcements`, `timezone` |
+| `GET` | `/api/student/home` | student's phone | The app's first screen in one answer: `me`, `workshop` (how many are in), `hours`, `points`, `next_classes`, `absences`, `announcements`, `timezone`, and `member_card` (null without a linked team website) |
 | `GET` | `/api/student/hours` · `/points` | student's phone | Their hours (today, week, season, by week) / their points (by day, mentors' awards, the rules) |
 | `GET` | `/api/student/visits?before=` | student's phone | This season's visits, newest first, a page at a time (`before`: the oldest visit's start) |
 | `GET` | `/api/student/calendar?month=` · `/classes` | student's phone | The month with their team's classes, their hours and the days they can't come / their classes: upcoming, this season's with whether they came, and the totals |
@@ -1297,6 +1300,7 @@ scripts/update.py            check | apply | rollback | status: updates from Git
 scripts/minifasnet.py        Turn the anti-spoofing networks' PyTorch weights into ONNX (no PyTorch)
 scripts/seed_demo.py         Demo team and three weeks of visits (--lang en|zh-Hant)
 scripts/check_i18n.mjs       Checks the two language catalogs against each other and the code
+scripts/check_format.mjs     Checks that the pages show times in the workshop's time zone from any browser
 scripts/check_tracks.mjs     Checks the kiosk's face tracks: walk-by naming, when a face is a stranger
 .github/workflows/           CI (lint, tests, translations, installers), the Android APK and the iOS IPA
 docs/plans/                  Ideas written down for later: a map of the workshop, sign-ins by room

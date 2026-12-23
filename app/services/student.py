@@ -32,6 +32,7 @@ from app.services.announcements import Announcements
 from app.services.attendance import paired_events
 from app.services.classes import Absences, Classes
 from app.services.ledger import RULES, LocalTime, Points, TeamLedger, _parse_month, day_points
+from app.services.member_cards import MemberCards
 from app.services.messages import MessageService
 from app.services.team import site_status
 
@@ -248,4 +249,5 @@ class StudentRecords:
             next_classes=[c for c in upcoming if c.end > now][:3],
             announcements=Announcements(self.db, self.settings).for_student(self.person, 3),
             absences=Absences(self.db, self.settings).for_person(self.person, first=today),
+            member_card=MemberCards(self.db).for_app(self.person),
         )

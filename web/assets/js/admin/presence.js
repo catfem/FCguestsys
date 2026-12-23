@@ -2,7 +2,7 @@
 // not recognise, and anyone still signed in after midnight (local time, Asia/Taipei = GMT+8).
 import { api, isAbort } from '../lib/api.js';
 import { h } from '../lib/dom.js';
-import { formatDate, formatDuration, formatStamp, formatTime, timeAgo } from '../lib/format.js';
+import { formatDate, formatDuration, formatStamp, formatTime, timeAgo, zoneOffset } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import { assignFace } from './assign-face.js';
@@ -159,7 +159,7 @@ export default {
         api.get('/api/admin/captures', null, { signal }),
       ]);
       state.report = report;
-      setLede(t('admin.inout.lede', { timezone: report.timezone }));
+      setLede(t('admin.inout.lede', { timezone: report.timezone, offset: zoneOffset() }));
       const today = new Set(report.unregistered_today.map((face) => face.id));
       const faces = state.faces === 'all' ? allFaces : allFaces.filter((face) => today.has(face.id));
       faceTabs.render(state.faces, { today: report.unregistered_today.length, all: allFaces.length });

@@ -4,7 +4,7 @@
 // (services/corrections.py).
 import { api } from '../lib/api.js';
 import { h } from '../lib/dom.js';
-import { formatStamp, percent } from '../lib/format.js';
+import { formatStamp, isoDate, percent, toLocalInputValue } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, portrait, toast, withBusy } from '../lib/ui.js';
 import { can } from './auth.js';
@@ -150,7 +150,7 @@ export default {
         h('td', { class: 'mono nowrap' }, formatStamp(e.created_at)),
         h('td', {}, h('div', { class: 'cell-stack' }, h('strong', {}, eventName(e)), who(e))),
         h('td', { class: 'hide-md' }, typeTag(e.person_type)),
-        h('td', { class: 'nowrap' }, marker(kind.cls), ' ', kind.label,
+        h('td', { class: 'log-result' }, marker(kind.cls), ' ', kind.label,
           [sourceTag(e), cameraTag(e), isClose(e) && h('span', { class: 'tag tag-danger' }, t('admin.log.closeTag'))]
             .filter(Boolean).map((tag) => [' ', tag])),
         h('td', { class: 'hide-md muted' }, eventReason(e) ?? '—'),
@@ -214,14 +214,13 @@ export default {
         const page = await api.get('/api/admin/events', { ...apiFilters(state), limit: 500, offset }, { signal });
         for (const e of page.items) {
           rows.push([
-            e.created_at, eventName(e), e.person_id ?? '', t(`admin.type.${e.person_type}`),
+            toLocalInputValue(e.created_at).replace('T', ' '), eventName(e), e.person_id ?? '', t(`admin.type.${e.person_type}`),
             c(e.direction), c(e.granted ? 'yes' : 'no'), eventReason(e) ?? '', e.similarity ?? '', e.camera ?? '',
           ]);
         }
         if (offset + 500 >= page.total) break;
       }
-      const stamp = new Date().toISOString().slice(0, 10);
-      downloadText(`access-log-${stamp}.csv`, toCsv(rows));
+      downloadText(`access-log-${isoDate()}.csv`, toCsv(rows));
       toast(t('admin.log.exported', { count: rows.length - 1 }), 'success');
     }
 

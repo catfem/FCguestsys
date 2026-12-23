@@ -50,6 +50,7 @@ def kiosk_config(settings: SettingsDep) -> KioskConfig:
         location_name=settings.location_name,
         location_name_zh=settings.location_name_zh,
         default_language=settings.default_language,
+        timezone=settings.timezone,
         closing_time=settings.closing_time.strftime("%H:%M"),
         registration_samples=settings.registration_samples,
         guest_pass_hours=settings.guest_pass_hours,

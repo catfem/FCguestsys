@@ -159,7 +159,7 @@ body.kiosk > .ruler { margin: 0 var(--s7); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
 .snapshot { display: grid; gap: 4px; }
 .snapshot canvas { width: 112px; height: 140px; border: 1px solid var(--rule-3); background: var(--surface); }
-.snapshot figcaption { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.snapshot figcaption { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 
 .facts { border-top: 1px solid var(--rule-2); }
 .facts > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: var(--s3); padding: 7px 0; border-bottom: 1px solid var(--rule); }

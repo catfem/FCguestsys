@@ -22,7 +22,7 @@ import java.util.List;
 /**
  * The student's home: in or out (and since when), how many are in the workshop now, their hours
  * and points, their next classes, the newest announcements and the days they said they can't come.
- * At the bottom, their own login (for the team website) and this phone.
+ * At the bottom, their member card, their own login (both for the team website) and this phone.
  */
 public final class HomeTab extends Screen<JSONObject> {
     private final StudentActivity student;
@@ -159,6 +159,13 @@ public final class HomeTab extends Screen<JSONObject> {
             body.addView(all, Ui.wrapTop(activity, 6));
         }
         student.markMessages(me.optInt("unread_messages") > 0);
+
+        // Their member card, when the server is linked to the team website.
+        JSONObject card = home.optJSONObject("member_card");
+        if (card != null) {
+            Ui.addRule(body, 32);
+            add(CardSection.view(student, card), 20);
+        }
 
         // Their own login.
         JSONObject own = home.optJSONObject("login");

@@ -8,6 +8,7 @@ import { $, $$, h } from '../lib/dom.js';
 import {
   applyServerDefault, errorText, getLanguage, initLanguage, languageSwitch, onLanguageChange, t, tNodes,
 } from '../lib/i18n.js';
+import { setTimeZone } from '../lib/format.js';
 import { hydrateIcons, toast } from '../lib/ui.js';
 import accounts from './accounts.js';
 import { account, can, changePasswordDialog, setAccount } from './auth.js';
@@ -263,6 +264,7 @@ async function loadSiteConfig() {
   try {
     session.config = await api.get('/api/kiosk/config');
     $$('[data-config]').forEach((el) => { el.textContent = session.config[el.dataset.config] ?? el.textContent; });
+    setTimeZone(session.config.timezone);
     applyServerDefault(session.config.default_language);
     if (!els.login.hidden) renderLoginCopy();
     if (!els.app.hidden) renderAccount();

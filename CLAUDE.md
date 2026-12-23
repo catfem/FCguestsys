@@ -26,7 +26,7 @@ What CI runs (`.github/workflows/ci.yml`); run all of it before pushing:
 ruff check . && ruff format --check .
 pytest -q                                          # one test: pytest -q tests/test_kiosk.py::test_name
 node scripts/check_i18n.mjs                        # en and zh-Hant catalogs match each other and the code
-node scripts/check_qr.mjs && node scripts/check_tracks.mjs
+node scripts/check_qr.mjs && node scripts/check_tracks.mjs && node scripts/check_format.mjs
 git ls-files 'web/*.js' | xargs -n1 node --check
 shellcheck install.sh tunnel.sh android/build.sh android/ci_signing_key.sh android/ci_release.sh android/test/qr_test.sh
 android/test/qr_test.sh                            # the app's QR reader reads the admin panel's codes
@@ -141,6 +141,8 @@ from a shell), `python scripts/update.py check|apply|rollback|status` (server up
   to 512 px and re-encoded. The card ID (`Person.card_id`) is chosen once; `demo…` and the website's own
   `m/members.js` IDs are refused. Physical cards: a kind with a fee (shown only, payments not
   recorded), states wanted → made → handed over (mentors). Admin page: Member cards (`admin/cards.js`).
+  The apps' student Home shows the card's state (`MemberCards.for_app`) and opens the website's
+  `account/?next=card`, which goes on to the card maker after signing in.
 - **Classes** (`TeamClass`, once or weekly until a date, for some subteams or every team;
   `ClassSkip` cancels one day): set on the admin calendar. Attendance is worked out, never stored:
   a student of the class's teams came if signed in during it (late or left early past
@@ -261,7 +263,8 @@ has one module per admin page. Every visible string goes through `t('…')` with
 `i18n/en.js` and `i18n/zh-Hant.js`.
 Controls that change data carry `dataset: { requires: 'mentor' }` (or `'admin'`): the page only hides
 them, the server enforces the rule. Check page changes in both languages, on desktop and at ~390 px
-(nothing may scroll sideways).
+(nothing may scroll sideways). Show and read times only through `lib/format.js`: it uses the workshop's
+zone (`setTimeZone`, from `/api/kiosk/config`), not the browser's.
 
 **Android app (`android/`).** Java with no libraries, compiled with `javac --release 11 -Werror`,
 `aapt2` and `d8` by `android/build.sh`. Java warnings fail the build. Screens are native views built in
@@ -375,5 +378,7 @@ fewer wrong names (two scans agree, look-alikes, the access log's photo and "Not
 students' own logins, the link to the team website (with catfem/8806web#30, its sign-in page and
 hub), and the apps signing students in to student mode. The latest app releases were v2.3.63
 (Android) and ios-v1.0.31. #39, updates found the newest passed CI run without GitHub's lagging
-filter. Then: self-service member cards (made on the website, physical cards and fees in the admin
-panel).
+filter. #40, self-service member cards (made on the website, physical cards and fees in the admin
+panel); releases v2.3.68 and ios-v1.0.38. Then a polish round: pages show the workshop's time from any
+browser, the student app's member-card section, `member_cards.csv` in the export, a truthful privacy
+line on the kiosk.

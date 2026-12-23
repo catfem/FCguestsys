@@ -1,8 +1,8 @@
 // Overview: the day at a glance — figures, approvals, who is inside, latest scans.
 import { api, isAbort } from '../lib/api.js';
 import { h } from '../lib/dom.js';
-import { formatStamp, formatTime, timeAgo } from '../lib/format.js';
-import { errorText, t, tNodes } from '../lib/i18n.js';
+import { formatStamp, formatTime, isSameDay, timeAgo } from '../lib/format.js';
+import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, toast, withBusy } from '../lib/ui.js';
 import {
   emptyLine, eventKind, eventName, eventReason, marker, personPortrait, roleTag, sectionHead, subteamLabel,
@@ -75,7 +75,7 @@ function latestSection(events) {
       ? h('ol', { class: 'timeline' }, events.map((e) => {
         const kind = eventKind(e);
         const reason = eventReason(e);
-        const stamp = new Date(e.created_at).toDateString() === new Date().toDateString()
+        const stamp = isSameDay(e.created_at)
           ? formatTime(e.created_at)
           : formatStamp(e.created_at);
         return h('li', {},
@@ -156,11 +156,8 @@ export default {
         system.default_admin_password && h('div', { class: 'notice', role: 'alert' },
           h('span', { class: 'sq' }),
           h('p', {}, h('strong', {}, t('admin.overview.defaultPassword')), ' ',
-            ...tNodes('admin.overview.defaultPasswordText', {
-              a: h('code', {}, 'FC_ADMIN_PASSWORD'),
-              b: h('code', {}, 'FC_SECRET_KEY'),
-            })),
-          h('a', { class: 'btn btn-sm btn-danger', href: '#/system' }, t('admin.overview.seeSettings'))),
+            t('admin.overview.defaultPasswordText')),
+          h('a', { class: 'btn btn-sm btn-danger', href: '#/accounts' }, t('admin.overview.seeAccounts'))),
         stats.unregistered_today > 0 && h('div', { class: 'notice notice-info' },
           h('span', { class: 'sq' }),
           h('p', {}, h('strong', {}, t('admin.captures.todayTitle', { count: stats.unregistered_today })), ' ',

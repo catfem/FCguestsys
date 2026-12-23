@@ -7,7 +7,7 @@
 import { api, buildForm } from '../lib/api.js';
 import { Camera } from '../lib/camera.js';
 import { $, $$, h } from '../lib/dom.js';
-import { formatStamp, fromLocalInputValue, toLocalInputValue } from '../lib/format.js';
+import { formatStamp, fromLocalInputValue, isoDate, toLocalInputValue } from '../lib/format.js';
 import { errorText, t } from '../lib/i18n.js';
 import { confirmDialog, icon, toast, withBusy } from '../lib/ui.js';
 import { can } from './auth.js';
@@ -76,7 +76,7 @@ export function openPersonEditor({ person = null, capture = null, onChange = () 
 
   const validUntil = h('input', { class: 'input mono', type: 'datetime-local', name: 'valid_until', value: toLocalInputValue(person?.valid_until) });
   const setPass = (date) => { validUntil.value = toLocalInputValue(date); validUntil.dispatchEvent(new Event('input', { bubbles: true })); };
-  const endOfToday = () => { const d = new Date(); d.setHours(18, 0, 0, 0); return d; };
+  const endOfToday = () => fromLocalInputValue(`${isoDate()}T18:00`);
 
   const photosGrid = h('div', { class: 'photos' });
   const fileInput = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });

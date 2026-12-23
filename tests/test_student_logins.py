@@ -245,3 +245,13 @@ def test_a_new_password_signs_out_phones_that_used_the_old_one(admin_client):
     assert reset.status_code == 200
     assert second.get("/api/student/me").status_code == 401
     assert linked.get("/api/student/me").status_code == 200
+
+
+def test_only_temporary_passwords_for_the_admin_panel_raise_its_warning(admin_client):
+    def warned() -> bool:
+        return admin_client.get("/api/admin/system").json()["default_admin_password"]
+
+    give_login(admin_client, approved_student(admin_client, RED, name="Amy Lin"))
+    assert not warned()  # a student's login can't open the panel
+    make_account(admin_client, "coach", "mentor")
+    assert warned()
