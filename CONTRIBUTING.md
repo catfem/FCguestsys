@@ -118,4 +118,4 @@ pull request is easiest to review.
 
 ## License
 
-By contributing you agree that your contribution is released under the [MIT License](LICENSE).
+By contributing you agree that your contribution is released under the [MIT License (Modified)](LICENSE).
