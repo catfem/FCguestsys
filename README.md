@@ -1390,6 +1390,8 @@ Found a security problem? Please report it privately, as described in [SECURITY.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The face models are downloaded, not included, and have their own licences:
+MIT License (Modified): the code is under the MIT License; the design, other non-code material and the
+team's name, logo and photos are not covered. See [LICENSE](LICENSE). The face models are downloaded, not
+included, and have their own licences:
 YuNet MIT, SFace Apache-2.0, and MobileFaceNet (InsightFace) **non-commercial research only**. See
 [models/README.md](models/README.md).
