@@ -79,7 +79,7 @@ jobs:
           VERSION_CODE: ${{ steps.plan.outputs.code }}
           UPDATE_REPO: ${{ github.repository }} # the app updates itself from this repository's releases
         run: ./android/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: 8806-workshop-${{ steps.plan.outputs.version }}
           path: android/build/8806-workshop.apk
